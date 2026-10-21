@@ -1,0 +1,82 @@
+[
+  {
+    "file": "/audio/local-1.mp3",
+    "title": "敢归云间宿",
+    "artist": "三无MarBlue",
+    "album": "云间宿",
+    "genre": "古风",
+    "tags": [
+      "本地珍藏",
+      "国风",
+      "女声"
+    ],
+    "duration": 255,
+    "bitrate": 128031,
+    "size": 4080997,
+    "lang": "中文"
+  },
+  {
+    "file": "/audio/local-2.mp3",
+    "title": "StarrySea",
+    "artist": "S9ryne",
+    "album": "Starry Sea",
+    "genre": "电子",
+    "tags": [
+      "本地珍藏",
+      "星空",
+      "氛围"
+    ],
+    "duration": 179,
+    "bitrate": 128029,
+    "size": 2871005,
+    "lang": "英文"
+  },
+  {
+    "file": "/audio/local-3.mp3",
+    "title": "Jasmine Tea Girl",
+    "artist": "polysha",
+    "album": "Jasmine Tea Girl",
+    "genre": "电子",
+    "tags": [
+      "本地珍藏",
+      "轻快",
+      "旋律"
+    ],
+    "duration": 285,
+    "bitrate": 128031,
+    "size": 4553709,
+    "lang": "英文"
+  },
+  {
+    "file": "/audio/local-4.mp3",
+    "title": "Nightfall",
+    "artist": "NIGHTkilla",
+    "album": "Nightfall",
+    "genre": "电子",
+    "tags": [
+      "本地珍藏",
+      "暗夜",
+      "低音"
+    ],
+    "duration": 198,
+    "bitrate": 128035,
+    "size": 3165666,
+    "lang": "英文"
+  },
+  {
+    "file": "/audio/local-5.mp3",
+    "title": "幻秋",
+    "artist": "Sensitive Heart",
+    "album": "幻秋",
+    "genre": "轻音乐",
+    "tags": [
+      "本地珍藏",
+      "器乐",
+      "东方"
+    ],
+    "duration": 276,
+    "bitrate": 128034,
+    "size": 4409513,
+    "lang": "中文"
+  }
+]

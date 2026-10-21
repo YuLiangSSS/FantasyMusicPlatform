@@ -1,0 +1,39 @@
+# ---- Java / Maven ----
+backend/**/target/
+*.class
+*.jar
+!.mvn/wrapper/maven-wrapper.jar
+
+# ---- Node / å‰ç«¯ ----
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+npm-debug.log*
+pnpm-debug.log*
+
+# ---- è¿è¡Œæ—¶äº§ç‰© ----
+logs/
+uploaded/
+uploads/
+*.log
+logs/*.log
+
+# ---- IDE ----
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+
+# ---- æœ¬åœ°è„šæœ¬é€ çš„æ•°æ®å¯†é’¥ ----
+.env.local
+
+# ---- ½ØÍ¼ÓëÁÙÊ±²úÎï ----
+shots/
+*.tmp
+
+
+# ---- Python »º´æ ----
+__pycache__/
+*.pyc
+
