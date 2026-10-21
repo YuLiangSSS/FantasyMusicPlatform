@@ -1,0 +1,62 @@
+-- 幻乐 Fantasy Music：收藏 / 歌单 / 播放记录（MySQL）
+CREATE TABLE IF NOT EXISTS `t_favorite`
+(
+    `id`          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `user_id`     BIGINT UNSIGNED NOT NULL COMMENT '用户ID',
+    `song_id`     BIGINT UNSIGNED NOT NULL COMMENT '歌曲ID',
+    `create_time` DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_user_song` (`user_id`, `song_id`),
+    KEY `idx_song` (`song_id`)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_unicode_ci COMMENT ='收藏表';
+
+CREATE TABLE IF NOT EXISTS `t_playlist`
+(
+    `id`          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `user_id`     BIGINT UNSIGNED NOT NULL COMMENT '创建者ID',
+    `name`        VARCHAR(30)     NOT NULL COMMENT '歌单名',
+    `description` VARCHAR(200)             DEFAULT NULL COMMENT '简介',
+    `cover_url`   VARCHAR(255)             DEFAULT NULL COMMENT '封面',
+    `is_public`   TINYINT(1)      NOT NULL DEFAULT 1 COMMENT '是否公开',
+    `play_count`  BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '播放次数',
+    `song_count`  INT             NOT NULL DEFAULT 0 COMMENT '歌曲数',
+    `create_time` DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `update_time` DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    KEY `idx_user` (`user_id`)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_unicode_ci COMMENT ='歌单表';
+
+CREATE TABLE IF NOT EXISTS `t_playlist_song`
+(
+    `id`          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `playlist_id` BIGINT UNSIGNED NOT NULL COMMENT '歌单ID',
+    `song_id`     BIGINT UNSIGNED NOT NULL COMMENT '歌曲ID',
+    `sort_order`  INT             NOT NULL DEFAULT 0 COMMENT '排序',
+    `create_time` DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_playlist_song` (`playlist_id`, `song_id`),
+    KEY `idx_song` (`song_id`),
+    CONSTRAINT `fk_playlist_song_playlist` FOREIGN KEY (`playlist_id`) REFERENCES `t_playlist` (`id`) ON DELETE CASCADE
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_unicode_ci COMMENT ='歌单歌曲关联表';
+
+CREATE TABLE IF NOT EXISTS `t_play_history`
+(
+    `id`            BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `user_id`       BIGINT UNSIGNED NOT NULL COMMENT '用户ID',
+    `song_id`       BIGINT UNSIGNED NOT NULL COMMENT '歌曲ID',
+    `action_type`   VARCHAR(20)     NOT NULL DEFAULT 'PLAY' COMMENT 'PLAY/FAVORITE/LIKE',
+    `is_completed`  TINYINT(1)      NOT NULL DEFAULT 0 COMMENT '是否听完',
+    `play_duration` INT             NOT NULL DEFAULT 0 COMMENT '实际播放时长(秒)',
+    `create_time`   DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    KEY `idx_user_song` (`user_id`, `song_id`),
+    KEY `idx_user_time` (`user_id`, `create_time`)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_unicode_ci COMMENT ='播放行为记录表';

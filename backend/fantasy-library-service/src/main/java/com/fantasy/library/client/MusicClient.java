@@ -1,0 +1,25 @@
+package com.fantasy.library.client;
+
+import com.fantasy.common.model.SongVO;
+import com.fantasy.common.result.Result;
+import org.springframework.cloud.openfeign.FeignClient;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 通过 OpenFeign + Nacos 负载均衡调用曲库服务
+ */
+@FeignClient(name = "fantasy-music-service", path = "/api/music")
+public interface MusicClient {
+
+    @PostMapping("/songs/batch")
+    Result<List<SongVO>> songsBatch(@RequestBody Map<String, List<Long>> body);
+
+    @GetMapping("/songs/{id}")
+    Result<SongVO> song(@PathVariable("id") Long id);
+}

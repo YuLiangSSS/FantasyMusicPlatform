@@ -1,0 +1,51 @@
+server:
+  port: 8082
+
+spring:
+  application:
+    name: fantasy-music-service
+  config:
+    import:
+      - optional:nacos:fantasy-common.yaml
+      - optional:nacos:fantasy-music-service.yaml
+  cloud:
+    nacos:
+      server-addr: 127.0.0.1:8848
+      discovery:
+        server-addr: 127.0.0.1:8848
+        namespace: public
+      config:
+        server-addr: 127.0.0.1:8848
+        namespace: public
+        file-extension: yaml
+        refresh-enabled: true
+  data:
+    redis:
+      host: 127.0.0.1
+      port: 6380
+      database: 0
+      timeout: 3s
+  jackson:
+    date-format: yyyy-MM-dd HH:mm:ss
+    time-zone: Asia/Shanghai
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+fantasy:
+  jwt:
+    secret: fantasy-music-platform-secret-key-2026-please-change-me
+  music:
+    # 启动时若 Redis 中没有曲库数据则自动导入种子数据
+    seed-enabled: true
+    # 强制重置曲库（true 会清空原有音乐 Key 后重新导入）
+    force-reseed: false
+
+logging:
+  level:
+    com.fantasy: info
+  pattern:
+    console: "%d{HH:mm:ss.SSS} %-5level [%thread] %logger{36} - %msg%n"

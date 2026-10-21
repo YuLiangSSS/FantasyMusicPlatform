@@ -1,0 +1,337 @@
+package com.fantasy.user.service.impl;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.fantasy.common.constant.CommonConstants;
+import com.fantasy.common.constant.RedisKeys;
+import com.fantasy.common.exception.BizException;
+import com.fantasy.common.model.UserVO;
+import com.fantasy.common.result.ErrorCode;
+import com.fantasy.common.security.JwtUser;
+import com.fantasy.common.security.JwtUtil;
+import com.fantasy.user.dto.ChangePasswordRequest;
+import com.fantasy.user.dto.ForgotPasswordRequest;
+import com.fantasy.user.dto.LoginRequest;
+import com.fantasy.user.dto.LoginResponse;
+import com.fantasy.user.dto.RegisterRequest;
+import com.fantasy.user.dto.UpdateProfileRequest;
+import com.fantasy.user.entity.User;
+import com.fantasy.user.mapper.UserMapper;
+import com.fantasy.user.service.UserService;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.BeanUtils;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.time.LocalDateTime;
+import java.util.UUID;
+import java.util.concurrent.TimeUnit;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class UserServiceImpl implements UserService {
+
+    private static final long MAX_AVATAR_SIZE = 5L * 1024 * 1024;
+
+    private final UserMapper userMapper;
+    private final PasswordEncoder passwordEncoder;
+    private final JwtUtil jwtUtil;
+    private final StringRedisTemplate redisTemplate;
+
+    @Value("${fantasy.upload.dir:./uploads}")
+    private String uploadDir;
+
+    @Value("${fantasy.upload.url-prefix:/uploads}")
+    private String urlPrefix;
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public LoginResponse register(RegisterRequest request) {
+        String username = request.getUsername().trim();
+        if (existsByColumn("username", username, null)) {
+            throw BizException.of(ErrorCode.USERNAME_EXISTS);
+        }
+        String email = normalize(request.getEmail());
+        String phone = normalize(request.getPhone());
+        if (email != null && existsByColumn("email", email, null)) {
+            throw BizException.of(ErrorCode.EMAIL_EXISTS);
+        }
+        if (phone != null && existsByColumn("phone", phone, null)) {
+            throw BizException.of(ErrorCode.PHONE_EXISTS);
+        }
+
+        User user = new User();
+        user.setUsername(username);
+        user.setPassword(passwordEncoder.encode(request.getPassword()));
+        user.setNickname(StringUtils.hasText(request.getNickname()) ? request.getNickname().trim() : username);
+        user.setEmail(email);
+        user.setPhone(phone);
+        user.setGender("UNKNOWN");
+        user.setSignature("这个人还没有留下签名，先听首歌吧～");
+        user.setRole(CommonConstants.ROLE_USER);
+        user.setStatus(CommonConstants.STATUS_NORMAL);
+        user.setWarningCount(0);
+        user.setVipType("NORMAL");
+        userMapper.insert(user);
+        log.info("[注册成功] id={} username={}", user.getId(), username);
+        return buildLoginResponse(user);
+    }
+
+    @Override
+    public LoginResponse login(LoginRequest request) {
+        String account = request.getAccount().trim();
+        User user = userMapper.selectOne(new LambdaQueryWrapper<User>()
+                .and(w -> w.eq(User::getUsername, account)
+                        .or().eq(User::getEmail, account)
+                        .or().eq(User::getPhone, account))
+                .last("limit 1"));
+        if (user == null || !passwordEncoder.matches(request.getPassword(), user.getPassword())) {
+            throw BizException.of(ErrorCode.PASSWORD_ERROR);
+        }
+        checkAccountStatus(user);
+        return buildLoginResponse(user);
+    }
+
+    @Override
+    public void logout(String authorizationHeader) {
+        JwtUser jwtUser = jwtUtil.parse(authorizationHeader);
+        if (jwtUser == null || jwtUser.getJti() == null) {
+            return;
+        }
+        long remain = JwtUtil.remainingSeconds(jwtUser.getExpireAt());
+        if (remain > 0) {
+            redisTemplate.opsForValue().set(RedisKeys.tokenBlacklist(jwtUser.getJti()), "1", remain, TimeUnit.SECONDS);
+        }
+    }
+
+    @Override
+    public void resetPassword(ForgotPasswordRequest request) {
+        String account = request.getAccount().trim();
+        User user = userMapper.selectOne(new LambdaQueryWrapper<User>()
+                .and(w -> w.eq(User::getUsername, account).or().eq(User::getEmail, account))
+                .last("limit 1"));
+        if (user == null) {
+            throw BizException.of(ErrorCode.USER_NOT_FOUND);
+        }
+        if (!StringUtils.hasText(user.getEmail())
+                || !user.getEmail().equalsIgnoreCase(request.getEmail().trim())) {
+            throw BizException.of(ErrorCode.EMAIL_NOT_MATCH);
+        }
+        User update = new User();
+        update.setId(user.getId());
+        update.setPassword(passwordEncoder.encode(request.getNewPassword()));
+        userMapper.updateById(update);
+        log.info("[找回密码] userId={}", user.getId());
+    }
+
+    @Override
+    public UserVO getProfile(Long userId, boolean self) {
+        User user = userMapper.selectById(userId);
+        if (user == null) {
+            throw BizException.of(ErrorCode.USER_NOT_FOUND);
+        }
+        return toVO(user, self);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public UserVO updateProfile(Long userId, UpdateProfileRequest request) {
+        User user = userMapper.selectById(userId);
+        if (user == null) {
+            throw BizException.of(ErrorCode.USER_NOT_FOUND);
+        }
+        User update = new User();
+        update.setId(userId);
+        if (StringUtils.hasText(request.getNickname())) {
+            update.setNickname(request.getNickname().trim());
+        }
+        if (request.getSignature() != null) {
+            update.setSignature(request.getSignature().trim());
+        }
+        if (StringUtils.hasText(request.getGender())) {
+            update.setGender(request.getGender());
+        }
+        if (request.getBirthday() != null) {
+            update.setBirthday(request.getBirthday());
+        }
+        if (request.getEmail() != null) {
+            String email = normalize(request.getEmail());
+            if (email != null && !email.equalsIgnoreCase(user.getEmail())) {
+                if (existsByColumn("email", email, userId)) {
+                    throw BizException.of(ErrorCode.EMAIL_EXISTS);
+                }
+            }
+            update.setEmail(email);
+        }
+        if (request.getPhone() != null) {
+            String phone = normalize(request.getPhone());
+            if (phone != null && !phone.equals(user.getPhone())) {
+                if (existsByColumn("phone", phone, userId)) {
+                    throw BizException.of(ErrorCode.PHONE_EXISTS);
+                }
+            }
+            update.setPhone(phone);
+        }
+        userMapper.updateById(update);
+        return toVO(userMapper.selectById(userId), true);
+    }
+
+    @Override
+    public void changePassword(Long userId, ChangePasswordRequest request) {
+        User user = userMapper.selectById(userId);
+        if (user == null) {
+            throw BizException.of(ErrorCode.USER_NOT_FOUND);
+        }
+        if (!passwordEncoder.matches(request.getOldPassword(), user.getPassword())) {
+            throw BizException.of(ErrorCode.OLD_PASSWORD_ERROR);
+        }
+        User update = new User();
+        update.setId(userId);
+        update.setPassword(passwordEncoder.encode(request.getNewPassword()));
+        userMapper.updateById(update);
+    }
+
+    @Override
+    public String uploadAvatar(Long userId, MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            throw new BizException("请选择要上传的图片");
+        }
+        if (file.getSize() > MAX_AVATAR_SIZE) {
+            throw BizException.of(ErrorCode.FILE_TOO_LARGE);
+        }
+        String ext = allowedExtension(file.getContentType());
+        if (ext == null) {
+            throw BizException.of(ErrorCode.FILE_TYPE_NOT_ALLOWED);
+        }
+        User user = userMapper.selectById(userId);
+        if (user == null) {
+            throw BizException.of(ErrorCode.USER_NOT_FOUND);
+        }
+
+        Path baseDir = Paths.get(uploadDir).toAbsolutePath().normalize();
+        Path avatarDir = baseDir.resolve("avatar");
+        String filename = UUID.randomUUID().toString().replace("-", "") + "." + ext;
+        try {
+            Files.createDirectories(avatarDir);
+            file.transferTo(avatarDir.resolve(filename).toFile());
+        } catch (IOException e) {
+            log.error("[头像上传失败] userId={}", userId, e);
+            throw new BizException("图片保存失败，请稍后再试");
+        }
+        String url = urlPrefix + "/avatar/" + filename;
+
+        User update = new User();
+        update.setId(userId);
+        update.setAvatarUrl(url);
+        userMapper.updateById(update);
+        deleteOldAvatar(baseDir, user.getAvatarUrl());
+        return url;
+    }
+
+    private void deleteOldAvatar(Path baseDir, String oldUrl) {
+        if (!StringUtils.hasText(oldUrl) || !oldUrl.startsWith(urlPrefix + "/avatar/")) {
+            return;
+        }
+        try {
+            Path old = baseDir.resolve("avatar").resolve(oldUrl.substring((urlPrefix + "/avatar/").length()))
+                    .normalize();
+            if (old.startsWith(baseDir.resolve("avatar")) && Files.exists(old)) {
+                Files.delete(old);
+            }
+        } catch (IOException e) {
+            log.warn("[旧头像清理失败] {}", oldUrl);
+        }
+    }
+
+    private String allowedExtension(String contentType) {
+        if (contentType == null) {
+            return null;
+        }
+        return switch (contentType.toLowerCase()) {
+            case "image/jpeg", "image/jpg" -> "jpg";
+            case "image/png" -> "png";
+            case "image/webp" -> "webp";
+            case "image/gif" -> "gif";
+            default -> null;
+        };
+    }
+
+    private void checkAccountStatus(User user) {
+        if (CommonConstants.STATUS_PERMANENT_BANNED.equals(user.getStatus())) {
+            throw BizException.of(ErrorCode.ACCOUNT_DISABLED);
+        }
+        if (CommonConstants.STATUS_BANNED.equals(user.getStatus())) {
+            if (user.getBanEndTime() != null && user.getBanEndTime().isBefore(LocalDateTime.now())) {
+                User update = new User();
+                update.setId(user.getId());
+                update.setStatus(CommonConstants.STATUS_NORMAL);
+                update.setBanEndTime(null);
+                userMapper.updateById(update);
+                return;
+            }
+            throw new BizException(ErrorCode.ACCOUNT_DISABLED.getCode(), "账号已被封禁，解封时间：" + user.getBanEndTime());
+        }
+    }
+
+    private LoginResponse buildLoginResponse(User user) {
+        String token = jwtUtil.createToken(user.getId(), user.getUsername(), user.getRole());
+        return new LoginResponse(token, jwtUtil.getExpireSeconds(), toVO(user, true));
+    }
+
+    private UserVO toVO(User user, boolean self) {
+        UserVO vo = new UserVO();
+        BeanUtils.copyProperties(user, vo);
+        vo.setHasPassword(StringUtils.hasText(user.getPassword()));
+        if (!self) {
+            vo.setEmail(maskEmail(user.getEmail()));
+            vo.setPhone(maskPhone(user.getPhone()));
+            vo.setBirthday(null);
+        }
+        return vo;
+    }
+
+    private String maskEmail(String email) {
+        if (!StringUtils.hasText(email) || !email.contains("@")) {
+            return email;
+        }
+        int at = email.indexOf('@');
+        String name = email.substring(0, at);
+        String prefix = name.length() <= 1 ? name : name.substring(0, 1) + "***";
+        return prefix + email.substring(at);
+    }
+
+    private String maskPhone(String phone) {
+        if (!StringUtils.hasText(phone) || phone.length() < 7) {
+            return phone;
+        }
+        return phone.substring(0, 3) + "****" + phone.substring(phone.length() - 4);
+    }
+
+    private boolean existsByColumn(String column, String value, Long excludeId) {
+        LambdaQueryWrapper<User> wrapper = new LambdaQueryWrapper<>();
+        switch (column) {
+            case "username" -> wrapper.eq(User::getUsername, value);
+            case "email" -> wrapper.eq(User::getEmail, value);
+            case "phone" -> wrapper.eq(User::getPhone, value);
+            default -> throw new IllegalArgumentException("unsupported column " + column);
+        }
+        if (excludeId != null) {
+            wrapper.ne(User::getId, excludeId);
+        }
+        return userMapper.selectCount(wrapper) > 0;
+    }
+
+    private String normalize(String value) {
+        return StringUtils.hasText(value) ? value.trim() : null;
+    }
+}

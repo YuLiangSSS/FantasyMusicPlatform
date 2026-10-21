@@ -1,0 +1,23 @@
+package com.fantasy.common.constant;
+
+/**
+ * 通用常量
+ */
+public final class CommonConstants {
+
+    private CommonConstants() {
+    }
+
+    /** 网关向下游透传的用户信息请求头 */
+    public static final String HEADER_USER_ID = "X-User-Id";
+    public static final String HEADER_USERNAME = "X-Username";
+    public static final String HEADER_ROLE = "X-User-Role";
+
+    public static final String ROLE_USER = "USER";
+    public static final String ROLE_ADMIN = "ADMIN";
+
+    /** 用户状态 */
+    public static final String STATUS_NORMAL = "NORMAL";
+    public static final String STATUS_BANNED = "BANNED";
+    public static final String STATUS_PERMANENT_BANNED = "PERMANENT_BANNED";
+}

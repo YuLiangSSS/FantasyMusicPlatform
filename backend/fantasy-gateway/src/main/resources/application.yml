@@ -1,0 +1,77 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: fantasy-gateway
+  main:
+    web-application-type: reactive
+  config:
+    import:
+      - optional:nacos:fantasy-common.yaml
+      - optional:nacos:fantasy-gateway.yaml
+  cloud:
+    nacos:
+      server-addr: 127.0.0.1:8848
+      discovery:
+        server-addr: 127.0.0.1:8848
+        namespace: public
+      config:
+        server-addr: 127.0.0.1:8848
+        namespace: public
+        file-extension: yaml
+        refresh-enabled: true
+    gateway:
+      globalcors:
+        add-to-simple-url-handler-mapping: true
+        cors-configurations:
+          '[/**]':
+            allowedOriginPatterns: "*"
+            allowedMethods: "*"
+            allowedHeaders: "*"
+            exposedHeaders: "*"
+            allowCredentials: true
+            maxAge: 3600
+      httpclient:
+        connect-timeout: 5000
+        response-timeout: 30s
+      routes:
+        - id: fantasy-user-service
+          uri: lb://fantasy-user-service
+          predicates:
+            - Path=/api/auth/**,/api/user/**,/uploads/**
+        - id: fantasy-music-service
+          uri: lb://fantasy-music-service
+          predicates:
+            - Path=/api/music/**
+        - id: fantasy-library-service
+          uri: lb://fantasy-library-service
+          predicates:
+            - Path=/api/library/**
+  data:
+    redis:
+      host: 127.0.0.1
+      port: 6380
+      database: 0
+      timeout: 3s
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,gateway
+  endpoint:
+    health:
+      show-details: always
+
+fantasy:
+  jwt:
+    secret: fantasy-music-platform-secret-key-2026-please-change-me
+    expire-hours: 168
+
+logging:
+  level:
+    com.fantasy: info
+    org.springframework.cloud.gateway: warn
+  pattern:
+    console: "%d{HH:mm:ss.SSS} %-5level [%thread] %logger{36} - %msg%n"

@@ -1,0 +1,79 @@
+package com.fantasy.library.controller;
+
+import com.fantasy.common.model.SongVO;
+import com.fantasy.common.result.Result;
+import com.fantasy.common.security.UserContext;
+import com.fantasy.library.dto.PlaylistCreateRequest;
+import com.fantasy.library.dto.PlaylistUpdateRequest;
+import com.fantasy.library.dto.PlaylistVO;
+import com.fantasy.library.dto.SongIdsRequest;
+import com.fantasy.library.service.PlaylistService;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 歌单管理接口
+ */
+@RestController
+@RequestMapping("/api/library/playlists")
+@RequiredArgsConstructor
+public class PlaylistController {
+
+    private final PlaylistService playlistService;
+
+    @PostMapping
+    public Result<PlaylistVO> create(@Valid @RequestBody PlaylistCreateRequest request) {
+        return Result.success("歌单创建成功", playlistService.create(UserContext.requireUserId(), request));
+    }
+
+    @GetMapping
+    public Result<List<PlaylistVO>> list() {
+        return Result.success(playlistService.list(UserContext.requireUserId()));
+    }
+
+    @GetMapping("/{id}")
+    public Result<PlaylistVO> detail(@PathVariable Long id) {
+        return Result.success(playlistService.detail(UserContext.requireUserId(), id));
+    }
+
+    @PutMapping("/{id}")
+    public Result<PlaylistVO> update(@PathVariable Long id, @Valid @RequestBody PlaylistUpdateRequest request) {
+        return Result.success("歌单已更新", playlistService.update(UserContext.requireUserId(), id, request));
+    }
+
+    @DeleteMapping("/{id}")
+    public Result<Void> delete(@PathVariable Long id) {
+        playlistService.delete(UserContext.requireUserId(), id);
+        return Result.success("歌单已删除", null);
+    }
+
+    @GetMapping("/{id}/songs")
+    public Result<List<SongVO>> songs(@PathVariable Long id) {
+        return Result.success(playlistService.songs(UserContext.requireUserId(), id));
+    }
+
+    @PostMapping("/{id}/songs")
+    public Result<Map<String, Object>> addSongs(@PathVariable Long id,
+                                                @Valid @RequestBody SongIdsRequest request) {
+        int added = playlistService.addSongs(UserContext.requireUserId(), id, request.getSongIds());
+        return Result.success(added > 0 ? "已添加到歌单" : "歌曲已在该歌单中",
+                Map.of("added", added));
+    }
+
+    @DeleteMapping("/{id}/songs/{songId}")
+    public Result<Void> removeSong(@PathVariable Long id, @PathVariable Long songId) {
+        playlistService.removeSong(UserContext.requireUserId(), id, songId);
+        return Result.success("已移出歌单", null);
+    }
+}

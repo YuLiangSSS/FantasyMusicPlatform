@@ -1,0 +1,99 @@
+package com.fantasy.library.service.impl;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.fantasy.common.model.SongVO;
+import com.fantasy.common.result.PageResult;
+import com.fantasy.library.client.MusicGateway;
+import com.fantasy.library.dto.FavoriteState;
+import com.fantasy.library.entity.Favorite;
+import com.fantasy.library.mapper.FavoriteMapper;
+import com.fantasy.library.service.FavoriteService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+
+@Service
+@RequiredArgsConstructor
+public class FavoriteServiceImpl implements FavoriteService {
+
+    private final FavoriteMapper favoriteMapper;
+    private final MusicGateway musicGateway;
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public FavoriteState toggle(Long userId, Long songId) {
+        Favorite exists = find(userId, songId);
+        if (exists != null) {
+            favoriteMapper.deleteById(exists.getId());
+            return new FavoriteState(false, countBySong(songId));
+        }
+        musicGateway.song(songId);
+        Favorite favorite = new Favorite();
+        favorite.setUserId(userId);
+        favorite.setSongId(songId);
+        favoriteMapper.insert(favorite);
+        return new FavoriteState(true, countBySong(songId));
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public FavoriteState favorite(Long userId, Long songId) {
+        Favorite exists = find(userId, songId);
+        if (exists == null) {
+            musicGateway.song(songId);
+            Favorite favorite = new Favorite();
+            favorite.setUserId(userId);
+            favorite.setSongId(songId);
+            favoriteMapper.insert(favorite);
+        }
+        return new FavoriteState(true, countBySong(songId));
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public FavoriteState unfavorite(Long userId, Long songId) {
+        Favorite exists = find(userId, songId);
+        if (exists != null) {
+            favoriteMapper.deleteById(exists.getId());
+        }
+        return new FavoriteState(false, countBySong(songId));
+    }
+
+    @Override
+    public PageResult<SongVO> list(Long userId, int page, int size) {
+        Page<Favorite> pageParam = new Page<>(Math.max(page, 1), Math.max(Math.min(size, 50), 1));
+        Page<Favorite> result = favoriteMapper.selectPage(pageParam, new LambdaQueryWrapper<Favorite>()
+                .eq(Favorite::getUserId, userId)
+                .orderByDesc(Favorite::getCreateTime));
+        List<Long> songIds = result.getRecords().stream().map(Favorite::getSongId).toList();
+        List<SongVO> songs = musicGateway.songs(songIds);
+        return PageResult.of(songs, result.getTotal(), pageParam.getCurrent(), pageParam.getSize());
+    }
+
+    @Override
+    public List<Long> ids(Long userId) {
+        return favoriteMapper.selectList(new LambdaQueryWrapper<Favorite>()
+                        .eq(Favorite::getUserId, userId)
+                        .orderByDesc(Favorite::getCreateTime))
+                .stream().map(Favorite::getSongId).toList();
+    }
+
+    @Override
+    public long count(Long userId) {
+        return favoriteMapper.selectCount(new LambdaQueryWrapper<Favorite>().eq(Favorite::getUserId, userId));
+    }
+
+    private Favorite find(Long userId, Long songId) {
+        return favoriteMapper.selectOne(new LambdaQueryWrapper<Favorite>()
+                .eq(Favorite::getUserId, userId)
+                .eq(Favorite::getSongId, songId)
+                .last("limit 1"));
+    }
+
+    private long countBySong(Long songId) {
+        return favoriteMapper.selectCount(new LambdaQueryWrapper<Favorite>().eq(Favorite::getSongId, songId));
+    }
+}

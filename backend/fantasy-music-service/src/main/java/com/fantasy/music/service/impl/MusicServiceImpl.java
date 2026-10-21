@@ -1,0 +1,288 @@
+package com.fantasy.music.service.impl;
+
+import com.fantasy.common.exception.BizException;
+import com.fantasy.common.model.AlbumVO;
+import com.fantasy.common.model.ArtistVO;
+import com.fantasy.common.model.SongVO;
+import com.fantasy.common.result.ErrorCode;
+import com.fantasy.common.result.PageResult;
+import com.fantasy.music.dto.AlbumDetail;
+import com.fantasy.music.dto.ArtistDetail;
+import com.fantasy.music.dto.HomeResponse;
+import com.fantasy.music.dto.SearchResult;
+import com.fantasy.music.repository.MusicRepository;
+import com.fantasy.music.service.MusicService;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class MusicServiceImpl implements MusicService {
+
+    private final MusicRepository repository;
+
+    @Override
+    public HomeResponse home() {
+        HomeResponse response = new HomeResponse();
+        response.setBanners(repository.banners());
+        List<SongVO> hot = repository.topByPlay(12);
+        response.setHotSongs(overlayPlayCount(hot));
+        response.setNewSongs(overlayPlayCount(repository.topNew(12)));
+        response.setGenres(repository.genres());
+        response.setArtists(repository.hotArtists(8));
+        List<AlbumVO> albums = new ArrayList<>(repository.allAlbums());
+        albums.sort(Comparator.comparing((AlbumVO a) -> a.getReleaseDate() == null ? "" : a.getReleaseDate()).reversed());
+        response.setAlbums(albums.size() > 8 ? albums.subList(0, 8) : albums);
+        response.setHotKeywords(repository.hotKeywords(8));
+        return response;
+    }
+
+    @Override
+    public PageResult<SongVO> songs(String genre, int page, int size) {
+        List<SongVO> all = StringUtils.hasText(genre) ? repository.byGenre(genre, 0) : repository.topByPlay(1000);
+        return paginate(overlayPlayCount(all), page, size);
+    }
+
+    @Override
+    public SongVO song(Long id) {
+        SongVO song = repository.findSong(id)
+                .orElseThrow(() -> BizException.of(ErrorCode.SONG_NOT_FOUND));
+        Long play = repository.playCount(id);
+        if (play != null) {
+            song.setPlayCount(play);
+        }
+        return song;
+    }
+
+    @Override
+    public List<SongVO> songsByIds(List<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return List.of();
+        }
+        return overlayPlayCount(repository.findSongs(ids));
+    }
+
+    @Override
+    public List<SongVO> hotSongs(int limit) {
+        return overlayPlayCount(repository.topByPlay(clamp(limit, 1, 100)));
+    }
+
+    @Override
+    public List<SongVO> newSongs(int limit) {
+        return overlayPlayCount(repository.topNew(clamp(limit, 1, 100)));
+    }
+
+    @Override
+    public List<SongVO> relatedSongs(Long id, int limit) {
+        SongVO song = song(id);
+        List<SongVO> sameGenre = StringUtils.hasText(song.getGenre())
+                ? repository.byGenre(song.getGenre(), 0) : List.of();
+        List<SongVO> result = new ArrayList<>();
+        for (SongVO s : sameGenre) {
+            if (!s.getId().equals(id)) {
+                result.add(s);
+            }
+            if (result.size() >= limit) {
+                break;
+            }
+        }
+        if (result.size() < limit) {
+            for (SongVO s : repository.topByPlay(50)) {
+                if (!s.getId().equals(id) && result.stream().noneMatch(r -> r.getId().equals(s.getId()))) {
+                    result.add(s);
+                }
+                if (result.size() >= limit) {
+                    break;
+                }
+            }
+        }
+        return overlayPlayCount(result);
+    }
+
+    @Override
+    public SearchResult search(String keyword, String type, int page, int size) {
+        SearchResult result = new SearchResult();
+        String kw = keyword == null ? "" : keyword.trim();
+        result.setKeyword(kw);
+        result.setType(StringUtils.hasText(type) ? type : "all");
+        result.setPage(Math.max(page, 1));
+        result.setSize(clamp(size, 1, 50));
+        if (!StringUtils.hasText(kw)) {
+            return result;
+        }
+        repository.recordKeyword(kw);
+        String needle = kw.toLowerCase(Locale.ROOT);
+
+        boolean wantSong = !"artist".equals(type) && !"album".equals(type);
+        boolean wantArtist = !"song".equals(type) && !"album".equals(type);
+        boolean wantAlbum = !"song".equals(type) && !"artist".equals(type);
+
+        if (wantSong) {
+            List<SongVO> songs = repository.allSongs().stream()
+                    .filter(s -> matchSong(s, needle))
+                    .sorted(Comparator.comparingLong((SongVO s) -> s.getPlayCount() == null ? 0 : s.getPlayCount()).reversed())
+                    .toList();
+            if ("song".equals(type)) {
+                PageResult<SongVO> p = paginate(overlayPlayCount(songs), page, size);
+                result.setSongs(p.getRecords());
+                result.setTotal(p.getTotal());
+                return result;
+            }
+            List<SongVO> limited = songs.size() > 24 ? songs.subList(0, 24) : songs;
+            result.setSongs(overlayPlayCount(limited));
+            result.setTotal(songs.size());
+        }
+        if (wantArtist) {
+            List<ArtistVO> artists = repository.allArtists().stream()
+                    .filter(a -> matchArtist(a, needle))
+                    .sorted(Comparator.comparingLong((ArtistVO a) -> a.getFollowerCount() == null ? 0 : a.getFollowerCount()).reversed())
+                    .toList();
+            if ("artist".equals(type)) {
+                PageResult<ArtistVO> p = paginate(artists, page, size);
+                result.setArtists(p.getRecords());
+                result.setTotal(p.getTotal());
+                return result;
+            }
+            result.setArtists(artists.size() > 6 ? artists.subList(0, 6) : artists);
+        }
+        if (wantAlbum) {
+            List<AlbumVO> albums = repository.allAlbums().stream()
+                    .filter(a -> matchAlbum(a, needle))
+                    .sorted(Comparator.comparing((AlbumVO a) -> a.getReleaseDate() == null ? "" : a.getReleaseDate()).reversed())
+                    .toList();
+            if ("album".equals(type)) {
+                PageResult<AlbumVO> p = paginate(albums, page, size);
+                result.setAlbums(p.getRecords());
+                result.setTotal(p.getTotal());
+                return result;
+            }
+            result.setAlbums(albums.size() > 6 ? albums.subList(0, 6) : albums);
+        }
+        return result;
+    }
+
+    @Override
+    public List<String> hotKeywords() {
+        return repository.hotKeywords(10);
+    }
+
+    @Override
+    public List<String> suggest(String keyword) {
+        if (!StringUtils.hasText(keyword)) {
+            return List.of();
+        }
+        String needle = keyword.trim().toLowerCase(Locale.ROOT);
+        Set<String> suggestions = new LinkedHashSet<>();
+        repository.allSongs().stream()
+                .filter(s -> matchSong(s, needle))
+                .sorted(Comparator.comparingLong((SongVO s) -> s.getPlayCount() == null ? 0 : s.getPlayCount()).reversed())
+                .forEach(s -> suggestions.add(s.getTitle()));
+        repository.allArtists().stream()
+                .filter(a -> matchArtist(a, needle))
+                .forEach(a -> suggestions.add(a.getName()));
+        return suggestions.stream().limit(8).toList();
+    }
+
+    @Override
+    public List<ArtistVO> artists(int page, int size, String genre) {
+        List<ArtistVO> artists = repository.allArtists().stream()
+                .filter(a -> !StringUtils.hasText(genre) || genre.equals(a.getGenre()))
+                .sorted(Comparator.comparingLong((ArtistVO a) -> a.getFollowerCount() == null ? 0 : a.getFollowerCount()).reversed())
+                .toList();
+        return paginate(artists, page, size).getRecords();
+    }
+
+    @Override
+    public ArtistDetail artistDetail(Long id) {
+        ArtistDetail detail = new ArtistDetail();
+        detail.setArtist(repository.findArtist(id)
+                .orElseThrow(() -> BizException.of(ErrorCode.ARTIST_NOT_FOUND)));
+        detail.setHotSongs(repository.byArtist(id, 12));
+        detail.setAlbums(repository.albumsByArtist(id));
+        return detail;
+    }
+
+    @Override
+    public AlbumDetail albumDetail(Long id) {
+        AlbumDetail detail = new AlbumDetail();
+        detail.setAlbum(repository.findAlbum(id)
+                .orElseThrow(() -> BizException.of(ErrorCode.ALBUM_NOT_FOUND)));
+        detail.setSongs(repository.byAlbum(id));
+        return detail;
+    }
+
+    @Override
+    public String lyric(Long id) {
+        SongVO song = song(id);
+        return repository.findLyric(song.getId()).orElse("");
+    }
+
+    @Override
+    public long recordPlay(Long id) {
+        song(id);
+        repository.incrementPlay(id);
+        Long count = repository.playCount(id);
+        return count == null ? 0 : count;
+    }
+
+    // ---------------------------------------------------------------- 私有方法
+
+    private List<SongVO> overlayPlayCount(List<SongVO> songs) {
+        for (SongVO song : songs) {
+            Long play = repository.playCount(song.getId());
+            if (play != null) {
+                song.setPlayCount(play);
+            }
+        }
+        return songs;
+    }
+
+    private boolean matchSong(SongVO s, String needle) {
+        return contains(s.getTitle(), needle)
+                || contains(s.getArtistName(), needle)
+                || contains(s.getAlbumName(), needle)
+                || contains(s.getGenre(), needle)
+                || contains(s.getPinyin(), needle)
+                || contains(s.getInitials(), needle)
+                || (s.getTags() != null && s.getTags().stream().anyMatch(t -> contains(t, needle)));
+    }
+
+    private boolean matchArtist(ArtistVO a, String needle) {
+        return contains(a.getName(), needle) || contains(a.getPinyin(), needle)
+                || contains(a.getInitials(), needle) || contains(a.getGenre(), needle);
+    }
+
+    private boolean matchAlbum(AlbumVO a, String needle) {
+        return contains(a.getTitle(), needle) || contains(a.getArtistName(), needle)
+                || contains(a.getPinyin(), needle);
+    }
+
+    private boolean contains(String source, String needle) {
+        return source != null && source.toLowerCase(Locale.ROOT).replace(" ", "").contains(needle.replace(" ", ""));
+    }
+
+    private <T> PageResult<T> paginate(List<T> list, int page, int size) {
+        int p = Math.max(page, 1);
+        int s = clamp(size, 1, 100);
+        int from = (p - 1) * s;
+        if (from >= list.size()) {
+            return PageResult.of(new ArrayList<>(), list.size(), p, s);
+        }
+        int to = Math.min(from + s, list.size());
+        return PageResult.of(new ArrayList<>(list.subList(from, to)), list.size(), p, s);
+    }
+
+    private int clamp(int value, int min, int max) {
+        return Math.max(min, Math.min(max, value));
+    }
+}

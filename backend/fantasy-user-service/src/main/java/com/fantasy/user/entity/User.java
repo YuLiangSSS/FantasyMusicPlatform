@@ -1,0 +1,67 @@
+package com.fantasy.user.entity;
+
+import com.baomidou.mybatisplus.annotation.FieldFill;
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
+import lombok.Data;
+
+import java.io.Serializable;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+
+/**
+ * 用户实体（MySQL：t_user）
+ */
+@Data
+@TableName("t_user")
+public class User implements Serializable {
+
+    @TableId(type = IdType.AUTO)
+    private Long id;
+
+    private String username;
+
+    private String password;
+
+    private String nickname;
+
+    private String avatarUrl;
+
+    private String signature;
+
+    /** MALE / FEMALE / UNKNOWN */
+    private String gender;
+
+    private LocalDate birthday;
+
+    private String email;
+
+    private String phone;
+
+    /** USER / ADMIN */
+    private String role;
+
+    /** NORMAL / BANNED / PERMANENT_BANNED */
+    private String status;
+
+    private LocalDateTime banEndTime;
+
+    private Integer warningCount;
+
+    /** NORMAL / EXPERIENCE / VIP */
+    private String vipType;
+
+    private LocalDateTime vipExpireTime;
+
+    private Long currentPlayerSkin;
+
+    private Long currentProfileSkin;
+
+    @TableField(fill = FieldFill.INSERT)
+    private LocalDateTime createTime;
+
+    @TableField(fill = FieldFill.INSERT_UPDATE)
+    private LocalDateTime updateTime;
+}

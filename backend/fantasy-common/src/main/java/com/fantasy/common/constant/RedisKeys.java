@@ -1,0 +1,56 @@
+package com.fantasy.common.constant;
+
+/**
+ * Redis Key 统一规划
+ * <p>音乐信息全部存放在 Redis 中（用户数据、歌单等关系型数据放在 MySQL）</p>
+ */
+public final class RedisKeys {
+
+    private RedisKeys() {
+    }
+
+    public static final String PREFIX = "fantasy:";
+
+    public static String song(Long id) {
+        return PREFIX + "music:song:" + id;
+    }
+
+    public static final String SONG_IDS = PREFIX + "music:songs";
+
+    public static String artist(Long id) {
+        return PREFIX + "music:artist:" + id;
+    }
+
+    public static final String ARTIST_IDS = PREFIX + "music:artists";
+
+    public static String album(Long id) {
+        return PREFIX + "music:album:" + id;
+    }
+
+    public static final String ALBUM_IDS = PREFIX + "music:albums";
+
+    public static String lyric(Long id) {
+        return PREFIX + "music:lyric:" + id;
+    }
+
+    public static String genre(String genre) {
+        return PREFIX + "music:genre:" + genre;
+    }
+
+    public static final String GENRES = PREFIX + "music:genres";
+
+    /** 播放量排行 ZSet */
+    public static final String RANK_PLAY = PREFIX + "music:rank:play";
+
+    /** 新歌排行 ZSet（按发行时间） */
+    public static final String RANK_NEW = PREFIX + "music:rank:new";
+
+    public static final String HOT_KEYWORDS = PREFIX + "music:hot:keywords";
+
+    public static final String SEED_FLAG = PREFIX + "music:seeded";
+
+    /** 网关登出黑名单：jti */
+    public static String tokenBlacklist(String jti) {
+        return PREFIX + "auth:blacklist:" + jti;
+    }
+}

@@ -1,0 +1,66 @@
+package com.fantasy.user.controller;
+
+import com.fantasy.common.model.UserVO;
+import com.fantasy.common.result.Result;
+import com.fantasy.common.security.UserContext;
+import com.fantasy.user.dto.ChangePasswordRequest;
+import com.fantasy.user.dto.UpdateProfileRequest;
+import com.fantasy.user.service.UserService;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.util.Map;
+
+/**
+ * 用户资料接口
+ */
+@Validated
+@RestController
+@RequestMapping("/api/user")
+@RequiredArgsConstructor
+public class UserController {
+
+    private final UserService userService;
+
+    /** 当前登录用户信息 */
+    @GetMapping("/me")
+    public Result<UserVO> me() {
+        return Result.success(userService.getProfile(UserContext.requireUserId(), true));
+    }
+
+    /** 他人主页信息（邮箱/手机号脱敏） */
+    @GetMapping("/profile/{id}")
+    public Result<UserVO> profile(@PathVariable Long id) {
+        return Result.success(userService.getProfile(id, false));
+    }
+
+    /** 修改资料：昵称 / 签名 / 头像 / 性别 / 生日 */
+    @PutMapping("/profile")
+    public Result<UserVO> updateProfile(@Valid @RequestBody UpdateProfileRequest request) {
+        return Result.success("资料已更新", userService.updateProfile(UserContext.requireUserId(), request));
+    }
+
+    /** 修改密码 */
+    @PutMapping("/password")
+    public Result<Void> changePassword(@Valid @RequestBody ChangePasswordRequest request) {
+        userService.changePassword(UserContext.requireUserId(), request);
+        return Result.success("密码修改成功", null);
+    }
+
+    /** 上传头像（本地对象存储目录，后续可替换为华为云 OBS） */
+    @PostMapping("/avatar")
+    public Result<Map<String, String>> uploadAvatar(@RequestParam("file") MultipartFile file) {
+        String url = userService.uploadAvatar(UserContext.requireUserId(), file);
+        return Result.success("头像上传成功", Map.of("avatarUrl", url));
+    }
+}
