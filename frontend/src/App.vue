@@ -1,6 +1,9 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { App as CapApp } from '@capacitor/app'
+import { StatusBar, Style } from '@capacitor/status-bar'
+import { SplashScreen } from '@capacitor/splash-screen'
 import AppHeader from '@/components/AppHeader.vue'
 import MiniPlayer from '@/components/MiniPlayer.vue'
 import FullPlayer from '@/components/FullPlayer.vue'
@@ -10,6 +13,7 @@ import { useUserStore } from '@/stores/user'
 import { useLibraryStore } from '@/stores/library'
 import { usePlayerStore } from '@/stores/player'
 import { useToastStore } from '@/stores/toast'
+import { isNative } from '@/utils/platform'
 
 const route = useRoute()
 const router = useRouter()
@@ -27,8 +31,46 @@ function onUnauthorized() {
   router.push({ name: 'login', query: { redirect: router.currentRoute.value.fullPath } })
 }
 
+/** 原生容器：状态栏配色、启动屏收起、Android 返回键 */
+async function initNativeShell() {
+  try {
+    await StatusBar.setOverlaysWebView({ overlay: false })
+    await StatusBar.setBackgroundColor({ color: '#05060d' })
+    await StatusBar.setStyle({ style: Style.Light })
+  } catch (e) {
+    /* 浏览器环境忽略 */
+  }
+  try {
+    await SplashScreen.hide()
+  } catch (e) {
+    /* ignore */
+  }
+
+  CapApp.addListener('backButton', () => {
+    if (player.fullscreen) {
+      player.closeFull()
+      return
+    }
+    if (player.showQueue) {
+      player.showQueue = false
+      return
+    }
+    const name = router.currentRoute.value.name
+    if (name === 'home' || name === 'setup') {
+      CapApp.exitApp()
+    } else if (window.history.length > 1) {
+      router.back()
+    } else {
+      router.replace('/')
+    }
+  })
+}
+
 onMounted(async () => {
   window.addEventListener('fantasy:unauthorized', onUnauthorized)
+  if (isNative()) {
+    await initNativeShell()
+  }
   if (userStore.token) {
     await userStore.fetchMe()
     if (userStore.isLoggedIn) library.loadAll()

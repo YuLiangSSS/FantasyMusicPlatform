@@ -88,19 +88,22 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocumentClick))
 
         <div class="mini-center">
           <div class="mini-controls">
-            <button class="mini-ctrl mode" :title="modeLabel" @click="player.togglePlayMode()">
+            <button class="mini-ctrl mode mini-mode" :title="modeLabel" @click="player.togglePlayMode()">
               <AppIcon :name="modeIcon" :size="17" />
             </button>
-            <button class="mini-ctrl" title="上一首" @click="player.prev()">
+            <button class="mini-ctrl mini-prev" title="上一首" @click="player.prev()">
               <AppIcon name="prev" :size="19" />
             </button>
             <button class="mini-play" :title="player.playing ? '暂停' : '播放'" @click="player.toggle()">
               <AppIcon :name="player.playing ? 'pause' : 'play'" :size="19" filled />
             </button>
-            <button class="mini-ctrl" title="下一首" @click="player.next()">
+            <button class="mini-ctrl mini-next" title="下一首" @click="player.next()">
               <AppIcon name="next" :size="19" />
             </button>
-            <div ref="sleepRef" class="sleep-wrap">
+            <button class="mini-ctrl mini-expand-mobile" title="歌词 / 全屏" @click="openFull()">
+              <AppIcon name="expand" :size="16" />
+            </button>
+            <div ref="sleepRef" class="sleep-wrap mini-sleep">
               <button
                 class="mini-ctrl sleep"
                 :class="{ active: player.sleepActive }"
@@ -137,7 +140,7 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocumentClick))
         </div>
 
         <div class="mini-right">
-          <button class="mini-ctrl" :title="player.muted ? '取消静音' : '静音'" @click="player.toggleMute()">
+          <button class="mini-ctrl mini-volume" :title="player.muted ? '取消静音' : '静音'" @click="player.toggleMute()">
             <AppIcon :name="player.muted || player.volume === 0 ? 'volume-mute' : 'volume'" :size="18" />
           </button>
           <input
@@ -150,10 +153,10 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocumentClick))
             aria-label="音量"
             @input="player.setVolume($event.target.value)"
           />
-          <button class="mini-ctrl" title="播放队列" @click="openFull(true)">
+          <button class="mini-ctrl mini-queue" title="播放队列" @click="openFull(true)">
             <AppIcon name="queue" :size="18" />
           </button>
-          <button class="mini-ctrl" title="歌词 / 全屏" @click="openFull()">
+          <button class="mini-ctrl mini-expand" title="歌词 / 全屏" @click="openFull()">
             <AppIcon name="expand" :size="17" />
           </button>
         </div>
@@ -340,6 +343,10 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocumentClick))
 
 .mini-ctrl.mode {
   color: var(--text-faint);
+}
+
+.mini-expand-mobile {
+  display: none;
 }
 
 .mini-play {
@@ -547,18 +554,98 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocumentClick))
 }
 
 @media (max-width: 820px) {
+  .mini-player {
+    height: calc(var(--player-height) + var(--safe-bottom));
+    padding-bottom: var(--safe-bottom);
+  }
+
   .mini-inner {
-    grid-template-columns: 1fr auto;
-    padding: 0 16px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+    padding: 0 12px;
+    position: relative;
+  }
+
+  .mini-now {
+    gap: 10px;
+    overflow: hidden;
+  }
+
+  .mini-cover {
+    width: 46px;
+    height: 46px;
+  }
+
+  .mini-meta {
+    max-width: 52vw;
+  }
+
+  .mini-title strong {
+    font-size: 13px;
+  }
+
+  .mini-artist {
+    font-size: 11px;
+  }
+
+  .mini-center {
+    flex-direction: row;
+    align-items: center;
+    gap: 0;
+  }
+
+  .mini-controls {
+    gap: 2px;
+  }
+
+  .mini-mode,
+  .mini-prev,
+  .mini-next,
+  .mini-sleep,
+  .mini-queue {
+    display: none;
+  }
+
+  .mini-expand {
+    width: 32px;
+    height: 32px;
+  }
+
+  .mini-expand-mobile {
+    display: grid;
+  }
+
+  .mini-play {
+    width: 40px;
+    height: 40px;
+  }
+
+  .mini-progress {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    gap: 0;
+    padding: 0 12px;
+  }
+
+  .mini-progress .time {
+    display: none;
+  }
+
+  .mini-progress .bar {
+    height: 12px;
+  }
+
+  .mini-progress .bar-track {
+    height: 2px;
+    border-radius: 0;
   }
 
   .mini-right,
   .mini-fav {
     display: none;
-  }
-
-  .mini-center {
-    align-items: flex-end;
   }
 }
 </style>

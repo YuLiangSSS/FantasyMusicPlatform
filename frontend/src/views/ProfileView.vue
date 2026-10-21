@@ -6,6 +6,7 @@ import { useUserStore } from '@/stores/user'
 import { useLibraryStore } from '@/stores/library'
 import { useToastStore } from '@/stores/toast'
 import { formatDate } from '@/utils/format'
+import { getApiBase, isNative } from '@/utils/platform'
 import AppIcon from '@/components/AppIcon.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
 
@@ -33,6 +34,14 @@ const passwordForm = ref({ oldPassword: '', newPassword: '', confirm: '' })
 
 const stats = computed(() => library.stats)
 const joinedAt = computed(() => formatDate(userStore.user?.createTime))
+const isNativeApp = isNative()
+const apiBase = getApiBase()
+
+function changeServer() {
+  userStore.clear()
+  library.reset()
+  router.push('/setup')
+}
 
 function fillForm(user) {
   if (!user) return
@@ -281,6 +290,24 @@ onMounted(async () => {
               </button>
             </div>
           </section>
+
+          <section v-if="isNativeApp" class="form-card glass">
+            <header class="form-head">
+              <div>
+                <h3>移动端设置</h3>
+                <p>App 通过局域网访问电脑上的幻乐服务</p>
+              </div>
+              <AppIcon name="disc" :size="18" class="form-icon" />
+            </header>
+            <div class="server-row">
+              <div class="server-info">
+                <span class="faint">当前服务器</span>
+                <strong>{{ apiBase || '未配置' }}</strong>
+              </div>
+              <button class="btn btn-ghost btn-sm" @click="changeServer">修改服务器地址</button>
+            </div>
+            <p class="server-hint">修改服务器后需要重新登录（登录状态与服务器绑定）。</p>
+          </section>
         </div>
       </div>
     </div>
@@ -488,6 +515,42 @@ onMounted(async () => {
   margin-top: 22px;
   display: flex;
   justify-content: flex-end;
+}
+
+.server-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.03);
+  flex-wrap: wrap;
+}
+
+.server-info {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.server-info span {
+  font-size: 11.5px;
+}
+
+.server-info strong {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--cyan);
+  word-break: break-all;
+}
+
+.server-hint {
+  margin-top: 12px;
+  font-size: 11.5px;
+  color: var(--text-faint);
 }
 
 select.input {

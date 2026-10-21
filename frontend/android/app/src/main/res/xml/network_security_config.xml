@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  幻乐移动端：允许访问局域网内的后端（http://192.168.x.x:8080）。
+  仅用于课堂演示环境；接入正式 HTTPS 服务时可移除 cleartextTrafficPermitted。
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

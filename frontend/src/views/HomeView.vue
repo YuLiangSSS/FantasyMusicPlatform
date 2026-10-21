@@ -382,11 +382,12 @@ onBeforeUnmount(() => {
 .hero {
   position: relative;
   min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: calc(var(--header-height) + 40px) 0 60px;
+  padding: calc(var(--header-height) + 40px + var(--safe-top)) 0 60px;
   overflow: hidden;
   isolation: isolate;
 }
@@ -1042,6 +1043,161 @@ onBeforeUnmount(() => {
 
   .hero-stat span {
     font-size: 11px;
+  }
+}
+
+@media (max-width: 760px) {
+  .hero {
+    padding-top: calc(var(--header-height) + 24px + var(--safe-top));
+    padding-bottom: 24px;
+    justify-content: flex-start;
+  }
+
+  .more-link {
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .hero-inner {
+    margin-top: 18px;
+  }
+
+  .hero-badge {
+    height: 28px;
+    padding: 0 12px;
+    font-size: 10px;
+    letter-spacing: 0.12em;
+  }
+
+  .hero-title {
+    margin-top: 22px;
+    font-size: clamp(64px, 21vw, 104px);
+  }
+
+  .hero-en {
+    margin-top: 10px;
+    font-size: 10px;
+    letter-spacing: 0.42em;
+  }
+
+  .hero-slogan {
+    margin-top: 24px;
+    font-size: 17px;
+    letter-spacing: 0.02em;
+  }
+
+  .hero-desc {
+    margin-top: 12px;
+    font-size: 11.5px;
+    line-height: 1.95;
+    padding: 0 6px;
+  }
+
+  .hero-actions {
+    margin-top: 26px;
+    gap: 10px;
+  }
+
+  .hero-btn {
+    height: 44px;
+    padding: 0 20px;
+    font-size: 13px;
+  }
+
+  .hero-stats {
+    margin-top: 30px;
+    gap: 12px;
+    padding: 12px 16px;
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .hero-stat {
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+  }
+
+  .hero-stat strong {
+    font-size: 17px;
+  }
+
+  .hero-stat span {
+    font-size: 10px;
+    white-space: nowrap;
+  }
+
+  .stat-line {
+    height: 24px;
+  }
+
+  .hero-banner {
+    margin-top: 30px;
+    width: 100%;
+  }
+
+  .banner-track {
+    display: flex;
+    gap: 10px;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    padding-bottom: 6px;
+    scrollbar-width: none;
+  }
+
+  .banner-track::-webkit-scrollbar {
+    display: none;
+  }
+
+  .banner-card {
+    flex: 0 0 78%;
+    height: 104px;
+    scroll-snap-align: start;
+  }
+
+  .banner-meta strong {
+    font-size: 14px;
+  }
+
+  .section-head {
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .section-sub {
+    line-height: 1.6;
+  }
+
+  .genre-card {
+    height: 88px;
+    padding: 0 16px;
+  }
+
+  .genre-name {
+    font-size: 17px;
+  }
+
+  .artist-row,
+  .album-row {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14px;
+  }
+
+  .artist-avatar {
+    width: 74px;
+    height: 74px;
+  }
+
+  .artist-card {
+    padding: 10px 4px;
+  }
+
+  .artist-card strong {
+    font-size: 12px;
+  }
+
+  .album-card strong {
+    font-size: 12px;
   }
 }
 </style>

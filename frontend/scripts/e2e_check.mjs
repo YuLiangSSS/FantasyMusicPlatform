@@ -53,7 +53,7 @@ const miniTitle = (await page.locator('.mini-title strong').textContent())?.trim
 check('迷你播放条展示歌曲', Boolean(miniTitle), miniTitle)
 
 // 3. 全屏播放器 + 歌词
-await page.locator('.mini-ctrl[title="歌词 / 全屏"]').click()
+await page.locator('.mini-expand').click()
 await page.waitForTimeout(2000)
 const fullVisible = await page.locator('.full-player .fp-info h1').isVisible()
 check('全屏播放器打开', fullVisible)
@@ -67,7 +67,7 @@ await page.goto(BASE + '/search?keyword=星海', { waitUntil: 'networkidle' })
 await page.waitForTimeout(1500)
 await page.locator('.song-row .row-cover').first().click()
 await page.waitForTimeout(2500)
-await page.locator('.mini-ctrl[title="歌词 / 全屏"]').click()
+await page.locator('.mini-expand').click()
 await page.waitForTimeout(3000)
 const lyricLines = await page.locator('.lyric-line').count()
 const activeLines = await page.locator('.lyric-line.active').count()

@@ -389,12 +389,32 @@ function onAdd() {
 @media (max-width: 640px) {
   .song-row,
   .song-row.removable {
-    grid-template-columns: 30px 42px minmax(0, 1fr) 46px;
-    gap: 10px;
+    grid-template-columns: 28px 40px minmax(0, 1fr) 44px;
+    gap: 9px;
+    padding: 8px 6px;
   }
 
   .row-ops {
     display: none;
+  }
+
+  .row-sub {
+    white-space: nowrap;
+    overflow: hidden;
+  }
+
+  .row-sub .dot,
+  .row-sub .faint {
+    display: none;
+  }
+
+  .row-cover {
+    width: 40px;
+    height: 40px;
+  }
+
+  .row-duration {
+    font-size: 11.5px;
   }
 }
 </style>

@@ -192,6 +192,9 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="actions">
+        <router-link to="/search" class="mobile-search" aria-label="搜索">
+          <AppIcon name="search" :size="19" />
+        </router-link>
         <template v-if="userStore.isLoggedIn">
           <div ref="userMenuRef" class="user-menu">
             <button class="user-trigger" @click="menuOpen = !menuOpen">
@@ -469,6 +472,10 @@ onBeforeUnmount(() => {
   flex-shrink: 0;
 }
 
+.mobile-search {
+  display: none;
+}
+
 .user-menu {
   position: relative;
 }
@@ -569,20 +576,44 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 760px) {
+  .header-inner {
+    gap: 10px;
+  }
+
   .brand-text em {
     display: none;
   }
 
-  .search {
-    width: 150px;
+  .brand-text strong {
+    font-size: 17px;
   }
 
-  .search.focused {
-    width: 200px;
+  .search {
+    display: none;
+  }
+
+  .actions {
+    margin-left: auto;
+    gap: 8px;
+  }
+
+  .mobile-search {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    color: var(--text-dim);
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid var(--line);
   }
 
   .user-name {
     display: none;
+  }
+
+  .actions :deep(.btn) {
+    padding: 0 12px;
   }
 }
 </style>

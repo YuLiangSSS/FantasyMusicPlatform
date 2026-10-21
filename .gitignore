@@ -37,3 +37,17 @@ shots/
 __pycache__/
 *.pyc
 
+
+# ---- Android / Capacitor 构建产物 ----
+frontend/android/.gradle/
+frontend/android/local.properties
+frontend/android/build/
+frontend/android/app/build/
+frontend/android/capacitor-cordova-android-plugins/build/
+frontend/android/app/src/main/assets/public/
+mobile/dist/
+
+
+# ---- Android SDK / Gradle 下载缓存（体积大，不入库）----
+mobile/downloads/
+

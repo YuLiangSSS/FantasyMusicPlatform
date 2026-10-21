@@ -28,6 +28,8 @@
   --radius-lg: 24px;
   --header-height: 72px;
   --player-height: 86px;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   --font: 'Inter', 'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei', system-ui, -apple-system, sans-serif;
 }
@@ -56,6 +58,9 @@ body {
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
   overflow-x: hidden;
+  overscroll-behavior-y: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
 }
 
 body::before {
@@ -151,9 +156,10 @@ p {
 }
 
 .page {
-  padding-top: calc(var(--header-height) + 28px);
-  padding-bottom: calc(var(--player-height) + 64px);
+  padding-top: calc(var(--header-height) + 28px + var(--safe-top));
+  padding-bottom: calc(var(--player-height) + 64px + var(--safe-bottom));
   min-height: 100vh;
+  min-height: 100dvh;
 }
 
 .section {
@@ -466,6 +472,45 @@ textarea.input {
   50% {
     opacity: 1;
     transform: scale(1.06);
+  }
+}
+
+/* ------------------------------------------------------------ 移动端 */
+@media (max-width: 760px) {
+  :root {
+    --header-height: 62px;
+    --player-height: 76px;
+  }
+
+  .container {
+    padding: 0 16px;
+  }
+
+  .section {
+    margin-top: 36px;
+  }
+
+  .section-head {
+    margin-bottom: 16px;
+  }
+
+  .section-title {
+    font-size: 19px;
+  }
+
+  .section-sub {
+    font-size: 12px;
+    padding-left: 14px;
+  }
+
+  .more-link {
+    font-size: 12px;
+  }
+
+  .btn {
+    height: 40px;
+    padding: 0 16px;
+    font-size: 13px;
   }
 }
 

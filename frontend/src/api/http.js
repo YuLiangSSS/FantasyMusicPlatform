@@ -1,11 +1,17 @@
 import axios from 'axios'
+import { getApiBase } from '@/utils/platform'
 
 const TOKEN_KEY = 'fantasy_token'
 
 export const http = axios.create({
-  baseURL: '/api',
+  baseURL: (getApiBase() || '') + '/api',
   timeout: 15000
 })
+
+/** 原生 App 中修改服务器地址后，刷新 axios 的 baseURL */
+export function refreshApiBase() {
+  http.defaults.baseURL = (getApiBase() || '') + '/api'
+}
 
 export function getToken() {
   return localStorage.getItem(TOKEN_KEY) || ''

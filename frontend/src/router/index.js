@@ -1,4 +1,5 @@
-import { createRouter, createWebHistory } from 'vue-router'
+import { createRouter, createWebHashHistory, createWebHistory } from 'vue-router'
+import { getApiBase, isNative } from '@/utils/platform'
 
 const routes = [
   { path: '/', name: 'home', component: () => import('@/views/HomeView.vue') },
@@ -7,13 +8,15 @@ const routes = [
   { path: '/playlist/:id', name: 'playlist', component: () => import('@/views/PlaylistDetailView.vue'), meta: { requiresAuth: true } },
   { path: '/artist/:id', name: 'artist', component: () => import('@/views/ArtistView.vue') },
   { path: '/profile', name: 'profile', component: () => import('@/views/ProfileView.vue'), meta: { requiresAuth: true } },
+  { path: '/setup', name: 'setup', component: () => import('@/views/SetupView.vue'), meta: { authLayout: true, setup: true } },
   { path: '/login', name: 'login', component: () => import('@/views/LoginView.vue'), meta: { authLayout: true } },
   { path: '/register', name: 'register', component: () => import('@/views/RegisterView.vue'), meta: { authLayout: true } },
   { path: '/:pathMatch(.*)*', name: 'notfound', component: () => import('@/views/NotFoundView.vue') }
 ]
 
+// 原生 App 使用 hash 路由，避免 WebView 内刷新深层路由 404；Web 端保持 history 路由
 const router = createRouter({
-  history: createWebHistory(),
+  history: isNative() ? createWebHashHistory() : createWebHistory(),
   routes,
   scrollBehavior(to, from, savedPosition) {
     if (savedPosition) return savedPosition
@@ -22,6 +25,9 @@ const router = createRouter({
 })
 
 router.beforeEach((to) => {
+  if (isNative() && !getApiBase() && to.name !== 'setup') {
+    return { name: 'setup' }
+  }
   const token = localStorage.getItem('fantasy_token')
   if (to.meta.requiresAuth && !token) {
     return { name: 'login', query: { redirect: to.fullPath } }

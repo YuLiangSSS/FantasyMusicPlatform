@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from 'vue'
 import { initialOf } from '@/utils/format'
+import { resolveAsset } from '@/utils/platform'
 
 const props = defineProps({
   src: { type: String, default: '' },
@@ -8,6 +9,8 @@ const props = defineProps({
   size: { type: Number, default: 40 },
   ring: { type: Boolean, default: false }
 })
+
+const imageSrc = computed(() => resolveAsset(props.src))
 
 const style = computed(() => ({
   width: props.size + 'px',
@@ -29,7 +32,7 @@ const gradientSeed = computed(() => {
     :class="{ ring }"
     :style="{ ...style, '--seed': gradientSeed + 'deg' }"
   >
-    <img v-if="src" :src="src" :alt="name" loading="lazy" />
+    <img v-if="src" :src="imageSrc" :alt="name" loading="lazy" />
     <span v-else class="avatar-fallback">{{ initialOf(name) }}</span>
   </span>
 </template>
