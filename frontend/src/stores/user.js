@@ -1,0 +1,85 @@
+import { defineStore } from 'pinia'
+import { authApi, userApi } from '@/api/user'
+import { getToken, setToken } from '@/api/http'
+
+const USER_KEY = 'fantasy_user'
+
+function readCachedUser() {
+  try {
+    return JSON.parse(localStorage.getItem(USER_KEY) || 'null')
+  } catch {
+    return null
+  }
+}
+
+export const useUserStore = defineStore('user', {
+  state: () => ({
+    token: getToken(),
+    user: readCachedUser(),
+    loading: false
+  }),
+  getters: {
+    isLoggedIn: (s) => Boolean(s.token),
+    displayName: (s) => s.user?.nickname || s.user?.username || '未登录',
+    avatar: (s) => s.user?.avatarUrl || '',
+    userId: (s) => s.user?.id || null
+  },
+  actions: {
+    setSession(data) {
+      this.token = data.token || ''
+      this.user = data.user || null
+      setToken(this.token)
+      if (this.user) localStorage.setItem(USER_KEY, JSON.stringify(this.user))
+    },
+    async login(payload) {
+      const data = await authApi.login(payload)
+      this.setSession(data)
+      return data
+    },
+    async register(payload) {
+      const data = await authApi.register(payload)
+      this.setSession(data)
+      return data
+    },
+    async fetchMe() {
+      if (!this.token) return null
+      try {
+        const user = await userApi.me()
+        this.user = user
+        localStorage.setItem(USER_KEY, JSON.stringify(user))
+        return user
+      } catch (e) {
+        if (e.code === 401) this.clear()
+        return null
+      }
+    },
+    async updateProfile(payload) {
+      const user = await userApi.updateProfile(payload)
+      this.user = user
+      localStorage.setItem(USER_KEY, JSON.stringify(user))
+      return user
+    },
+    async uploadAvatar(file) {
+      const data = await userApi.uploadAvatar(file)
+      if (this.user) {
+        this.user = { ...this.user, avatarUrl: data.avatarUrl }
+        localStorage.setItem(USER_KEY, JSON.stringify(this.user))
+      }
+      return data.avatarUrl
+    },
+    async logout() {
+      try {
+        await authApi.logout()
+      } catch {
+        /* 忽略登出接口异常 */
+      }
+      this.clear()
+    },
+    clear() {
+      this.token = ''
+      this.user = null
+      setToken('')
+      localStorage.removeItem(USER_KEY)
+    }
+  }
+})

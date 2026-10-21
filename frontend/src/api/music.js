@@ -1,0 +1,20 @@
+import http from './http'
+
+export const musicApi = {
+  home: () => http.get('/music/home'),
+  songs: (params) => http.get('/music/songs', { params }),
+  song: (id) => http.get(`/music/songs/${id}`),
+  batch: (ids) => http.post('/music/songs/batch', { ids }),
+  lyric: (id) => http.get(`/music/songs/${id}/lyric`),
+  related: (id, limit = 8) => http.get(`/music/songs/${id}/related`, { params: { limit } }),
+  reportPlay: (id) => http.post(`/music/songs/${id}/play`),
+  hot: (limit = 12) => http.get('/music/recommend/hot', { params: { limit } }),
+  newSongs: (limit = 12) => http.get('/music/recommend/new', { params: { limit } }),
+  search: (params) => http.get('/music/search', { params }),
+  hotKeywords: () => http.get('/music/search/hot-keywords'),
+  suggest: (keyword) => http.get('/music/search/suggest', { params: { keyword } }),
+  artists: (params) => http.get('/music/artists', { params }),
+  artist: (id) => http.get(`/music/artists/${id}`),
+  album: (id) => http.get(`/music/albums/${id}`),
+  genres: () => http.get('/music/genres')
+}

@@ -1,0 +1,22 @@
+import http from './http'
+
+export const authApi = {
+  register: (data) => http.post('/auth/register', data),
+  login: (data) => http.post('/auth/login', data),
+  logout: () => http.post('/auth/logout'),
+  forgotPassword: (data) => http.post('/auth/password/forgot', data)
+}
+
+export const userApi = {
+  me: () => http.get('/user/me'),
+  profile: (id) => http.get(`/user/profile/${id}`),
+  updateProfile: (data) => http.put('/user/profile', data),
+  changePassword: (data) => http.put('/user/password', data),
+  uploadAvatar: (file) => {
+    const form = new FormData()
+    form.append('file', file)
+    return http.post('/user/avatar', form, {
+      headers: { 'Content-Type': 'multipart/form-data' }
+    })
+  }
+}

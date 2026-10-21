@@ -1,0 +1,182 @@
+<script setup>
+import { computed } from 'vue'
+import { usePlayerStore } from '@/stores/player'
+import { useLibraryStore } from '@/stores/library'
+import { formatTime, formatCount } from '@/utils/format'
+import AppIcon from './AppIcon.vue'
+
+const props = defineProps({
+  song: { type: Object, required: true },
+  showArtist: { type: Boolean, default: true }
+})
+
+const emit = defineEmits(['play'])
+const player = usePlayerStore()
+const library = useLibraryStore()
+
+const isCurrent = computed(() => player.current?.id === props.song.id)
+const favorited = computed(() => library.isFavorite(props.song.id))
+</script>
+
+<template>
+  <article class="song-card" :class="{ current: isCurrent }" @click="emit('play', song)">
+    <div class="card-cover">
+      <img :src="song.coverUrl" :alt="song.title" loading="lazy" />
+      <div class="card-shade" />
+      <button class="card-play" :class="{ playing: isCurrent && player.playing }">
+        <AppIcon :name="isCurrent && player.playing ? 'pause' : 'play'" :size="18" filled />
+      </button>
+      <span class="card-time">{{ formatTime(song.duration) }}</span>
+      <button class="card-heart" :class="{ liked: favorited }" @click.stop="$emit('favorite', song)">
+        <AppIcon :name="favorited ? 'heart-filled' : 'heart'" :size="15" />
+      </button>
+    </div>
+    <div class="card-info">
+      <h4 :title="song.title">{{ song.title }}</h4>
+      <p v-if="showArtist">{{ song.artistName }}</p>
+      <span class="card-meta">{{ formatCount(song.playCount) }} 播放</span>
+    </div>
+  </article>
+</template>
+
+<style scoped>
+.song-card {
+  cursor: pointer;
+  min-width: 0;
+}
+
+.card-cover {
+  position: relative;
+  aspect-ratio: 1;
+  border-radius: 16px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: 0 20px 40px -26px rgba(0, 0, 0, 0.9);
+  transition: transform 0.4s var(--ease), box-shadow 0.4s var(--ease);
+}
+
+.song-card:hover .card-cover {
+  transform: translateY(-6px);
+  box-shadow: 0 34px 60px -30px rgba(0, 0, 0, 1), 0 0 0 1px rgba(167, 139, 250, 0.25);
+}
+
+.card-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.6s var(--ease);
+}
+
+.song-card:hover .card-cover img {
+  transform: scale(1.06);
+}
+
+.card-shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, transparent 50%, rgba(3, 4, 10, 0.55) 100%);
+  opacity: 0.8;
+}
+
+.card-play {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #07080f;
+  background: linear-gradient(115deg, #a5e5ff, #d8caff);
+  box-shadow: 0 12px 26px -10px rgba(167, 139, 250, 0.9);
+  opacity: 0;
+  transform: translateY(8px) scale(0.9);
+  transition: all 0.3s var(--ease);
+}
+
+.song-card:hover .card-play,
+.card-play.playing {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+.card-time {
+  position: absolute;
+  left: 12px;
+  bottom: 14px;
+  font-size: 11px;
+  padding: 3px 7px;
+  border-radius: 6px;
+  color: rgba(255, 255, 255, 0.85);
+  background: rgba(6, 8, 16, 0.6);
+  backdrop-filter: blur(8px);
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+
+.song-card:hover .card-time {
+  opacity: 1;
+}
+
+.card-heart {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: rgba(255, 255, 255, 0.85);
+  background: rgba(6, 8, 16, 0.5);
+  backdrop-filter: blur(8px);
+  opacity: 0;
+  transition: opacity 0.25s, color 0.2s, transform 0.2s;
+}
+
+.card-heart:hover {
+  transform: scale(1.08);
+}
+
+.card-heart.liked {
+  color: #fb7185;
+}
+
+.song-card:hover .card-heart {
+  opacity: 1;
+}
+
+.card-info {
+  padding: 12px 4px 0;
+  min-width: 0;
+}
+
+.card-info h4 {
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.song-card.current .card-info h4 {
+  color: #d8ccff;
+}
+
+.card-info p {
+  margin-top: 5px;
+  font-size: 12px;
+  color: var(--text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.card-meta {
+  display: block;
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--text-faint);
+}
+</style>

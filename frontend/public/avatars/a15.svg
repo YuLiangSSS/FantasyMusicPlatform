@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 240 240">
+  <defs>
+    <radialGradient id="bg15" cx="50%" cy="40%" r="65%">
+      <stop offset="0%" stop-color="#38215e"/>
+      <stop offset="62%" stop-color="#0d0918"/>
+      <stop offset="100%" stop-color="#05060d"/>
+    </radialGradient>
+    <radialGradient id="orb15" cx="34%" cy="28%" r="78%">
+      <stop offset="0%" stop-color="#c4a5ff" stop-opacity="0.95"/>
+      <stop offset="50%" stop-color="#38215e" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#0d0918" stop-opacity="0.95"/>
+    </radialGradient>
+    <linearGradient id="v15" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="60%" stop-color="#000" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#000" stop-opacity="0.45"/>
+    </linearGradient>
+  </defs>
+  <circle cx="120.0" cy="120.0" r="120.0" fill="url(#bg15)"/>
+  <circle cx="102.0" cy="20.9" r="0.86" fill="#fff" opacity="0.80"/><circle cx="118.9" cy="78.8" r="0.43" fill="#fff" opacity="0.76"/><circle cx="192.5" cy="34.9" r="0.83" fill="#fff" opacity="0.79"/><circle cx="102.7" cy="32.1" r="0.57" fill="#fff" opacity="0.59"/><circle cx="209.8" cy="28.1" r="1.03" fill="#fff" opacity="0.42"/><circle cx="113.6" cy="183.8" r="0.48" fill="#fff" opacity="0.46"/><circle cx="157.4" cy="93.7" r="0.48" fill="#fff" opacity="0.76"/><circle cx="79.6" cy="167.2" r="0.58" fill="#fff" opacity="0.68"/><circle cx="121.7" cy="120.3" r="1.06" fill="#fff" opacity="0.80"/><circle cx="198.0" cy="60.1" r="0.99" fill="#fff" opacity="0.61"/><circle cx="123.2" cy="152.9" r="0.56" fill="#fff" opacity="0.38"/><circle cx="76.5" cy="95.6" r="1.00" fill="#fff" opacity="0.61"/><circle cx="103.3" cy="151.8" r="0.43" fill="#fff" opacity="0.46"/><circle cx="40.0" cy="201.0" r="0.94" fill="#fff" opacity="0.48"/>
+  <ellipse cx="117.4" cy="126.9" rx="96.0" ry="34.0" transform="rotate(-22 117.4 126.9)" fill="none" stroke="#c4a5ff" stroke-width="0.9" opacity="0.55"/><ellipse cx="117.4" cy="126.9" rx="108.0" ry="40.0" transform="rotate(18 117.4 126.9)" fill="none" stroke="#c4a5ff" stroke-width="0.9" opacity="0.30"/>
+  <circle cx="117.4296442377477" cy="126.86148420031654" r="56" fill="url(#orb15)"/>
+  <circle cx="117.4296442377477" cy="126.86148420031654" r="56" fill="none" stroke="#c4a5ff" stroke-width="0.9" opacity="0.45"/>
+  <circle cx="120.0" cy="120.0" r="119.0" fill="url(#v15)"/>
+</svg>

@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="0 0 600 600">
+  <defs>
+    <linearGradient id="bg5" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#09120f"/>
+      <stop offset="55%" stop-color="#1f4e5f" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#09120f"/>
+    </linearGradient>
+    <radialGradient id="glow5" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#8fffe1" stop-opacity="0.45"/>
+      <stop offset="55%" stop-color="#1f4e5f" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#09120f" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="planet5" cx="35%" cy="28%" r="80%">
+      <stop offset="0%" stop-color="#8fffe1" stop-opacity="0.95"/>
+      <stop offset="45%" stop-color="#1f4e5f" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#09120f" stop-opacity="0.98"/>
+    </radialGradient>
+    <linearGradient id="fade5" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="55%" stop-color="#000000" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.55"/>
+    </linearGradient>
+  </defs>
+  <rect width="600" height="600" fill="url(#bg5)"/>
+  <circle cx="300" cy="270" r="330" fill="url(#glow5)"/>
+  <circle cx="322.5" cy="473.1" r="1.40" fill="#ffffff" opacity="0.66"/><circle cx="180.3" cy="296.8" r="0.70" fill="#ffffff" opacity="0.57"/><circle cx="343.6" cy="174.9" r="0.70" fill="#ffffff" opacity="0.78"/><circle cx="396.5" cy="313.3" r="0.50" fill="#ffffff" opacity="0.44"/><circle cx="33.2" cy="265.0" r="0.90" fill="#ffffff" opacity="0.40"/><circle cx="177.1" cy="66.3" r="1.10" fill="#ffffff" opacity="0.38"/><circle cx="451.1" cy="481.6" r="0.90" fill="#ffffff" opacity="0.87"/><circle cx="538.6" cy="482.4" r="0.50" fill="#ffffff" opacity="0.42"/><circle cx="558.2" cy="358.9" r="0.90" fill="#ffffff" opacity="0.52"/><circle cx="284.1" cy="240.0" r="1.40" fill="#ffffff" opacity="0.78"/><circle cx="357.9" cy="537.2" r="0.50" fill="#ffffff" opacity="0.49"/><circle cx="238.9" cy="298.1" r="0.90" fill="#ffffff" opacity="0.78"/><circle cx="113.6" cy="499.6" r="1.40" fill="#ffffff" opacity="0.70"/><circle cx="419.9" cy="466.0" r="0.50" fill="#ffffff" opacity="0.59"/><circle cx="275.0" cy="22.8" r="0.70" fill="#ffffff" opacity="0.54"/><circle cx="143.4" cy="250.9" r="0.70" fill="#ffffff" opacity="0.88"/><circle cx="96.8" cy="89.5" r="1.10" fill="#ffffff" opacity="0.66"/><circle cx="210.4" cy="386.9" r="1.40" fill="#ffffff" opacity="0.27"/><circle cx="260.9" cy="134.4" r="1.10" fill="#ffffff" opacity="0.48"/><circle cx="134.4" cy="468.3" r="0.70" fill="#ffffff" opacity="0.51"/><circle cx="136.0" cy="312.6" r="1.40" fill="#ffffff" opacity="0.50"/><circle cx="377.3" cy="198.2" r="0.50" fill="#ffffff" opacity="0.66"/><circle cx="348.6" cy="234.2" r="0.90" fill="#ffffff" opacity="0.32"/><circle cx="466.5" cy="16.7" r="0.50" fill="#ffffff" opacity="0.31"/><circle cx="400.5" cy="364.5" r="0.70" fill="#ffffff" opacity="0.89"/><circle cx="226.1" cy="338.6" r="0.70" fill="#ffffff" opacity="0.56"/><circle cx="258.6" cy="469.9" r="0.90" fill="#ffffff" opacity="0.87"/><circle cx="268.6" cy="487.4" r="0.90" fill="#ffffff" opacity="0.89"/><circle cx="309.4" cy="433.6" r="0.70" fill="#ffffff" opacity="0.30"/><circle cx="313.1" cy="479.7" r="1.40" fill="#ffffff" opacity="0.76"/><circle cx="112.2" cy="42.4" r="0.90" fill="#ffffff" opacity="0.85"/><circle cx="67.2" cy="435.9" r="0.90" fill="#ffffff" opacity="0.55"/><circle cx="413.1" cy="126.2" r="0.70" fill="#ffffff" opacity="0.42"/><circle cx="415.9" cy="335.0" r="1.10" fill="#ffffff" opacity="0.40"/><circle cx="244.5" cy="281.4" r="0.90" fill="#ffffff" opacity="0.29"/><circle cx="388.3" cy="206.4" r="0.90" fill="#ffffff" opacity="0.25"/><circle cx="325.8" cy="210.6" r="0.50" fill="#ffffff" opacity="0.50"/><circle cx="485.9" cy="401.3" r="0.90" fill="#ffffff" opacity="0.54"/><circle cx="382.4" cy="336.0" r="1.40" fill="#ffffff" opacity="0.83"/><circle cx="527.6" cy="56.9" r="0.50" fill="#ffffff" opacity="0.31"/><circle cx="297.6" cy="37.5" r="1.10" fill="#ffffff" opacity="0.46"/><circle cx="355.1" cy="306.4" r="0.70" fill="#ffffff" opacity="0.49"/><circle cx="166.6" cy="273.1" r="0.70" fill="#ffffff" opacity="0.51"/><circle cx="321.2" cy="178.8" r="1.10" fill="#ffffff" opacity="0.70"/><circle cx="599.8" cy="500.5" r="1.10" fill="#ffffff" opacity="0.68"/><circle cx="443.6" cy="446.9" r="0.70" fill="#ffffff" opacity="0.73"/>
+  <ellipse cx="300" cy="270" rx="250" ry="96" transform="rotate(-18 300 270)" fill="none" stroke="#8fffe1" stroke-width="1.4" opacity="0.55"/><ellipse cx="300" cy="270" rx="290" ry="118" transform="rotate(12 300 270)" fill="none" stroke="#8fffe1" stroke-width="1.2" opacity="0.32"/><ellipse cx="300" cy="270" rx="205" ry="74" transform="rotate(-38 300 270)" fill="none" stroke="#8fffe1" stroke-width="1.0" opacity="0.40"/><circle cx="300" cy="270" r="86" fill="url(#planet5)"/><circle cx="300" cy="270" r="86" fill="none" stroke="#8fffe1" stroke-width="1" opacity="0.5"/>
+  <rect width="600" height="600" fill="url(#fade5)"/>
+  <rect x="0.5" y="0.5" width="599" height="599" fill="none" stroke="#ffffff" stroke-opacity="0.06"/>
+</svg>
