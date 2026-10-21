@@ -24,6 +24,12 @@
 | --- | --- |
 | ![音乐人](docs/screenshots/artist.jpg) | ![登录](docs/screenshots/login.jpg) |
 
+### 手机 App
+
+| 连接服务器 | 全屏播放器 |
+| --- | --- |
+| ![移动端连接](docs/screenshots/mobile-setup.jpg) | ![移动端播放器](docs/screenshots/mobile-player.jpg) |
+
 ---
 
 ## 一、当前完成的功能
@@ -37,6 +43,8 @@
 | 沉浸式音乐播放器 | 播放流程控制 · 滚动歌词 | ✅ **整个 Feature 完成** |
 | 用户收藏&歌单管理 | 收藏音乐 · 歌单管理 | ✅ **整个 Feature 完成** |
 | 高级音频管理功能 | 定时关闭 · 迷你播放条 | ✅ 完成（本地音乐导入待后续） |
+| 移动端容器与局域网接入 | App 容器搭建 · 服务器连接 | ✅ 完成（构建平台专属手机应用 Epic） |
+| 签名打包与移动端体验 | 签名与 APK 打包 · UI 与交互适配 | ✅ 完成（构建平台专属手机应用 Epic） |
 
 具体能力：
 
@@ -46,6 +54,7 @@
 - **沉浸播放**：底部迷你播放条、全屏黑胶唱片播放页、播放队列、上下曲、进度拖拽、音量、列表循环/单曲循环/随机、定时关闭
 - **滚动歌词**：LRC 解析、逐句高亮、自动滚动、点击歌词跳转
 - **收藏与歌单**：红心收藏、创建/编辑/删除歌单、添加/移除歌曲（二次确认）、歌单封面自动取首曲、最近播放
+- **移动端 App**：Capacitor + WebView 容器打包为**已签名 APK**，内置前端与音频资源；首启填写电脑局域网地址即可访问后端，换网络无需重装
 
 ---
 
@@ -61,6 +70,7 @@
 | 音乐数据存储 | **Redis**（`fantasy_redis`，端口 6380）：歌曲/歌手/专辑/歌词/榜单/流派索引 |
 | 鉴权 | JWT（jjwt 0.12.6）+ Redis 登出黑名单 + BCrypt 密码加密 |
 | 前端 | Vue 3.5 + Vite 6 + Pinia + Vue Router 4 + Axios |
+| 移动端 | **Capacitor 8** + Android WebView 容器，Android SDK 36 / Gradle 8.14.3，JKS 自签名打包 |
 | 前端视觉 | 原生 CSS 设计系统、Canvas 星空、CSS 动画/渐变、SVG 封面与头像生成 |
 | 运行环境 | JDK 21、Maven 3.9、Node.js 24、Docker Desktop |
 
@@ -167,6 +177,28 @@ python scripts\smoke_test.py            # 后端接口冒烟测试（28 项）
 python scripts\verify_nacos_config.py   # Nacos 配置/注册校验
 ```
 
+### 6. 安装手机 App（可选）
+
+APK 已打好：`mobile/dist/幻乐-FantasyMusic-v1.0.0.apk`（自签名，包名 `com.fantasy.music`）。
+
+```text
+① 手机与电脑连同一 Wi-Fi（推荐电脑连手机热点，避免校园网 AP 隔离）
+② 电脑执行 scripts\lan-info.ps1 获取 IPv4 地址
+③ 首次使用以管理员身份执行 scripts\open-firewall.ps1 放行 8080
+④ 把 APK 传到手机安装 → 打开 App → 填写 http://<电脑IP>:8080 → 测试连接 → 保存
+⑤ 登录 fantasy / fantasy123
+```
+
+原理：APK 内置全套前端与音频，只有接口请求走局域网到电脑的网关，因此换 IP 只需在 App 内改地址。
+详细步骤与常见问题见 [docs/移动端安装与局域网访问说明.md](docs/移动端安装与局域网访问说明.md)。
+
+重新打包（修改前端后）：
+
+```powershell
+cd frontend
+npm run mobile:apk
+```
+
 ---
 
 ## 四、目录结构
@@ -183,10 +215,15 @@ MusicPlatform/
 ├─ frontend/
 │  ├─ public/                  # 封面、头像 SVG，试听音频
 │  ├─ src/                     # Vue3 应用（views / components / stores / api）
-│  └─ scripts/                 # 截图巡检等开发脚本
+│  ├─ android/                 # Capacitor Android 工程（签名配置、图标、启动屏）
+│  └─ scripts/                 # 截图巡检、端到端校验等开发脚本
+├─ mobile/
+│  ├─ dist/                    # 已签名 APK 发布目录
+│  └─ resources/               # 图标 / 启动屏源图
 ├─ docs/
 │  ├─ 需求任务清单.xlsx         # 需求表格（状态已同步）
 │  ├─ 架构与接口说明.md
+│  ├─ 移动端安装与局域网访问说明.md
 │  └─ screenshots/             # 界面截图
 ├─ scripts/                    # 基础设施、构建、数据、测试脚本
 └─ README.md
