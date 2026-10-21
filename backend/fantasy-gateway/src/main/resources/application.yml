@@ -22,16 +22,6 @@ spring:
         file-extension: yaml
         refresh-enabled: true
     gateway:
-      globalcors:
-        add-to-simple-url-handler-mapping: true
-        cors-configurations:
-          '[/**]':
-            allowedOriginPatterns: "*"
-            allowedMethods: "*"
-            allowedHeaders: "*"
-            exposedHeaders: "*"
-            allowCredentials: true
-            maxAge: 3600
       httpclient:
         connect-timeout: 5000
         response-timeout: 30s
