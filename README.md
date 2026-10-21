@@ -1,3 +1,255 @@
-# MusicPlatform
+# 幻乐 Fantasy Music
 
-A platform for everyone to listen to music.
+> 在星海里，听见整个宇宙的声音。
+
+「幻乐」是一个基于 **Nacos + Spring Cloud 微服务 + MySQL + Redis** 的沉浸式音乐平台：
+曲库信息全部存放在 Redis，用户与歌单关系数据存放在 MySQL，网关统一做 JWT 鉴权；
+前端使用 Vue 3 打造深空视觉风格（星空 Canvas、星球地平线、流光极光、黑胶唱片播放器、LRC 滚动歌词）。
+
+![首页](docs/screenshots/home.jpg)
+
+---
+
+## 界面预览
+
+| 沉浸式播放器（黑胶 + 滚动歌词） | 搜索（中文 / 拼音 / 首字母） |
+| --- | --- |
+| ![播放器](docs/screenshots/player.jpg) | ![搜索](docs/screenshots/search.jpg) |
+
+| 我的音乐 / 歌单 | 歌单详情 |
+| --- | --- |
+| ![我的音乐](docs/screenshots/library.jpg) | ![歌单详情](docs/screenshots/playlist.jpg) |
+
+| 音乐人主页 | 登录页 |
+| --- | --- |
+| ![音乐人](docs/screenshots/artist.jpg) | ![登录](docs/screenshots/login.jpg) |
+
+---
+
+## 一、当前完成的功能
+
+> 需求来源：`docs/需求任务清单.xlsx`（已按 Task / Story / Feature 同步状态）
+
+| Feature | Story | 完成情况 |
+| --- | --- | --- |
+| 用户账户管理系统 | 注册&登录 · 个人资料管理 | ✅ 完成（其余 2 个 Story 待后续） |
+| 音乐探索与搜索系统 | 热门推荐&新歌首发 · 搜索功能 | ✅ 完成（推荐算法类 Story 待后续） |
+| 沉浸式音乐播放器 | 播放流程控制 · 滚动歌词 | ✅ **整个 Feature 完成** |
+| 用户收藏&歌单管理 | 收藏音乐 · 歌单管理 | ✅ **整个 Feature 完成** |
+| 高级音频管理功能 | 定时关闭 · 迷你播放条 | ✅ 完成（本地音乐导入待后续） |
+
+具体能力：
+
+- **账户体系**：注册、登录（用户名/邮箱/手机号）、找回密码、JWT 鉴权、登出黑名单、个人资料编辑、头像上传、修改密码
+- **曲库浏览**：首页聚合（轮播、热门榜、新歌、流派、音乐人、新碟）、歌曲/歌手/专辑详情、播放量统计
+- **搜索**：中文 / 全拼 / 首字母检索，热门搜索词、搜索历史、单曲·歌手·专辑分类结果
+- **沉浸播放**：底部迷你播放条、全屏黑胶唱片播放页、播放队列、上下曲、进度拖拽、音量、列表循环/单曲循环/随机、定时关闭
+- **滚动歌词**：LRC 解析、逐句高亮、自动滚动、点击歌词跳转
+- **收藏与歌单**：红心收藏、创建/编辑/删除歌单、添加/移除歌曲（二次确认）、歌单封面自动取首曲、最近播放
+
+---
+
+## 二、技术栈
+
+| 层次 | 技术选型 |
+| --- | --- |
+| 注册中心 / 配置中心 | **Nacos 2.5.4**（standalone，服务发现 + 配置管理） |
+| 微服务框架 | **Spring Boot 3.2.12**、**Spring Cloud 2023.0.3**、**Spring Cloud Alibaba 2023.0.3.2** |
+| 网关 | Spring Cloud Gateway（路由、全局 JWT 过滤器、CORS） |
+| 服务调用 | OpenFeign + Spring Cloud LoadBalancer |
+| 用户数据存储 | **MySQL 8.0**（`fantasy_mysql`，端口 3307）+ MyBatis-Plus 3.5.7 |
+| 音乐数据存储 | **Redis**（`fantasy_redis`，端口 6380）：歌曲/歌手/专辑/歌词/榜单/流派索引 |
+| 鉴权 | JWT（jjwt 0.12.6）+ Redis 登出黑名单 + BCrypt 密码加密 |
+| 前端 | Vue 3.5 + Vite 6 + Pinia + Vue Router 4 + Axios |
+| 前端视觉 | 原生 CSS 设计系统、Canvas 星空、CSS 动画/渐变、SVG 封面与头像生成 |
+| 运行环境 | JDK 21、Maven 3.9、Node.js 24、Docker Desktop |
+
+### 服务与端口
+
+| 服务 | 端口 | 说明 |
+| --- | --- | --- |
+| fantasy-gateway | 8080 | 统一入口，路由 `/api/**` 与 `/uploads/**` |
+| fantasy-user-service | 8081 | 用户、认证、资料（MySQL） |
+| fantasy-music-service | 8082 | 曲库、推荐、搜索、歌词（Redis） |
+| fantasy-library-service | 8083 | 收藏、歌单、播放记录（MySQL） |
+| fantasy-redis | 6380 | Redis 容器 |
+| fantasy-mysql | 3307 | MySQL 容器 |
+| fantasy-nacos | 8848 / 9848 | Nacos 容器 |
+| 前端 dev server | 5173 | Vite |
+
+### 系统架构
+
+```text
+                    ┌──────────────────────────────┐
+  浏览器 (Vue3) ───▶ │  fantasy-gateway :8080        │
+                    │  ├─ 路由转发 (lb://)          │
+                    │  ├─ JWT 校验 + 透传用户头      │
+                    │  └─ CORS                      │
+                    └───────┬───────────┬───────────┘
+                            │           │
+             ┌──────────────┘           └───────────────┐
+             ▼                                          ▼
+  ┌────────────────────┐   Feign    ┌────────────────────┐
+  │ fantasy-user :8081 │            │ fantasy-music :8082│
+  │ 用户/认证 (MySQL)  │            │ 曲库 (Redis)       │
+  └────────────────────┘            └─────────▲──────────┘
+             ▲                                 │ OpenFeign
+             │                    ┌────────────┴───────────┐
+             │                    │ fantasy-library :8083  │
+             │                    │ 收藏/歌单 (MySQL)      │
+             │                    └────────────────────────┘
+             └──────────── Nacos 2.5.4（注册 + 配置）────────────┘
+```
+
+---
+
+## 三、快速开始
+
+### 0. 前置条件
+
+- JDK 21、Maven 3.9+、Node.js 18+、Docker Desktop
+- 本地 3307 / 6380 / 8848 / 8080-8083 / 5173 端口空闲
+
+### 1. 启动基础设施
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\start-infra.ps1
+```
+
+会确保三个容器存在并启动：
+
+- `fantasy-redis`（6380→6379，开启 AOF）
+- `fantasy-mysql`（3307→3306，root 密码 `Fantasy@2026`，数据库 `fantasy_music`）
+- `fantasy-nacos`（8848/9848，standalone，关闭鉴权）
+
+> `my-redis` 是用户自用实例，本项目不占用；如需把旧数据迁移到新实例，可执行 `python scripts/migrate_redis.py --delete-source`。
+
+### 2. 发布 Nacos 配置
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\init-nacos-config.ps1
+```
+
+发布 `fantasy-common.yaml`、`fantasy-gateway.yaml`、`fantasy-user-service.yaml`、
+`fantasy-music-service.yaml`、`fantasy-library-service.yaml` 五个配置。
+
+### 3. 启动后端
+
+```powershell
+cd backend
+mvn -DskipTests package            # 首次需要编译打包
+cd ..
+powershell -ExecutionPolicy Bypass -File scripts\start-backend.ps1
+```
+
+脚本会依次启动 user → music → library → gateway，并轮询 `/actuator/health` 等待就绪。
+停止服务：`scripts\stop-backend.ps1`。
+
+首次启动时，`fantasy-music-service` 会把 `classpath:data/catalog.json` 中的曲库写入 Redis（69 首歌曲、19 位音乐人、21 张专辑）。
+修改曲库后重新导入：`scripts\reseed-catalog.ps1`。
+
+### 4. 启动前端
+
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+
+浏览器访问 <http://127.0.0.1:5173>。
+
+**演示账号：`fantasy` / `fantasy123`**（也可自行注册）。
+
+### 5. 验证
+
+```powershell
+python scripts\smoke_test.py            # 后端接口冒烟测试（28 项）
+python scripts\verify_nacos_config.py   # Nacos 配置/注册校验
+```
+
+---
+
+## 四、目录结构
+
+```text
+MusicPlatform/
+├─ backend/
+│  ├─ fantasy-common/          # 统一响应、错误码、JWT 工具、模型
+│  ├─ fantasy-common-web/      # 用户上下文过滤器、全局异常处理
+│  ├─ fantasy-gateway/         # Spring Cloud Gateway + JWT 鉴权
+│  ├─ fantasy-user-service/    # 用户与认证服务（MySQL）
+│  ├─ fantasy-music-service/   # 曲库服务（Redis）+ 种子数据
+│  └─ fantasy-library-service/ # 收藏/歌单服务（MySQL）+ OpenFeign
+├─ frontend/
+│  ├─ public/                  # 封面、头像 SVG，试听音频
+│  ├─ src/                     # Vue3 应用（views / components / stores / api）
+│  └─ scripts/                 # 截图巡检等开发脚本
+├─ docs/
+│  ├─ 需求任务清单.xlsx         # 需求表格（状态已同步）
+│  ├─ 架构与接口说明.md
+│  └─ screenshots/             # 界面截图
+├─ scripts/                    # 基础设施、构建、数据、测试脚本
+└─ README.md
+```
+
+---
+
+## 五、数据设计
+
+### MySQL（用户与关系数据）
+
+- `t_user`：用户名/密码（BCrypt）/昵称/头像/签名/性别/生日/邮箱/手机号/角色/状态/警告次数/VIP 字段/装扮字段/时间戳
+- `t_user_settings`：消息通知偏好开关（为后续「消息接收管理」预留）
+- `t_favorite`：用户收藏（唯一索引 user_id + song_id）
+- `t_playlist`：歌单（名称/简介/封面/公开状态/歌曲数/播放数）
+- `t_playlist_song`：歌单歌曲关联（级联删除，`ON DELETE CASCADE`）
+- `t_play_history`：播放行为记录（`is_completed`、`play_duration`，为「猜你喜欢 / 听歌统计」预留）
+
+表结构由各服务的 `src/main/resources/db/schema.sql` 在启动时自动创建（`CREATE TABLE IF NOT EXISTS`）。
+
+### Redis（音乐信息）
+
+| Key 模式 | 类型 | 用途 |
+| --- | --- | --- |
+| `fantasy:music:song:{id}` | String(JSON) | 歌曲详情 |
+| `fantasy:music:artist:{id}` / `album:{id}` | String(JSON) | 歌手 / 专辑 |
+| `fantasy:music:lyric:{id}` | String | LRC 歌词 |
+| `fantasy:music:songs` / `artists` / `albums` | Set | 全量索引 |
+| `fantasy:music:genre:{流派}` | Set | 流派索引 |
+| `fantasy:music:rank:play` | ZSet | 播放量排行（同时承载播放量自增） |
+| `fantasy:music:rank:new` | ZSet | 新歌排行（按发行日） |
+| `fantasy:music:home:banners` | List | 首页轮播 |
+| `fantasy:music:hot:keywords` | ZSet | 热门搜索词 |
+| `fantasy:auth:blacklist:{jti}` | String(TTL) | 登出后的 JWT 黑名单 |
+
+---
+
+## 六、关于音频与图片
+
+- **原创曲库**：64 首虚构歌曲 / 16 张专辑 / 14 位音乐人，歌词为本项目原创撰写，不含任何版权内容。
+- **试听音频**：`scripts/generate_audio.py` 用 numpy + ffmpeg 程序化合成的 8 段 100 秒氛围音乐（无外部素材）。
+- **本地珍藏**：经项目所有者授权，从本机 `G:\Music&Video` 复制 5 首真实 MP3（`frontend/public/audio/local-*.mp3`）用于完整播放演示，仅作本地课程演示用途，请勿二次分发。
+- **封面 / 头像**：`scripts/generate_covers.py`、`scripts/generate_avatars.py` 生成的纯 SVG 几何星空图，无版权风险。
+
+## 七、已知限制 / 后续计划
+
+- 头像与图片目前保存在本地 `uploads/` 目录（等价于对象存储的本地实现），后续可替换为华为云 OBS。
+- 猜你喜欢、不感兴趣、评论、私信、VIP、一起听歌、装扮、后台审核等功能在 `docs/需求任务清单.xlsx` 中仍为「新建」，将按批次继续实现。
+- 定时任务、消息通知中心、WebSocket 实时能力尚未接入。
+
+---
+
+## 八、开发辅助脚本
+
+| 脚本 | 用途 |
+| --- | --- |
+| `scripts/start-infra.ps1` | 启动 Redis / MySQL / Nacos 容器 |
+| `scripts/init-nacos-config.ps1` | 发布 Nacos 配置 |
+| `scripts/start-backend.ps1` / `stop-backend.ps1` | 启停四个微服务（含健康检查） |
+| `scripts/reseed-catalog.ps1` | 重新导入曲库到 Redis |
+| `scripts/smoke_test.py` | 28 项接口冒烟测试 |
+| `scripts/seed_demo_data.py` | 生成演示账号与歌单数据 |
+| `scripts/generate_catalog.py` | 生成曲库种子 JSON |
+| `scripts/generate_covers.py` / `generate_avatars.py` / `generate_audio.py` | 生成封面、头像、试听音频 |
+| `scripts/update_excel_status.py` | 按完成情况更新需求 Excel 状态 |
+| `frontend/scripts/ui_screenshot.mjs` | Playwright 截图巡检（需 `npm i --no-save playwright-core`） |

@@ -90,6 +90,9 @@ public class AuthGlobalFilter implements GlobalFilter, Ordered {
         if (path.startsWith("/uploads/")) {
             return true;
         }
+        if (path.startsWith("/api/meta/")) {
+            return true;
+        }
         return path.startsWith("/actuator/health");
     }
 
