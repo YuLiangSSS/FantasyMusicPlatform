@@ -169,6 +169,18 @@ npm run dev
 
 浏览器访问 <http://127.0.0.1:5173>。
 
+开发服务器会监听 `0.0.0.0`，启动时在 `Local` 下方额外打印一行局域网地址，手机与电脑连同一 Wi-Fi 后可直接打开：
+
+```text
+  ➜  Local:   http://localhost:5173/
+  ➜  Network: http://192.168.1.23:5173/
+  ➜  手机访问:  http://192.168.1.23:5173/   (WLAN)
+```
+
+网页版的 `/api`、`/uploads` 由 Vite 代理到网关 8080，手机浏览器无需再填服务器地址。
+若手机连不上：当前 Wi-Fi 为「公共网络」时 Node 通常已有放行规则；否则以管理员身份运行
+`scripts\open-firewall.ps1` 放行 TCP 5173 与 8080（或把网络类型改为「专用网络」），并确认路由器未开启 AP 隔离。
+
 **演示账号：`fantasy` / `fantasy123`**（也可自行注册）。
 
 > 换绑手机号 / 邮箱需要验证码。本项目未接入真实短信与邮件通道，`fantasy.security.expose-code: true` 时会把 6 位验证码随接口返回并自动填入输入框（同时写入 `logs/user-service.log`）；接入真实通道后把该配置改为 `false` 即可。
