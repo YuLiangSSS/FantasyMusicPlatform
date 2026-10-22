@@ -33,17 +33,18 @@ function onUnauthorized() {
 
 /** 原生容器：状态栏配色、启动屏收起、Android 返回键 */
 async function initNativeShell() {
+  // 启动页只保留纯色背景，Vue 挂载后立即收起，直接进入首页
+  try {
+    await SplashScreen.hide()
+  } catch (e) {
+    /* ignore */
+  }
   try {
     await StatusBar.setOverlaysWebView({ overlay: false })
     await StatusBar.setBackgroundColor({ color: '#05060d' })
     await StatusBar.setStyle({ style: Style.Light })
   } catch (e) {
     /* 浏览器环境忽略 */
-  }
-  try {
-    await SplashScreen.hide()
-  } catch (e) {
-    /* ignore */
   }
 
   CapApp.addListener('backButton', () => {

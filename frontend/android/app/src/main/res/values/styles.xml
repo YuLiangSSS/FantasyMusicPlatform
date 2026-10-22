@@ -26,9 +26,12 @@
     </style>
 
 
+    <!-- 启动画面只保留纯色背景：不再使用整屏启动图，避免被系统按窗口比例拉伸变形 -->
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
-        <item name="android:background">@drawable/splash</item>
-        <item name="android:windowBackground">@drawable/splash</item>
+        <item name="android:background">#05060D</item>
+        <item name="android:windowBackground">#05060D</item>
+        <item name="windowSplashScreenBackground">#05060D</item>
+        <item name="windowSplashScreenAnimationDuration">0</item>
         <item name="android:statusBarColor">#05060D</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:navigationBarColor">#05060D</item>

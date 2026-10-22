@@ -188,11 +188,16 @@ def save_density_icons(icon, round_icon, foreground):
 
 
 def save_splashes(splash):
-    """只保留 drawable/splash.png（Android 会按需缩放），避免多份大图体积膨胀"""
-    splash_dir = os.path.join(ANDROID_RES, "drawable")
-    if os.path.isdir(splash_dir):
-        splash.save(os.path.join(splash_dir, "splash.png"))
-        print("  写入 drawable/splash.png")
+    """启动页已改为纯色背景，不再向 Android 工程写入整屏启动图
+
+    历史版本把 2732x2732 的启动图作为 android:windowBackground，
+    系统会按窗口比例拉伸（圆形星球被拉成竖椭圆），因此这里只清理旧资源；
+    设计稿仍保留在 mobile/resources/splash.png。
+    """
+    stale = os.path.join(ANDROID_RES, "drawable", "splash.png")
+    if os.path.isfile(stale):
+        os.remove(stale)
+        print("  移除旧的 drawable/splash.png（启动页改为纯色背景）")
 
 
 def main():
