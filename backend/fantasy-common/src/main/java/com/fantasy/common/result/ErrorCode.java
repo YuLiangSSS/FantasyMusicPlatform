@@ -26,6 +26,12 @@ public enum ErrorCode {
     EMAIL_NOT_MATCH(1008, "邮箱与账号不匹配"),
     FILE_TYPE_NOT_ALLOWED(1009, "仅支持 jpg/png/webp/gif 格式的图片"),
     FILE_TOO_LARGE(1010, "图片大小不能超过 5MB"),
+    VERIFY_CODE_INVALID(1011, "验证码不正确"),
+    VERIFY_CODE_EXPIRED(1012, "验证码已过期，请重新获取"),
+    VERIFY_CODE_TOO_FREQUENT(1013, "验证码发送过于频繁，请稍后再试"),
+    VERIFY_CODE_TOO_MANY_ATTEMPTS(1014, "验证码错误次数过多，请重新获取"),
+    CONTACT_NOT_CHANGED(1015, "新账号与当前绑定账号相同"),
+    CONTACT_CHANNEL_UNSUPPORTED(1016, "暂不支持该绑定类型"),
 
     // 音乐模块
     SONG_NOT_FOUND(2001, "歌曲不存在"),

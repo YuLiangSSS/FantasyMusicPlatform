@@ -210,6 +210,9 @@ onBeforeUnmount(() => {
                 <router-link to="/library" class="menu-item" @click="menuOpen = false">
                   <AppIcon name="heart" :size="16" /> 我的音乐
                 </router-link>
+                <router-link to="/settings" class="menu-item" @click="menuOpen = false">
+                  <AppIcon name="settings" :size="16" /> 账号设置
+                </router-link>
                 <div class="menu-divider" />
                 <button class="menu-item danger" @click="logout">
                   <AppIcon name="logout" :size="16" /> 退出登录

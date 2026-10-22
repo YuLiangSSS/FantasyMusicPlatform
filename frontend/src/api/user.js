@@ -12,6 +12,8 @@ export const userApi = {
   profile: (id) => http.get(`/user/profile/${id}`),
   updateProfile: (data) => http.put('/user/profile', data),
   changePassword: (data) => http.put('/user/password', data),
+  sendBindCode: (data) => http.post('/user/security/code', data),
+  bindContact: (data) => http.put('/user/security/bind', data),
   uploadAvatar: (file) => {
     const form = new FormData()
     form.append('file', file)

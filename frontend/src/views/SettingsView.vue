@@ -1,0 +1,699 @@
+<script setup>
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { userApi } from '@/api/user'
+import { useUserStore } from '@/stores/user'
+import { useToastStore } from '@/stores/toast'
+import UserAvatar from '@/components/UserAvatar.vue'
+import AppIcon from '@/components/AppIcon.vue'
+
+const userStore = useUserStore()
+const toast = useToastStore()
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const PHONE_RE = /^1[3-9]\d{9}$/
+const CODE_RE = /^\d{6}$/
+const RESEND_SECONDS = 60
+
+const passwordSaving = ref(false)
+const passwordError = ref('')
+const showPassword = reactive({ oldPassword: false, newPassword: false, confirm: false })
+const passwordForm = reactive({ oldPassword: '', newPassword: '', confirm: '' })
+
+function createBinding() {
+  return {
+    target: '',
+    code: '',
+    devCode: '',
+    hint: '',
+    error: '',
+    sending: false,
+    saving: false,
+    countdown: 0
+  }
+}
+
+const bindings = reactive({
+  PHONE: createBinding(),
+  EMAIL: createBinding()
+})
+
+const channels = [
+  {
+    key: 'PHONE',
+    icon: 'phone',
+    title: '换绑手机号',
+    fieldLabel: '新手机号',
+    placeholder: '11 位手机号',
+    maxlength: 11,
+    current: () => userStore.user?.phone || '',
+    validate: (value) => (PHONE_RE.test(value) ? '' : '手机号格式不正确，请输入 11 位大陆手机号')
+  },
+  {
+    key: 'EMAIL',
+    icon: 'mail',
+    title: '换绑邮箱',
+    fieldLabel: '新邮箱',
+    placeholder: 'you@example.com',
+    maxlength: 100,
+    current: () => userStore.user?.email || '',
+    validate: (value) => (EMAIL_RE.test(value) ? '' : '邮箱格式不正确')
+  }
+]
+
+const user = computed(() => userStore.user || {})
+const maskedPhone = computed(() => maskPhone(user.value.phone))
+const maskedEmail = computed(() => maskEmail(user.value.email))
+
+let countdownTimer = null
+
+function startCountdownTimer() {
+  if (countdownTimer) return
+  countdownTimer = setInterval(() => {
+    let active = false
+    for (const key of ['PHONE', 'EMAIL']) {
+      const binding = bindings[key]
+      if (binding.countdown > 0) {
+        binding.countdown -= 1
+        if (binding.countdown > 0) active = true
+      }
+    }
+    if (!active) {
+      clearInterval(countdownTimer)
+      countdownTimer = null
+    }
+  }, 1000)
+}
+
+function startCountdown(key, seconds) {
+  bindings[key].countdown = seconds > 0 ? seconds : RESEND_SECONDS
+  startCountdownTimer()
+}
+
+function maskPhone(phone) {
+  if (!phone) return '未绑定'
+  return phone.length >= 7 ? `${phone.slice(0, 3)}****${phone.slice(-4)}` : phone
+}
+
+function maskEmail(email) {
+  if (!email) return '未绑定'
+  const at = email.indexOf('@')
+  if (at <= 0) return email
+  const name = email.slice(0, at)
+  return `${name.length <= 2 ? name.slice(0, 1) : name.slice(0, 2)}***${email.slice(at)}`
+}
+
+function validatePassword() {
+  if (!passwordForm.oldPassword) return '请输入原密码'
+  if (passwordForm.newPassword.length < 6 || passwordForm.newPassword.length > 32) {
+    return '新密码长度需为 6-32 位'
+  }
+  if (passwordForm.newPassword === passwordForm.oldPassword) return '新密码不能与原密码相同'
+  if (passwordForm.newPassword !== passwordForm.confirm) return '两次输入的新密码不一致'
+  return ''
+}
+
+async function savePassword() {
+  passwordError.value = ''
+  const message = validatePassword()
+  if (message) {
+    passwordError.value = message
+    return
+  }
+  passwordSaving.value = true
+  try {
+    await userApi.changePassword({
+      oldPassword: passwordForm.oldPassword,
+      newPassword: passwordForm.newPassword
+    })
+    passwordForm.oldPassword = ''
+    passwordForm.newPassword = ''
+    passwordForm.confirm = ''
+    toast.success('密码修改成功，请使用新密码登录')
+  } catch (e) {
+    passwordError.value = e.message || '修改失败，请稍后再试'
+  } finally {
+    passwordSaving.value = false
+  }
+}
+
+async function sendCode(channel) {
+  const binding = bindings[channel.key]
+  binding.error = ''
+  binding.hint = ''
+  const target = binding.target.trim()
+  if (!target) {
+    binding.error = `请输入${channel.fieldLabel}`
+    return
+  }
+  if (channel.current() && target.toLowerCase() === channel.current().toLowerCase()) {
+    binding.error = `${channel.fieldLabel.replace('新', '')}与当前绑定相同，无需换绑`
+    return
+  }
+  const invalid = channel.validate(target)
+  if (invalid) {
+    binding.error = invalid
+    return
+  }
+  binding.sending = true
+  try {
+    const result = await userApi.sendBindCode({ channel: channel.key, target })
+    binding.devCode = result?.devCode || ''
+    if (binding.devCode) {
+      binding.code = binding.devCode
+      binding.hint = `演示环境验证码 ${binding.devCode} 已自动填入（后端日志同样可查）`
+    } else {
+      binding.hint = `验证码已发送至 ${result?.target || target}，5 分钟内有效`
+    }
+    startCountdown(channel.key, result?.resendAfter || RESEND_SECONDS)
+    toast.success('验证码已发送')
+  } catch (e) {
+    binding.error = e.message || '验证码发送失败'
+  } finally {
+    binding.sending = false
+  }
+}
+
+async function submitBinding(channel) {
+  const binding = bindings[channel.key]
+  binding.error = ''
+  const target = binding.target.trim()
+  if (!target) {
+    binding.error = `请输入${channel.fieldLabel}`
+    return
+  }
+  const invalid = channel.validate(target)
+  if (invalid) {
+    binding.error = invalid
+    return
+  }
+  if (!CODE_RE.test(binding.code.trim())) {
+    binding.error = '请输入 6 位数字验证码'
+    return
+  }
+  binding.saving = true
+  try {
+    const updated = await userApi.bindContact({
+      channel: channel.key,
+      target,
+      code: binding.code.trim()
+    })
+    if (updated) userStore.applyUser(updated)
+    toast.success(`${channel.title}成功`)
+    Object.assign(binding, {
+      target: '',
+      code: '',
+      devCode: '',
+      hint: '',
+      error: '',
+      countdown: 0
+    })
+  } catch (e) {
+    binding.error = e.message || '绑定失败，请稍后再试'
+  } finally {
+    binding.saving = false
+  }
+}
+
+onMounted(async () => {
+  await userStore.fetchMe()
+})
+
+onBeforeUnmount(() => {
+  if (countdownTimer) {
+    clearInterval(countdownTimer)
+    countdownTimer = null
+  }
+})
+</script>
+
+<template>
+  <div class="settings-page page">
+    <div class="container">
+      <header class="settings-head">
+        <p class="eyebrow">SETTINGS · 账号设置</p>
+        <h1>隐私与安全</h1>
+        <p class="head-sub">更换登录密码、换绑手机号与邮箱。敏感操作都会经过验证码确认，保障账号安全。</p>
+      </header>
+
+      <div class="settings-grid">
+        <aside class="side-card glass">
+          <UserAvatar :src="userStore.avatar" :name="userStore.displayName" :size="76" ring />
+          <h2>{{ userStore.displayName }}</h2>
+          <p class="side-username">@{{ user.username || '—' }}</p>
+
+          <div class="side-rows">
+            <div class="side-row">
+              <span><AppIcon name="phone" :size="14" /> 手机号</span>
+              <strong>{{ maskedPhone }}</strong>
+            </div>
+            <div class="side-row">
+              <span><AppIcon name="mail" :size="14" /> 邮箱</span>
+              <strong>{{ maskedEmail }}</strong>
+            </div>
+            <div class="side-row">
+              <span><AppIcon name="shield" :size="14" /> 账号状态</span>
+              <strong class="ok">正常</strong>
+            </div>
+          </div>
+
+          <p class="side-tip">
+            修改绑定后，新的手机号 / 邮箱可用于登录与找回密码，请务必确认填写正确。
+          </p>
+
+          <router-link to="/profile" class="btn btn-ghost btn-sm side-back">
+            <AppIcon name="chevron-left" :size="14" />
+            返回个人中心
+          </router-link>
+        </aside>
+
+        <div class="settings-main">
+          <section class="card glass">
+            <header class="card-head">
+              <div class="card-title">
+                <span class="card-icon"><AppIcon name="lock" :size="17" /></span>
+                <div>
+                  <h3>登录密码</h3>
+                  <p>定期更换密码，避免在其他站点重复使用同一密码</p>
+                </div>
+              </div>
+            </header>
+
+            <div class="form-grid">
+              <div class="field full">
+                <label class="field-label">原密码</label>
+                <div class="input-wrap">
+                  <input
+                    v-model="passwordForm.oldPassword"
+                    class="input"
+                    :type="showPassword.oldPassword ? 'text' : 'password'"
+                    autocomplete="current-password"
+                    placeholder="请输入当前密码"
+                  />
+                  <button class="eye" type="button" @click="showPassword.oldPassword = !showPassword.oldPassword">
+                    <AppIcon :name="showPassword.oldPassword ? 'eye-off' : 'eye'" :size="16" />
+                  </button>
+                </div>
+              </div>
+              <div class="field">
+                <label class="field-label">新密码</label>
+                <div class="input-wrap">
+                  <input
+                    v-model="passwordForm.newPassword"
+                    class="input"
+                    :type="showPassword.newPassword ? 'text' : 'password'"
+                    autocomplete="new-password"
+                    placeholder="6-32 位"
+                  />
+                  <button class="eye" type="button" @click="showPassword.newPassword = !showPassword.newPassword">
+                    <AppIcon :name="showPassword.newPassword ? 'eye-off' : 'eye'" :size="16" />
+                  </button>
+                </div>
+              </div>
+              <div class="field">
+                <label class="field-label">确认新密码</label>
+                <div class="input-wrap">
+                  <input
+                    v-model="passwordForm.confirm"
+                    class="input"
+                    :type="showPassword.confirm ? 'text' : 'password'"
+                    autocomplete="new-password"
+                    placeholder="再次输入新密码"
+                  />
+                  <button class="eye" type="button" @click="showPassword.confirm = !showPassword.confirm">
+                    <AppIcon :name="showPassword.confirm ? 'eye-off' : 'eye'" :size="16" />
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <p v-if="passwordError" class="form-error">{{ passwordError }}</p>
+
+            <div class="form-actions">
+              <button class="btn btn-primary btn-sm" :disabled="passwordSaving" @click="savePassword">
+                {{ passwordSaving ? '提交中…' : '保存新密码' }}
+              </button>
+            </div>
+          </section>
+
+          <section v-for="channel in channels" :key="channel.key" class="card glass">
+            <header class="card-head">
+              <div class="card-title">
+                <span class="card-icon"><AppIcon :name="channel.icon" :size="17" /></span>
+                <div>
+                  <h3>{{ channel.title }}</h3>
+                  <p>
+                    当前绑定：
+                    <strong class="current">{{ channel.key === 'PHONE' ? maskedPhone : maskedEmail }}</strong>
+                    ，换绑需验证新账号
+                  </p>
+                </div>
+              </div>
+            </header>
+
+            <div class="form-grid">
+              <div class="field">
+                <label class="field-label">{{ channel.fieldLabel }}</label>
+                <input
+                  v-model="bindings[channel.key].target"
+                  class="input"
+                  :maxlength="channel.maxlength"
+                  :placeholder="channel.placeholder"
+                  autocomplete="off"
+                />
+              </div>
+              <div class="field">
+                <label class="field-label">验证码</label>
+                <div class="code-row">
+                  <input
+                    v-model="bindings[channel.key].code"
+                    class="input"
+                    maxlength="6"
+                    inputmode="numeric"
+                    placeholder="6 位数字"
+                    autocomplete="one-time-code"
+                  />
+                  <button
+                    class="btn btn-ghost btn-sm code-btn"
+                    :disabled="bindings[channel.key].sending || bindings[channel.key].countdown > 0"
+                    @click="sendCode(channel)"
+                  >
+                    {{
+                      bindings[channel.key].countdown > 0
+                        ? `${bindings[channel.key].countdown}s 后重发`
+                        : bindings[channel.key].sending
+                          ? '发送中…'
+                          : '发送验证码'
+                    }}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <p v-if="bindings[channel.key].hint" class="form-hint">
+              <AppIcon name="send" :size="13" />
+              {{ bindings[channel.key].hint }}
+            </p>
+            <p v-if="bindings[channel.key].error" class="form-error">{{ bindings[channel.key].error }}</p>
+
+            <div class="form-actions">
+              <button
+                class="btn btn-primary btn-sm"
+                :disabled="bindings[channel.key].saving"
+                @click="submitBinding(channel)"
+              >
+                {{ bindings[channel.key].saving ? '提交中…' : `确认${channel.title}` }}
+              </button>
+            </div>
+          </section>
+
+          <p class="foot-note">
+            <AppIcon name="shield" :size="13" />
+            验证码 5 分钟内有效，60 秒内不可重复获取；连续输错 5 次需重新获取。
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.settings-head {
+  padding: 22px 0 30px;
+}
+
+.eyebrow {
+  font-size: 10.5px;
+  letter-spacing: 0.32em;
+  color: var(--text-faint);
+  text-transform: uppercase;
+}
+
+.settings-head h1 {
+  margin-top: 14px;
+  font-size: clamp(26px, 3.2vw, 36px);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.head-sub {
+  margin-top: 12px;
+  font-size: 13px;
+  line-height: 1.9;
+  color: var(--text-faint);
+  max-width: 640px;
+}
+
+.settings-grid {
+  display: grid;
+  grid-template-columns: 300px 1fr;
+  gap: 26px;
+  align-items: start;
+}
+
+.side-card {
+  padding: 28px 22px 22px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  position: sticky;
+  top: calc(var(--header-height) + 24px);
+}
+
+.side-card h2 {
+  margin-top: 16px;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.side-username {
+  margin-top: 5px;
+  font-size: 12px;
+  color: var(--text-faint);
+}
+
+.side-rows {
+  width: 100%;
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.side-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12.5px;
+}
+
+.side-row span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-faint);
+}
+
+.side-row strong {
+  font-weight: 500;
+  word-break: break-all;
+  text-align: right;
+}
+
+.side-row .ok {
+  color: var(--green);
+}
+
+.side-tip {
+  margin-top: 18px;
+  font-size: 11.5px;
+  line-height: 1.9;
+  color: var(--text-faint);
+  text-align: left;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(125, 211, 252, 0.06);
+  border: 1px solid rgba(125, 211, 252, 0.16);
+}
+
+.side-back {
+  margin-top: 18px;
+  width: 100%;
+}
+
+.settings-main {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.card {
+  padding: 24px 26px;
+}
+
+.card-head {
+  margin-bottom: 20px;
+}
+
+.card-title {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.card-icon {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  color: var(--cyan);
+  background: rgba(125, 211, 252, 0.1);
+  border: 1px solid rgba(125, 211, 252, 0.22);
+}
+
+.card-title h3 {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.card-title p {
+  margin-top: 5px;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--text-faint);
+}
+
+.card-title .current {
+  color: var(--cyan);
+  font-weight: 600;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px 18px;
+}
+
+.form-grid .full {
+  grid-column: 1 / -1;
+}
+
+.input-wrap {
+  position: relative;
+}
+
+.input-wrap .input {
+  padding-right: 44px;
+}
+
+.eye {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  color: var(--text-faint);
+}
+
+.eye:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.code-row {
+  display: flex;
+  gap: 10px;
+}
+
+.code-row .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.code-btn {
+  flex-shrink: 0;
+  height: 46px;
+  border-radius: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.form-hint {
+  margin-top: 14px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--cyan);
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(125, 211, 252, 0.07);
+  border: 1px dashed rgba(125, 211, 252, 0.28);
+}
+
+.form-error {
+  margin-top: 14px;
+  font-size: 12.5px;
+  color: #fca5a5;
+}
+
+.form-actions {
+  margin-top: 22px;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.foot-note {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11.5px;
+  color: var(--text-faint);
+  padding-left: 2px;
+}
+
+@media (max-width: 960px) {
+  .settings-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .side-card {
+    position: static;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    text-align: left;
+    gap: 14px;
+  }
+
+  .side-card h2,
+  .side-username {
+    margin-top: 0;
+  }
+
+  .side-rows {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: none;
+    flex: 1 1 100%;
+  }
+
+  .side-tip,
+  .side-back {
+    margin-top: 0;
+    flex: 1 1 100%;
+  }
+
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
+}
+</style>

@@ -8,15 +8,20 @@ import com.fantasy.common.model.UserVO;
 import com.fantasy.common.result.ErrorCode;
 import com.fantasy.common.security.JwtUser;
 import com.fantasy.common.security.JwtUtil;
+import com.fantasy.user.dto.BindContactRequest;
 import com.fantasy.user.dto.ChangePasswordRequest;
 import com.fantasy.user.dto.ForgotPasswordRequest;
 import com.fantasy.user.dto.LoginRequest;
 import com.fantasy.user.dto.LoginResponse;
 import com.fantasy.user.dto.RegisterRequest;
+import com.fantasy.user.dto.SendVerifyCodeRequest;
 import com.fantasy.user.dto.UpdateProfileRequest;
+import com.fantasy.user.dto.VerifyCodeResult;
+import com.fantasy.user.constant.VerifyChannel;
 import com.fantasy.user.entity.User;
 import com.fantasy.user.mapper.UserMapper;
 import com.fantasy.user.service.UserService;
+import com.fantasy.user.service.VerificationCodeService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
@@ -33,6 +38,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.LocalDateTime;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
@@ -47,6 +53,7 @@ public class UserServiceImpl implements UserService {
     private final PasswordEncoder passwordEncoder;
     private final JwtUtil jwtUtil;
     private final StringRedisTemplate redisTemplate;
+    private final VerificationCodeService verificationCodeService;
 
     @Value("${fantasy.upload.dir:./uploads}")
     private String uploadDir;
@@ -164,25 +171,45 @@ public class UserServiceImpl implements UserService {
         if (request.getBirthday() != null) {
             update.setBirthday(request.getBirthday());
         }
-        if (request.getEmail() != null) {
-            String email = normalize(request.getEmail());
-            if (email != null && !email.equalsIgnoreCase(user.getEmail())) {
-                if (existsByColumn("email", email, userId)) {
-                    throw BizException.of(ErrorCode.EMAIL_EXISTS);
-                }
-            }
-            update.setEmail(email);
+        userMapper.updateById(update);
+        return toVO(userMapper.selectById(userId), true);
+    }
+
+    @Override
+    public VerifyCodeResult sendBindCode(Long userId, SendVerifyCodeRequest request) {
+        VerifyChannel channel = requireChannel(request.getChannel());
+        User user = requireUser(userId);
+        String target = normalizeTarget(channel, request.getTarget());
+        if (isSameContact(channel, target, user)) {
+            throw BizException.of(ErrorCode.CONTACT_NOT_CHANGED);
         }
-        if (request.getPhone() != null) {
-            String phone = normalize(request.getPhone());
-            if (phone != null && !phone.equals(user.getPhone())) {
-                if (existsByColumn("phone", phone, userId)) {
-                    throw BizException.of(ErrorCode.PHONE_EXISTS);
-                }
-            }
-            update.setPhone(phone);
+        checkContactAvailable(channel, target, userId);
+        return verificationCodeService.send(userId, channel, target);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public UserVO bindContact(Long userId, BindContactRequest request) {
+        VerifyChannel channel = requireChannel(request.getChannel());
+        User user = requireUser(userId);
+        String target = normalizeTarget(channel, request.getTarget());
+        if (isSameContact(channel, target, user)) {
+            throw BizException.of(ErrorCode.CONTACT_NOT_CHANGED);
+        }
+        verificationCodeService.verify(userId, channel, target, request.getCode().trim());
+        // 验证码校验通过后再做一次唯一性检查，避免并发下重复绑定
+        checkContactAvailable(channel, target, userId);
+
+        User update = new User();
+        update.setId(userId);
+        if (channel == VerifyChannel.EMAIL) {
+            update.setEmail(target);
+        } else {
+            update.setPhone(target);
         }
         userMapper.updateById(update);
+        log.info("[换绑成功] userId={} channel={} target={}", userId, channel.name(),
+                VerificationCodeServiceImpl.mask(channel, target));
         return toVO(userMapper.selectById(userId), true);
     }
 
@@ -333,5 +360,46 @@ public class UserServiceImpl implements UserService {
 
     private String normalize(String value) {
         return StringUtils.hasText(value) ? value.trim() : null;
+    }
+
+    private VerifyChannel requireChannel(String raw) {
+        VerifyChannel channel = VerifyChannel.parse(raw);
+        if (channel == null) {
+            throw BizException.of(ErrorCode.CONTACT_CHANNEL_UNSUPPORTED);
+        }
+        return channel;
+    }
+
+    private User requireUser(Long userId) {
+        User user = userMapper.selectById(userId);
+        if (user == null) {
+            throw BizException.of(ErrorCode.USER_NOT_FOUND);
+        }
+        return user;
+    }
+
+    /** 邮箱统一小写存储，手机号去除空格；格式由验证码服务统一校验 */
+    private String normalizeTarget(VerifyChannel channel, String raw) {
+        String value = raw == null ? "" : raw.trim();
+        return channel == VerifyChannel.EMAIL ? value.toLowerCase(Locale.ROOT) : value;
+    }
+
+    private boolean isSameContact(VerifyChannel channel, String target, User user) {
+        String current = channel == VerifyChannel.EMAIL ? user.getEmail() : user.getPhone();
+        if (!StringUtils.hasText(current)) {
+            return false;
+        }
+        return channel == VerifyChannel.EMAIL
+                ? current.equalsIgnoreCase(target)
+                : current.equals(target);
+    }
+
+    private void checkContactAvailable(VerifyChannel channel, String target, Long userId) {
+        boolean exists = channel == VerifyChannel.EMAIL
+                ? existsByColumn("email", target, userId)
+                : existsByColumn("phone", target, userId);
+        if (exists) {
+            throw BizException.of(channel == VerifyChannel.EMAIL ? ErrorCode.EMAIL_EXISTS : ErrorCode.PHONE_EXISTS);
+        }
     }
 }

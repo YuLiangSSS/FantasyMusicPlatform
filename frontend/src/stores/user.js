@@ -59,6 +59,13 @@ export const useUserStore = defineStore('user', {
       localStorage.setItem(USER_KEY, JSON.stringify(user))
       return user
     },
+    /** 局部刷新用户信息（换绑手机号 / 邮箱等） */
+    applyUser(patch) {
+      if (!patch) return this.user
+      this.user = { ...(this.user || {}), ...patch }
+      localStorage.setItem(USER_KEY, JSON.stringify(this.user))
+      return this.user
+    },
     async uploadAvatar(file) {
       const data = await userApi.uploadAvatar(file)
       if (this.user) {

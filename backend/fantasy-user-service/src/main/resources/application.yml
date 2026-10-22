@@ -64,6 +64,13 @@ fantasy:
   upload:
     dir: ./uploads
     url-prefix: /uploads
+  security:
+    # 换绑手机号 / 邮箱的验证码
+    code-ttl-seconds: 300
+    resend-seconds: 60
+    max-attempts: 5
+    # 演示环境：直接回显验证码（同时写入日志）；接入短信/邮件后改为 false
+    expose-code: true
 
 logging:
   level:

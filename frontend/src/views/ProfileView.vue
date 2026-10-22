@@ -1,7 +1,6 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { userApi } from '@/api/user'
 import { useUserStore } from '@/stores/user'
 import { useLibraryStore } from '@/stores/library'
 import { useToastStore } from '@/stores/toast'
@@ -16,7 +15,6 @@ const library = useLibraryStore()
 const toast = useToastStore()
 
 const savingProfile = ref(false)
-const savingPassword = ref(false)
 const uploading = ref(false)
 const fileInput = ref(null)
 const error = ref('')
@@ -25,17 +23,29 @@ const form = ref({
   nickname: '',
   signature: '',
   gender: 'UNKNOWN',
-  birthday: '',
-  email: '',
-  phone: ''
+  birthday: ''
 })
-
-const passwordForm = ref({ oldPassword: '', newPassword: '', confirm: '' })
 
 const stats = computed(() => library.stats)
 const joinedAt = computed(() => formatDate(userStore.user?.createTime))
 const isNativeApp = isNative()
 const apiBase = getApiBase()
+
+const maskedPhone = computed(() => maskPhone(userStore.user?.phone))
+const maskedEmail = computed(() => maskEmail(userStore.user?.email))
+
+function maskPhone(phone) {
+  if (!phone) return '未绑定'
+  return phone.length >= 7 ? `${phone.slice(0, 3)}****${phone.slice(-4)}` : phone
+}
+
+function maskEmail(email) {
+  if (!email) return '未绑定'
+  const at = email.indexOf('@')
+  if (at <= 0) return email
+  const name = email.slice(0, at)
+  return `${name.length <= 2 ? name.slice(0, 1) : name.slice(0, 2)}***${email.slice(at)}`
+}
 
 function changeServer() {
   userStore.clear()
@@ -49,9 +59,7 @@ function fillForm(user) {
     nickname: user.nickname || '',
     signature: user.signature || '',
     gender: user.gender || 'UNKNOWN',
-    birthday: user.birthday || '',
-    email: user.email || '',
-    phone: user.phone || ''
+    birthday: user.birthday || ''
   }
 }
 
@@ -61,58 +69,19 @@ async function saveProfile() {
     error.value = '昵称不能为空'
     return
   }
-  if (form.value.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.value.email)) {
-    error.value = '邮箱格式不正确'
-    return
-  }
-  if (form.value.phone && !/^1[3-9]\d{9}$/.test(form.value.phone)) {
-    error.value = '手机号格式不正确'
-    return
-  }
   savingProfile.value = true
   try {
     await userStore.updateProfile({
       nickname: form.value.nickname.trim(),
       signature: form.value.signature.trim(),
       gender: form.value.gender,
-      birthday: form.value.birthday || null,
-      email: form.value.email.trim(),
-      phone: form.value.phone.trim()
+      birthday: form.value.birthday || null
     })
     toast.success('个人资料已更新')
   } catch (e) {
     error.value = e.message || '保存失败'
   } finally {
     savingProfile.value = false
-  }
-}
-
-async function savePassword() {
-  error.value = ''
-  if (!passwordForm.value.oldPassword) {
-    error.value = '请输入原密码'
-    return
-  }
-  if (passwordForm.value.newPassword.length < 6) {
-    error.value = '新密码至少 6 位'
-    return
-  }
-  if (passwordForm.value.newPassword !== passwordForm.value.confirm) {
-    error.value = '两次输入的新密码不一致'
-    return
-  }
-  savingPassword.value = true
-  try {
-    await userApi.changePassword({
-      oldPassword: passwordForm.value.oldPassword,
-      newPassword: passwordForm.value.newPassword
-    })
-    passwordForm.value = { oldPassword: '', newPassword: '', confirm: '' }
-    toast.success('密码修改成功，请牢记新密码')
-  } catch (e) {
-    error.value = e.message || '修改失败'
-  } finally {
-    savingPassword.value = false
   }
 }
 
@@ -215,7 +184,7 @@ onMounted(async () => {
             <header class="form-head">
               <div>
                 <h3>基础资料</h3>
-                <p>修改昵称、签名与联系方式，让主页更像你</p>
+                <p>修改昵称、签名与生日，让主页更像你</p>
               </div>
               <AppIcon name="edit" :size="18" class="form-icon" />
             </header>
@@ -241,14 +210,6 @@ onMounted(async () => {
                 <label class="field-label">生日</label>
                 <input v-model="form.birthday" class="input" type="date" />
               </div>
-              <div class="field">
-                <label class="field-label">邮箱</label>
-                <input v-model="form.email" class="input" placeholder="you@example.com" />
-              </div>
-              <div class="field">
-                <label class="field-label">手机号</label>
-                <input v-model="form.phone" class="input" maxlength="11" placeholder="11 位手机号" />
-              </div>
             </div>
 
             <p v-if="error" class="form-error">{{ error }}</p>
@@ -263,30 +224,40 @@ onMounted(async () => {
           <section class="form-card glass">
             <header class="form-head">
               <div>
-                <h3>隐私与安全</h3>
-                <p>定期更换密码，保护你的听歌足迹</p>
+                <h3>账号与安全</h3>
+                <p>密码、手机号与邮箱统一在隐私安全设置中管理</p>
               </div>
-              <AppIcon name="clock" :size="18" class="form-icon" />
+              <AppIcon name="shield" :size="18" class="form-icon" />
             </header>
 
-            <div class="form-grid">
-              <div class="field">
-                <label class="field-label">原密码</label>
-                <input v-model="passwordForm.oldPassword" class="input" type="password" autocomplete="current-password" />
+            <div class="security-rows">
+              <div class="security-row">
+                <span class="security-icon"><AppIcon name="phone" :size="15" /></span>
+                <div class="security-meta">
+                  <em>手机号</em>
+                  <strong>{{ maskedPhone }}</strong>
+                </div>
               </div>
-              <div class="field">
-                <label class="field-label">新密码</label>
-                <input v-model="passwordForm.newPassword" class="input" type="password" autocomplete="new-password" />
+              <div class="security-row">
+                <span class="security-icon"><AppIcon name="mail" :size="15" /></span>
+                <div class="security-meta">
+                  <em>邮箱</em>
+                  <strong>{{ maskedEmail }}</strong>
+                </div>
               </div>
-              <div class="field">
-                <label class="field-label">确认新密码</label>
-                <input v-model="passwordForm.confirm" class="input" type="password" autocomplete="new-password" />
+              <div class="security-row">
+                <span class="security-icon"><AppIcon name="lock" :size="15" /></span>
+                <div class="security-meta">
+                  <em>登录密码</em>
+                  <strong>已设置 · 建议定期更换</strong>
+                </div>
               </div>
             </div>
 
             <div class="form-actions">
-              <button class="btn btn-ghost btn-sm" :disabled="savingPassword" @click="savePassword">
-                {{ savingPassword ? '提交中…' : '修改密码' }}
+              <button class="btn btn-primary btn-sm" @click="router.push('/settings')">
+                <AppIcon name="settings" :size="15" />
+                前往隐私与安全设置
               </button>
             </div>
           </section>
@@ -515,6 +486,54 @@ onMounted(async () => {
   margin-top: 22px;
   display: flex;
   justify-content: flex-end;
+}
+
+.security-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.security-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 13px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.security-icon {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  color: var(--cyan);
+  background: rgba(125, 211, 252, 0.09);
+  border: 1px solid rgba(125, 211, 252, 0.18);
+}
+
+.security-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.security-meta em {
+  font-style: normal;
+  font-size: 11px;
+  color: var(--text-faint);
+}
+
+.security-meta strong {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-dim);
+  word-break: break-all;
 }
 
 .server-row {

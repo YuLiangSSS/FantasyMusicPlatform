@@ -53,4 +53,24 @@ public final class RedisKeys {
     public static String tokenBlacklist(String jti) {
         return PREFIX + "auth:blacklist:" + jti;
     }
+
+    /** 换绑手机号/邮箱验证码：channel:target */
+    public static String verifyCode(String channel, String target) {
+        return PREFIX + "user:verify:code:" + channel + ":" + target;
+    }
+
+    /** 验证码错误次数：channel:target */
+    public static String verifyAttempts(String channel, String target) {
+        return PREFIX + "user:verify:attempts:" + channel + ":" + target;
+    }
+
+    /** 验证码发送冷却（60 秒内不可重复获取）：userId:channel */
+    public static String verifyCooldown(Long userId, String channel) {
+        return PREFIX + "user:verify:cooldown:" + userId + ":" + channel;
+    }
+
+    /** 「猜你喜欢」推荐结果缓存（1 小时） */
+    public static String recommendGuessLike(Long userId) {
+        return PREFIX + "library:recommend:guess:" + userId;
+    }
 }

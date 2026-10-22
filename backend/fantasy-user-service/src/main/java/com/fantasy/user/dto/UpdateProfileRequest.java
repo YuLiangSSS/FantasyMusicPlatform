@@ -1,13 +1,16 @@
 package com.fantasy.user.dto;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
-import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 import java.time.LocalDate;
 
+/**
+ * 修改基础资料：昵称 / 签名 / 性别 / 生日。
+ * <p>邮箱与手机号属于账号安全信息，必须通过「隐私与安全」验证码换绑，不在此接口修改。</p>
+ */
 @Data
 public class UpdateProfileRequest {
 
@@ -22,11 +25,4 @@ public class UpdateProfileRequest {
 
     @JsonFormat(pattern = "yyyy-MM-dd")
     private LocalDate birthday;
-
-    @Email(message = "邮箱格式不正确")
-    @Size(max = 100, message = "邮箱过长")
-    private String email;
-
-    @Pattern(regexp = "^$|^1[3-9]\\d{9}$", message = "手机号格式不正确")
-    private String phone;
 }

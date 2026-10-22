@@ -3,8 +3,11 @@ package com.fantasy.user.controller;
 import com.fantasy.common.model.UserVO;
 import com.fantasy.common.result.Result;
 import com.fantasy.common.security.UserContext;
+import com.fantasy.user.dto.BindContactRequest;
 import com.fantasy.user.dto.ChangePasswordRequest;
+import com.fantasy.user.dto.SendVerifyCodeRequest;
 import com.fantasy.user.dto.UpdateProfileRequest;
+import com.fantasy.user.dto.VerifyCodeResult;
 import com.fantasy.user.service.UserService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -55,6 +58,18 @@ public class UserController {
     public Result<Void> changePassword(@Valid @RequestBody ChangePasswordRequest request) {
         userService.changePassword(UserContext.requireUserId(), request);
         return Result.success("密码修改成功", null);
+    }
+
+    /** 隐私与安全：获取换绑手机号 / 邮箱的验证码 */
+    @PostMapping("/security/code")
+    public Result<VerifyCodeResult> sendBindCode(@Valid @RequestBody SendVerifyCodeRequest request) {
+        return Result.success("验证码已发送", userService.sendBindCode(UserContext.requireUserId(), request));
+    }
+
+    /** 隐私与安全：校验验证码并换绑手机号 / 邮箱 */
+    @PutMapping("/security/bind")
+    public Result<UserVO> bindContact(@Valid @RequestBody BindContactRequest request) {
+        return Result.success("绑定成功", userService.bindContact(UserContext.requireUserId(), request));
     }
 
     /** 上传头像（本地对象存储目录，后续可替换为华为云 OBS） */

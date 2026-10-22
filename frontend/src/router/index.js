@@ -8,6 +8,7 @@ const routes = [
   { path: '/playlist/:id', name: 'playlist', component: () => import('@/views/PlaylistDetailView.vue'), meta: { requiresAuth: true } },
   { path: '/artist/:id', name: 'artist', component: () => import('@/views/ArtistView.vue') },
   { path: '/profile', name: 'profile', component: () => import('@/views/ProfileView.vue'), meta: { requiresAuth: true } },
+  { path: '/settings', name: 'settings', component: () => import('@/views/SettingsView.vue'), meta: { requiresAuth: true } },
   { path: '/setup', name: 'setup', component: () => import('@/views/SetupView.vue'), meta: { authLayout: true, setup: true } },
   { path: '/login', name: 'login', component: () => import('@/views/LoginView.vue'), meta: { authLayout: true } },
   { path: '/register', name: 'register', component: () => import('@/views/RegisterView.vue'), meta: { authLayout: true } },
