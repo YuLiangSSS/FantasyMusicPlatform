@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  启动页：纯色背景 + 固定尺寸居中的品牌标识。
+  使用固定 dp 尺寸（而不是整屏位图），任何屏幕比例都不会被拉伸变形。
+-->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <item android:drawable="@color/splash_background" />
+
+    <item
+        android:width="260dp"
+        android:height="314dp"
+        android:gravity="center">
+        <bitmap
+            android:src="@drawable/splash_mark"
+            android:gravity="fill" />
+    </item>
+
+</layer-list>

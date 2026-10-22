@@ -187,17 +187,87 @@ def save_density_icons(icon, round_icon, foreground):
         print("  写入", folder)
 
 
-def save_splashes(splash):
-    """启动页已改为纯色背景，不再向 Android 工程写入整屏启动图
+def make_splash_logo(size=1024):
+    """启动页 logo：透明背景的星球 + 光环 + 柔和光晕（无底图，可叠加在任意深色背景上）"""
+    W = size * 2
+    img = Image.new("RGBA", (W, W), (0, 0, 0, 0))
+    cx, cy = W * 0.5, W * 0.47
+    radius = W * 0.255
 
-    历史版本把 2732x2732 的启动图作为 android:windowBackground，
-    系统会按窗口比例拉伸（圆形星球被拉成竖椭圆），因此这里只清理旧资源；
-    设计稿仍保留在 mobile/resources/splash.png。
+    # 柔和光晕：由外向内叠加低透明度圆，边缘自然淡出到透明
+    glow = Image.new("RGBA", (W, W), (0, 0, 0, 0))
+    gd = ImageDraw.Draw(glow)
+    layers = 48
+    for i in range(layers, 0, -1):
+        t = i / layers
+        r = radius * (1.0 + t)
+        alpha = int(90 * (1.0 - t) ** 2)
+        gd.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(96, 148, 240, alpha))
+    glow = glow.filter(ImageFilter.GaussianBlur(W * 0.045))
+    img.alpha_composite(glow)
+
+    orb = radial_orb(W, (cx, cy), radius, (206, 244, 255, 255), (96, 150, 240, 255), (16, 26, 62, 255))
+    img.alpha_composite(orb)
+
+    shine = Image.new("RGBA", (W, W), (0, 0, 0, 0))
+    shine_draw = ImageDraw.Draw(shine)
+    shine_draw.ellipse(
+        [cx - radius * 0.62, cy - radius * 0.72, cx - radius * 0.08, cy - radius * 0.18],
+        fill=(235, 250, 255, 70),
+    )
+    shine = shine.filter(ImageFilter.GaussianBlur(W * 0.018))
+    img.alpha_composite(shine)
+
+    rings = Image.new("RGBA", (W, W), (0, 0, 0, 0))
+    draw_ring(rings, (cx, cy), radius * 1.66, radius * 0.5, -20, (176, 226, 255, 190), max(2, int(W * 0.0048)))
+    draw_ring(rings, (cx, cy), radius * 1.4, radius * 0.42, 30, (192, 176, 255, 110), max(2, int(W * 0.0032)))
+    img.alpha_composite(rings)
+
+    return img.resize((size, size), Image.LANCZOS)
+
+
+def make_splash_mark(width=1200, height=1450):
+    """启动页标识：星球 + 幻乐 + FANTASY MUSIC + 标语（透明底，固定尺寸，不随屏幕比例拉伸）"""
+    img = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    logo_size = int(width * 0.80)
+    logo = make_splash_logo(logo_size)
+    img.alpha_composite(logo, ((width - logo_size) // 2, int(height * 0.01)))
+
+    draw = ImageDraw.Draw(img)
+    try:
+        title_font = ImageFont.truetype(FONT_BOLD, int(width * 0.14))
+        en_font = ImageFont.truetype(FONT_PATH, int(width * 0.034))
+        sub_font = ImageFont.truetype(FONT_PATH, int(width * 0.039))
+    except OSError:
+        title_font = en_font = sub_font = ImageFont.load_default()
+
+    draw.text((width / 2, height * 0.685), "幻乐", font=title_font,
+              fill=(240, 245, 255, 255), anchor="ma")
+    draw.text((width / 2, height * 0.848), "F A N T A S Y   M U S I C", font=en_font,
+              fill=(150, 168, 205, 255), anchor="ma")
+    draw.text((width / 2, height * 0.895), "在星海里，听见整个宇宙的声音", font=sub_font,
+              fill=(130, 144, 178, 255), anchor="ma")
+    return img
+
+
+def save_splash_assets():
+    """写入启动页素材：drawable-nodpi/splash_mark.png（固定尺寸，居中显示）
+
+    历史版本曾把 2732x2732 整屏图作为 android:windowBackground，
+    Android 会按窗口比例拉伸（圆形星球变竖椭圆），这里改为小尺寸居中标识。
     """
+    mark = make_splash_mark(1200, 1450)
+    mark.save(os.path.join(RES_DIR, "splash-mark.png"))
+    if not os.path.isdir(ANDROID_RES):
+        print("未找到 android 工程，跳过启动页资源写入")
+        return
+    target = os.path.join(ANDROID_RES, "drawable-nodpi")
+    os.makedirs(target, exist_ok=True)
+    mark.save(os.path.join(target, "splash_mark.png"))
     stale = os.path.join(ANDROID_RES, "drawable", "splash.png")
     if os.path.isfile(stale):
         os.remove(stale)
-        print("  移除旧的 drawable/splash.png（启动页改为纯色背景）")
+    print("  写入 drawable-nodpi/splash_mark.png，清理旧 drawable/splash.png")
 
 
 def main():
@@ -219,7 +289,7 @@ def main():
     if os.path.isdir(ANDROID_RES):
         print("写入 Android 工程资源 ...")
         save_density_icons(icon, round_icon, foreground)
-        save_splashes(splash)
+        save_splash_assets()
     else:
         print("未找到 android 工程，跳过资源写入（先执行 npx cap add android）")
     print("完成")
