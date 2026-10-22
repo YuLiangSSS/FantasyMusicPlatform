@@ -7,7 +7,9 @@ import com.fantasy.common.result.PageResult;
 import com.fantasy.library.client.MusicGateway;
 import com.fantasy.library.dto.FavoriteState;
 import com.fantasy.library.entity.Favorite;
+import com.fantasy.library.entity.PlayHistory;
 import com.fantasy.library.mapper.FavoriteMapper;
+import com.fantasy.library.mapper.PlayHistoryMapper;
 import com.fantasy.library.service.FavoriteService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -20,6 +22,7 @@ import java.util.List;
 public class FavoriteServiceImpl implements FavoriteService {
 
     private final FavoriteMapper favoriteMapper;
+    private final PlayHistoryMapper playHistoryMapper;
     private final MusicGateway musicGateway;
 
     @Override
@@ -35,6 +38,7 @@ public class FavoriteServiceImpl implements FavoriteService {
         favorite.setUserId(userId);
         favorite.setSongId(songId);
         favoriteMapper.insert(favorite);
+        recordBehavior(userId, songId);
         return new FavoriteState(true, countBySong(songId));
     }
 
@@ -48,6 +52,7 @@ public class FavoriteServiceImpl implements FavoriteService {
             favorite.setUserId(userId);
             favorite.setSongId(songId);
             favoriteMapper.insert(favorite);
+            recordBehavior(userId, songId);
         }
         return new FavoriteState(true, countBySong(songId));
     }
@@ -91,6 +96,20 @@ public class FavoriteServiceImpl implements FavoriteService {
                 .eq(Favorite::getUserId, userId)
                 .eq(Favorite::getSongId, songId)
                 .last("limit 1"));
+    }
+
+    /**
+     * 收藏行为同时写入 t_play_history（action_type=FAVORITE），
+     * 供「猜你喜欢」统计流派偏好；取消收藏不回删，保留真实的行为流水。
+     */
+    private void recordBehavior(Long userId, Long songId) {
+        PlayHistory history = new PlayHistory();
+        history.setUserId(userId);
+        history.setSongId(songId);
+        history.setActionType("FAVORITE");
+        history.setIsCompleted(false);
+        history.setPlayDuration(0);
+        playHistoryMapper.insert(history);
     }
 
     private long countBySong(Long songId) {

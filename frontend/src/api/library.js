@@ -18,5 +18,7 @@ export const libraryApi = {
 
   stats: () => http.get('/library/stats'),
   recordPlay: (data) => http.post('/library/history', data),
-  recentPlays: (limit = 20) => http.get('/library/history/recent', { params: { limit } })
+  recentPlays: (limit = 20) => http.get('/library/history/recent', { params: { limit } }),
+
+  guessLike: (params) => http.get('/library/recommend/guess', { params })
 }

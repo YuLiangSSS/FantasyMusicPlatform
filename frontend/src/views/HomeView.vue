@@ -2,8 +2,10 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { musicApi } from '@/api/music'
+import { libraryApi } from '@/api/library'
 import { usePlayerStore } from '@/stores/player'
 import { useLibraryStore } from '@/stores/library'
+import { useUserStore } from '@/stores/user'
 import { useToastStore } from '@/stores/toast'
 import { formatCount, greeting, initialOf } from '@/utils/format'
 import StarField from '@/components/StarField.vue'
@@ -14,6 +16,7 @@ import AppIcon from '@/components/AppIcon.vue'
 const router = useRouter()
 const player = usePlayerStore()
 const library = useLibraryStore()
+const userStore = useUserStore()
 const toast = useToastStore()
 
 const loading = ref(true)
@@ -32,7 +35,18 @@ const artistTotal = ref(0)
 const activeBanner = ref(0)
 const hotRef = ref(null)
 
+const guess = ref({ songs: [], source: 'HOT', genres: [], page: 1, total: 0, hasMore: false, cached: false })
+const guessLoading = ref(false)
+const guessError = ref('')
+const guessScroller = ref(null)
+
 const featured = computed(() => home.value.banners[activeBanner.value] || null)
+const guessSubtitle = computed(() => {
+  if (guess.value.source === 'GENRE' && guess.value.genres?.length) {
+    return `根据你最近的收藏与播放，猜你会喜欢 ${guess.value.genres.join(' · ')}`
+  }
+  return '先从全站热门开始，多听几首，推荐会越来越懂你'
+})
 
 function goHot() {
   hotRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -53,6 +67,40 @@ function playNew(song) {
 
 function playLocal(song) {
   player.playSong(song, localSongs.value)
+}
+
+function playGuess(song) {
+  player.playSong(song, guess.value.songs)
+}
+
+async function loadGuess(page = 1, refresh = false) {
+  if (!userStore.isLoggedIn) return
+  guessLoading.value = true
+  guessError.value = ''
+  try {
+    const data = await libraryApi.guessLike({ page, size: 8, refresh })
+    if (data) {
+      guess.value = {
+        songs: data.songs || [],
+        source: data.source || 'HOT',
+        genres: data.genres || [],
+        page: data.page || 1,
+        total: data.total || 0,
+        hasMore: Boolean(data.hasMore),
+        cached: Boolean(data.cached)
+      }
+      if (guessScroller.value) guessScroller.value.scrollTo({ left: 0, behavior: 'smooth' })
+    }
+  } catch (e) {
+    guessError.value = e.message || '推荐加载失败'
+  } finally {
+    guessLoading.value = false
+  }
+}
+
+function nextGuess() {
+  if (guessLoading.value) return
+  loadGuess((guess.value.page || 1) + 1)
 }
 
 function toggleFavorite(song) {
@@ -107,6 +155,7 @@ let bannerTimer = null
 
 onMounted(async () => {
   await load()
+  if (userStore.isLoggedIn) loadGuess()
   await nextTick()
   bannerTimer = setInterval(() => {
     if (home.value.banners.length > 1) {
@@ -237,6 +286,42 @@ onBeforeUnmount(() => {
             />
           </div>
         </div>
+      </section>
+
+      <section v-if="userStore.isLoggedIn" class="section guess-section">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">猜你喜欢</h2>
+            <p class="section-sub">{{ guessSubtitle }}</p>
+          </div>
+          <div class="guess-actions">
+            <span v-if="guess.total" class="guess-count">{{ guess.total }} 首候选</span>
+            <button class="btn btn-ghost btn-sm" :disabled="guessLoading" @click="nextGuess">
+              <AppIcon name="refresh" :size="14" :class="{ 'guess-spin': guessLoading }" />
+              {{ guessLoading ? '加载中…' : '换一批' }}
+            </button>
+          </div>
+        </div>
+
+        <p v-if="guessError" class="guess-error">
+          {{ guessError }}
+          <button class="guess-retry" @click="loadGuess(1, true)">重试</button>
+        </p>
+
+        <div v-if="guessLoading && !guess.songs.length" class="guess-scroll">
+          <div v-for="i in 5" :key="i" class="guess-item">
+            <div class="skeleton guess-skeleton" />
+          </div>
+        </div>
+        <div v-else-if="guess.songs.length" ref="guessScroller" class="guess-scroll">
+          <div v-for="song in guess.songs" :key="song.id" class="guess-item">
+            <SongCard :song="song" @play="playGuess" @favorite="toggleFavorite" />
+          </div>
+        </div>
+        <p v-else-if="!guessLoading" class="guess-empty">
+          暂时没有推荐内容
+          <button class="guess-retry" @click="loadGuess(1, true)">重新加载</button>
+        </p>
       </section>
 
       <section class="section">
@@ -737,6 +822,75 @@ onBeforeUnmount(() => {
   margin: 6px 0;
 }
 
+/* ------------------------------------------------------------ 猜你喜欢 */
+.guess-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.guess-count {
+  font-size: 11.5px;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.guess-scroll {
+  display: flex;
+  gap: 20px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  padding-bottom: 8px;
+  scrollbar-width: none;
+}
+
+.guess-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.guess-item {
+  flex: 0 0 176px;
+  min-width: 0;
+  scroll-snap-align: start;
+}
+
+.guess-skeleton {
+  aspect-ratio: 0.78;
+  border-radius: 16px;
+}
+
+.guess-error,
+.guess-empty {
+  font-size: 12.5px;
+  color: var(--text-faint);
+  padding: 18px 20px;
+  border-radius: 14px;
+  border: 1px dashed var(--line);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.guess-error {
+  color: #fca5a5;
+}
+
+.guess-retry {
+  margin-left: 8px;
+  font-size: 12px;
+  color: var(--cyan);
+  text-decoration: underline;
+}
+
+.guess-spin {
+  animation: guessSpin 1s linear infinite;
+}
+
+@keyframes guessSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .card-grid {
   display: grid;
   grid-template-columns: repeat(6, 1fr);
@@ -1153,6 +1307,22 @@ onBeforeUnmount(() => {
     flex: 0 0 78%;
     height: 104px;
     scroll-snap-align: start;
+  }
+
+  .guess-actions {
+    gap: 8px;
+  }
+
+  .guess-count {
+    display: none;
+  }
+
+  .guess-scroll {
+    gap: 14px;
+  }
+
+  .guess-item {
+    flex: 0 0 148px;
   }
 
   .banner-meta strong {

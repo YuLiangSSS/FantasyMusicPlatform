@@ -38,6 +38,12 @@ spring:
   jackson:
     date-format: yyyy-MM-dd HH:mm:ss
     time-zone: Asia/Shanghai
+  data:
+    redis:
+      host: 127.0.0.1
+      port: 6380
+      database: 0
+      timeout: 3s
 
 mybatis-plus:
   configuration:
@@ -59,6 +65,15 @@ fantasy:
   library:
     max-playlists: 50
     max-songs-per-playlist: 500
+  recommend:
+    # 「猜你喜欢」推荐池缓存 1 小时（换一批在缓存内翻页，不重复查库）
+    cache-ttl-seconds: 3600
+    # 行为统计窗口：最近 30 天的播放 / 收藏
+    behavior-window-days: 30
+    # 推荐池大小
+    pool-size: 20
+    # 取权重最高的流派数量
+    top-genres: 3
 
 logging:
   level:

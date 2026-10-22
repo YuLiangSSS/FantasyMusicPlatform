@@ -2,11 +2,13 @@ package com.fantasy.library.client;
 
 import com.fantasy.common.exception.BizException;
 import com.fantasy.common.model.SongVO;
+import com.fantasy.common.result.PageResult;
 import com.fantasy.common.result.Result;
 import feign.FeignException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 
 import java.util.List;
 import java.util.Map;
@@ -48,5 +50,44 @@ public class MusicGateway {
             log.error("[Feign] 获取歌曲失败 id={} status={}", id, e.status());
             throw new BizException("曲库服务暂时不可用，请稍后再试");
         }
+    }
+
+    /**
+     * 按流派取候选歌曲（推荐召回使用）
+     * <p>推荐属于「尽力而为」的链路：曲库异常时降级为空列表，不影响首页其它模块。</p>
+     */
+    public List<SongVO> songsByGenre(String genre, int limit) {
+        if (!StringUtils.hasText(genre)) {
+            return List.of();
+        }
+        try {
+            Result<PageResult<SongVO>> result = musicClient.songs(genre, 1, clamp(limit));
+            if (result == null || !result.isOk() || result.getData() == null
+                    || result.getData().getRecords() == null) {
+                return List.of();
+            }
+            return result.getData().getRecords();
+        } catch (FeignException e) {
+            log.warn("[Feign] 按流派取歌失败 genre={} status={}", genre, e.status());
+            return List.of();
+        }
+    }
+
+    /** 全站热门（新用户冷启动使用） */
+    public List<SongVO> hotSongs(int limit) {
+        try {
+            Result<List<SongVO>> result = musicClient.hot(clamp(limit));
+            if (result == null || !result.isOk() || result.getData() == null) {
+                return List.of();
+            }
+            return result.getData();
+        } catch (FeignException e) {
+            log.warn("[Feign] 获取热门歌曲失败 status={}", e.status());
+            return List.of();
+        }
+    }
+
+    private int clamp(int limit) {
+        return Math.max(1, Math.min(limit, 100));
     }
 }
