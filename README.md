@@ -6,7 +6,7 @@
 曲库信息全部存放在 Redis，用户与歌单关系数据存放在 MySQL，网关统一做 JWT 鉴权；
 前端使用 Vue 3 打造深空视觉风格（星空 Canvas、星球地平线、流光极光、黑胶唱片播放器、LRC 滚动歌词）。
 
-![首页](docs/screenshots/home.jpg)
+![首页](assets/screenshots/home.jpg)
 
 ---
 
@@ -14,27 +14,25 @@
 
 | 沉浸式播放器（黑胶 + 滚动歌词） | 搜索（中文 / 拼音 / 首字母） |
 | --- | --- |
-| ![播放器](docs/screenshots/player.jpg) | ![搜索](docs/screenshots/search.jpg) |
+| ![播放器](assets/screenshots/player.jpg) | ![搜索](assets/screenshots/search.jpg) |
 
 | 我的音乐 / 歌单 | 歌单详情 |
 | --- | --- |
-| ![我的音乐](docs/screenshots/library.jpg) | ![歌单详情](docs/screenshots/playlist.jpg) |
+| ![我的音乐](assets/screenshots/library.jpg) | ![歌单详情](assets/screenshots/playlist.jpg) |
 
 | 音乐人主页 | 登录页 |
 | --- | --- |
-| ![音乐人](docs/screenshots/artist.jpg) | ![登录](docs/screenshots/login.jpg) |
+| ![音乐人](assets/screenshots/artist.jpg) | ![登录](assets/screenshots/login.jpg) |
 
 ### 手机 App
 
 | 连接服务器 | 全屏播放器 |
 | --- | --- |
-| ![移动端连接](docs/screenshots/mobile-setup.jpg) | ![移动端播放器](docs/screenshots/mobile-player.jpg) |
+| ![移动端连接](assets/screenshots/mobile-setup.jpg) | ![移动端播放器](assets/screenshots/mobile-player.jpg) |
 
 ---
 
 ## 一、当前完成的功能
-
-> 需求来源：`docs/需求任务清单.xlsx`（已按 Task / Story / Feature 同步状态）
 
 | Feature | Story | 完成情况 |
 | --- | --- | --- |
@@ -190,7 +188,7 @@ APK 已打好：`mobile/dist/幻乐-FantasyMusic-v1.0.0.apk`（自签名，包�
 ```
 
 原理：APK 内置全套前端与音频，只有接口请求走局域网到电脑的网关，因此换 IP 只需在 App 内改地址。
-详细步骤与常见问题见 [docs/移动端安装与局域网访问说明.md](docs/移动端安装与局域网访问说明.md)。
+详细步骤与常见问题见本机 `docs/移动端安装与局域网访问说明.md`（该目录仅保留在本地，不随仓库推送）。
 
 重新打包（修改前端后）：
 
@@ -220,11 +218,7 @@ MusicPlatform/
 ├─ mobile/
 │  ├─ dist/                    # 已签名 APK 发布目录
 │  └─ resources/               # 图标 / 启动屏源图
-├─ docs/
-│  ├─ 需求任务清单.xlsx         # 需求表格（状态已同步）
-│  ├─ 架构与接口说明.md
-│  ├─ 移动端安装与局域网访问说明.md
-│  └─ screenshots/             # 界面截图
+├─ assets/screenshots/         # README 中展示的界面截图
 ├─ scripts/                    # 基础设施、构建、数据、测试脚本
 └─ README.md
 ```
@@ -271,7 +265,7 @@ MusicPlatform/
 ## 七、已知限制 / 后续计划
 
 - 头像与图片目前保存在本地 `uploads/` 目录（等价于对象存储的本地实现），后续可替换为华为云 OBS。
-- 猜你喜欢、不感兴趣、评论、私信、VIP、一起听歌、装扮、后台审核等功能在 `docs/需求任务清单.xlsx` 中仍为「新建」，将按批次继续实现。
+- 猜你喜欢、不感兴趣、评论、私信、VIP、一起听歌、装扮、后台审核等功能尚未实现，将按需求规划分批推进。
 - 定时任务、消息通知中心、WebSocket 实时能力尚未接入。
 
 ---
