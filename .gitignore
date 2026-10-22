@@ -4,19 +4,18 @@ backend/**/target/
 *.jar
 !.mvn/wrapper/maven-wrapper.jar
 
-# ---- Node / å‰ç«¯ ----
+# ---- Node / frontend ----
 frontend/node_modules/
 frontend/dist/
 frontend/.vite/
 npm-debug.log*
 pnpm-debug.log*
 
-# ---- è¿è¡Œæ—¶äº§ç‰© ----
+# ---- Runtime artifacts ----
 logs/
 uploaded/
 uploads/
 *.log
-logs/*.log
 
 # ---- IDE ----
 .idea/
@@ -25,20 +24,18 @@ logs/*.log
 .DS_Store
 Thumbs.db
 
-# ---- æœ¬åœ°è„šæœ¬é€ çš„æ•°æ®å¯†é’¥ ----
+# ---- Local env ----
 .env.local
 
-# ---- ½ØÍ¼ÓëÁÙÊ±²úÎï ----
+# ---- Screenshots / temp ----
 shots/
 *.tmp
 
-
-# ---- Python »º´æ ----
+# ---- Python ----
 __pycache__/
 *.pyc
 
-
-# ---- Android / Capacitor ¹¹½¨²úÎï ----
+# ---- Android / Capacitor build outputs ----
 frontend/android/.gradle/
 frontend/android/local.properties
 frontend/android/build/
@@ -47,7 +44,8 @@ frontend/android/capacitor-cordova-android-plugins/build/
 frontend/android/app/src/main/assets/public/
 mobile/dist/
 
-
-# ---- Android SDK / Gradle ÏÂÔØ»º´æ£¨Ìå»ı´ó£¬²»Èë¿â£©----
+# ---- Android SDK / Gradle downloads (large) ----
 mobile/downloads/
 
+# ---- Docs: keep locally, do not push ----
+docs/
