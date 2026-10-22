@@ -177,7 +177,8 @@ python scripts\verify_nacos_config.py   # Nacos 配置/注册校验
 
 ### 6. 安装手机 App（可选）
 
-APK 已打好：`mobile/dist/幻乐-FantasyMusic-v1.0.0.apk`（自签名，包名 `com.fantasy.music`）。
+APK 生成在 `mobile/dist/幻乐-FantasyMusic-v1.0.0.apk`（自签名，包名 `com.fantasy.music`）。
+安装包不纳入版本库，修改代码后双击 `frontend/android/一键打包APK.bat` 即可重新生成。
 
 ```text
 ① 手机与电脑连同一 Wi-Fi（推荐电脑连手机热点，避免校园网 AP 隔离）
@@ -196,6 +197,9 @@ APK 已打好：`mobile/dist/幻乐-FantasyMusic-v1.0.0.apk`（自签名，包�
 cd frontend
 npm run mobile:apk
 ```
+
+或者直接双击 **`frontend/android/一键打包APK.bat`**：脚本会自动检测 JDK 21 与 Android SDK，依次完成「前端构建 → cap sync → Gradle 签名打包 → 复制到 mobile/dist」，无需打开 IDEA。
+只想重新编译原生代码时可运行 `build-apk.ps1 -SkipWeb`。
 
 ---
 
