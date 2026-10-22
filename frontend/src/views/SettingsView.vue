@@ -5,6 +5,7 @@ import { useUserStore } from '@/stores/user'
 import { useToastStore } from '@/stores/toast'
 import UserAvatar from '@/components/UserAvatar.vue'
 import AppIcon from '@/components/AppIcon.vue'
+import ToggleSwitch from '@/components/ToggleSwitch.vue'
 
 const userStore = useUserStore()
 const toast = useToastStore()
@@ -63,6 +64,89 @@ const channels = [
 const user = computed(() => userStore.user || {})
 const maskedPhone = computed(() => maskPhone(user.value.phone))
 const maskedEmail = computed(() => maskEmail(user.value.email))
+
+const NOTIFY_KEYS = ['notifyComment', 'notifyLike', 'notifyFollow', 'notifyMsg', 'notifySystem']
+const notifyLoading = ref(true)
+const notifySaving = ref(false)
+const notifyError = ref('')
+const notify = ref({
+  notifyComment: true,
+  notifyLike: true,
+  notifyFollow: true,
+  notifyMsg: true,
+  notifySystem: true
+})
+const notifyItems = [
+  { key: 'notifyComment', icon: 'message', title: '评论与回复', desc: '有人评论我的歌单、或在评论区回复我时提醒我' },
+  { key: 'notifyLike', icon: 'heart', title: '点赞', desc: '我的歌单、评论被其他听众点赞时提醒我' },
+  { key: 'notifyFollow', icon: 'user', title: '新增关注', desc: '有新的听众关注我时提醒我' },
+  { key: 'notifyMsg', icon: 'mail', title: '私信', desc: '收到新的私信时提醒我（消息中心上线后生效）' },
+  { key: 'notifySystem', icon: 'bell', title: '系统与公告', desc: '账号安全提醒、平台活动与版本更新公告' }
+]
+
+function pickFlags(data) {
+  const flags = {}
+  for (const key of NOTIFY_KEYS) {
+    if (typeof data[key] === 'boolean') flags[key] = data[key]
+  }
+  return flags
+}
+
+async function loadNotificationSettings() {
+  notifyLoading.value = true
+  notifyError.value = ''
+  try {
+    const data = await userApi.notificationSettings()
+    if (data) notify.value = { ...notify.value, ...pickFlags(data) }
+  } catch (e) {
+    notifyError.value = e.message || '通知偏好加载失败'
+  } finally {
+    notifyLoading.value = false
+  }
+}
+
+async function toggleNotify(item) {
+  if (notifySaving.value) return
+  const previous = notify.value[item.key]
+  const next = !previous
+  notify.value[item.key] = next
+  notifySaving.value = true
+  notifyError.value = ''
+  try {
+    const data = await userApi.updateNotificationSettings({ [item.key]: next })
+    if (data) notify.value = { ...notify.value, ...pickFlags(data) }
+    toast.success(`${item.title}通知已${next ? '开启' : '关闭'}`)
+  } catch (e) {
+    notify.value[item.key] = previous
+    notifyError.value = e.message || '保存失败，请稍后再试'
+    toast.error(notifyError.value)
+  } finally {
+    notifySaving.value = false
+  }
+}
+
+async function setAllNotify(value) {
+  if (notifySaving.value) return
+  const backup = { ...notify.value }
+  const patch = {}
+  for (const key of NOTIFY_KEYS) {
+    notify.value[key] = value
+    patch[key] = value
+  }
+  notifySaving.value = true
+  notifyError.value = ''
+  try {
+    const data = await userApi.updateNotificationSettings(patch)
+    if (data) notify.value = { ...notify.value, ...pickFlags(data) }
+    toast.success(value ? '已开启全部通知' : '已关闭全部通知')
+  } catch (e) {
+    notify.value = backup
+    notifyError.value = e.message || '保存失败，请稍后再试'
+    toast.error(notifyError.value)
+  } finally {
+    notifySaving.value = false
+  }
+}
 
 let countdownTimer = null
 
@@ -215,7 +299,7 @@ async function submitBinding(channel) {
 }
 
 onMounted(async () => {
-  await userStore.fetchMe()
+  await Promise.all([userStore.fetchMe(), loadNotificationSettings()])
 })
 
 onBeforeUnmount(() => {
@@ -404,6 +488,51 @@ onBeforeUnmount(() => {
                 {{ bindings[channel.key].saving ? '提交中…' : `确认${channel.title}` }}
               </button>
             </div>
+          </section>
+
+          <section class="card glass">
+            <header class="card-head with-actions">
+              <div class="card-title">
+                <span class="card-icon"><AppIcon name="bell" :size="17" /></span>
+                <div>
+                  <h3>消息通知偏好</h3>
+                  <p>选择想接收的消息类型，关闭后不再生成对应的通知</p>
+                </div>
+              </div>
+              <div class="notify-actions">
+                <button class="btn btn-ghost btn-sm" :disabled="notifySaving || notifyLoading" @click="setAllNotify(true)">
+                  全部开启
+                </button>
+                <button class="btn btn-ghost btn-sm" :disabled="notifySaving || notifyLoading" @click="setAllNotify(false)">
+                  全部关闭
+                </button>
+              </div>
+            </header>
+
+            <div v-if="notifyLoading" class="notify-skeleton">
+              <div v-for="i in 3" :key="i" class="skeleton notify-skeleton-row" />
+            </div>
+            <div v-else class="notify-list">
+              <div v-for="item in notifyItems" :key="item.key" class="notify-row">
+                <span class="notify-icon"><AppIcon :name="item.icon" :size="16" /></span>
+                <div class="notify-text">
+                  <strong>{{ item.title }}</strong>
+                  <p>{{ item.desc }}</p>
+                </div>
+                <ToggleSwitch
+                  :model-value="notify[item.key]"
+                  :disabled="notifySaving"
+                  :label="item.title"
+                  @update:model-value="toggleNotify(item)"
+                />
+              </div>
+            </div>
+
+            <p v-if="notifyError" class="form-error">{{ notifyError }}</p>
+            <p class="notify-foot">
+              <AppIcon name="shield" :size="13" />
+              偏好设置实时保存；关闭后仍可在消息中心查看历史记录。
+            </p>
           </section>
 
           <p class="foot-note">
@@ -649,6 +778,91 @@ onBeforeUnmount(() => {
   margin-top: 22px;
   display: flex;
   justify-content: flex-end;
+}
+
+.card-head.with-actions {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.notify-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.notify-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.notify-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.025);
+  transition: border-color 0.2s, background 0.2s;
+}
+
+.notify-row:hover {
+  border-color: rgba(167, 139, 250, 0.28);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.notify-icon {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  color: var(--violet);
+  background: rgba(167, 139, 250, 0.1);
+  border: 1px solid rgba(167, 139, 250, 0.22);
+}
+
+.notify-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.notify-text strong {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.notify-text p {
+  margin-top: 4px;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--text-faint);
+}
+
+.notify-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.notify-skeleton-row {
+  height: 62px;
+  border-radius: 12px;
+}
+
+.notify-foot {
+  margin-top: 16px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11.5px;
+  color: var(--text-faint);
 }
 
 .foot-note {

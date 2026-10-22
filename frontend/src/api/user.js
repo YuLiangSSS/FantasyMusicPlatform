@@ -14,6 +14,8 @@ export const userApi = {
   changePassword: (data) => http.put('/user/password', data),
   sendBindCode: (data) => http.post('/user/security/code', data),
   bindContact: (data) => http.put('/user/security/bind', data),
+  notificationSettings: () => http.get('/user/settings/notifications'),
+  updateNotificationSettings: (data) => http.put('/user/settings/notifications', data),
   uploadAvatar: (file) => {
     const form = new FormData()
     form.append('file', file)

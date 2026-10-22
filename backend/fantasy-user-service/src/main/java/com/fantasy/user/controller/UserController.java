@@ -5,10 +5,13 @@ import com.fantasy.common.result.Result;
 import com.fantasy.common.security.UserContext;
 import com.fantasy.user.dto.BindContactRequest;
 import com.fantasy.user.dto.ChangePasswordRequest;
+import com.fantasy.user.dto.NotificationSettingsVO;
 import com.fantasy.user.dto.SendVerifyCodeRequest;
+import com.fantasy.user.dto.UpdateNotificationSettingsRequest;
 import com.fantasy.user.dto.UpdateProfileRequest;
 import com.fantasy.user.dto.VerifyCodeResult;
 import com.fantasy.user.service.UserService;
+import com.fantasy.user.service.UserSettingsService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.validation.annotation.Validated;
@@ -34,6 +37,7 @@ import java.util.Map;
 public class UserController {
 
     private final UserService userService;
+    private final UserSettingsService userSettingsService;
 
     /** 当前登录用户信息 */
     @GetMapping("/me")
@@ -70,6 +74,20 @@ public class UserController {
     @PutMapping("/security/bind")
     public Result<UserVO> bindContact(@Valid @RequestBody BindContactRequest request) {
         return Result.success("绑定成功", userService.bindContact(UserContext.requireUserId(), request));
+    }
+
+    /** 消息通知偏好 */
+    @GetMapping("/settings/notifications")
+    public Result<NotificationSettingsVO> notificationSettings() {
+        return Result.success(userSettingsService.getNotificationSettings(UserContext.requireUserId()));
+    }
+
+    /** 更新消息通知偏好（支持只传需要修改的开关） */
+    @PutMapping("/settings/notifications")
+    public Result<NotificationSettingsVO> updateNotificationSettings(
+            @RequestBody UpdateNotificationSettingsRequest request) {
+        return Result.success("设置已保存",
+                userSettingsService.updateNotificationSettings(UserContext.requireUserId(), request));
     }
 
     /** 上传头像（本地对象存储目录，后续可替换为华为云 OBS） */
