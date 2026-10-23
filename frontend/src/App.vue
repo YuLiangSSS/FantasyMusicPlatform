@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted } from 'vue'
+import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { App as CapApp } from '@capacitor/app'
 import { StatusBar, Style } from '@capacitor/status-bar'
@@ -12,6 +12,7 @@ import AddToPlaylistModal from '@/components/AddToPlaylistModal.vue'
 import { useUserStore } from '@/stores/user'
 import { useLibraryStore } from '@/stores/library'
 import { usePlayerStore } from '@/stores/player'
+import { usePreviewStore } from '@/stores/preview'
 import { useToastStore } from '@/stores/toast'
 import { isNative } from '@/utils/platform'
 
@@ -20,9 +21,28 @@ const router = useRouter()
 const userStore = useUserStore()
 const library = useLibraryStore()
 const player = usePlayerStore()
+const preview = usePreviewStore()
 const toast = useToastStore()
 
 const isAuthLayout = computed(() => Boolean(route.meta.authLayout))
+
+// 卡片试听与全局播放器、全屏播放页、路由切换互斥
+watch(
+  () => player.playing,
+  (playing) => {
+    if (playing) preview.stop()
+  }
+)
+watch(
+  () => player.fullscreen,
+  (open) => {
+    if (open) preview.stop()
+  }
+)
+watch(
+  () => route.fullPath,
+  () => preview.stop()
+)
 
 function onUnauthorized() {
   userStore.clear()

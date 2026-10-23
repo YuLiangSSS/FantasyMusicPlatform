@@ -2,21 +2,27 @@
 import { computed } from 'vue'
 import { usePlayerStore } from '@/stores/player'
 import { useLibraryStore } from '@/stores/library'
+import { usePreviewStore } from '@/stores/preview'
 import { formatTime, formatCount } from '@/utils/format'
 import AppIcon from './AppIcon.vue'
 
 const props = defineProps({
   song: { type: Object, required: true },
   showArtist: { type: Boolean, default: true },
-  showDislike: { type: Boolean, default: false }
+  showDislike: { type: Boolean, default: false },
+  showPreview: { type: Boolean, default: false }
 })
 
 const emit = defineEmits(['play', 'dislike'])
 const player = usePlayerStore()
 const library = useLibraryStore()
+const preview = usePreviewStore()
 
 const isCurrent = computed(() => player.current?.id === props.song.id)
 const favorited = computed(() => library.isFavorite(props.song.id))
+const isPreviewing = computed(() => preview.songId === props.song.id)
+const previewPlaying = computed(() => isPreviewing.value && preview.playing)
+const previewPercent = computed(() => (isPreviewing.value ? preview.progress * 100 : 0))
 </script>
 
 <template>
@@ -33,6 +39,16 @@ const favorited = computed(() => library.isFavorite(props.song.id))
       >
         <AppIcon name="close" :size="14" />
       </button>
+      <button
+        v-if="showPreview"
+        class="card-preview"
+        :class="{ playing: previewPlaying }"
+        :title="previewPlaying ? '暂停试听' : '试听 30 秒'"
+        @click.stop="preview.toggle(song)"
+      >
+        <AppIcon :name="previewPlaying ? 'pause' : 'headphones'" :size="12" />
+        <span>{{ previewPlaying ? '暂停' : '试听' }}</span>
+      </button>
       <button class="card-play" :class="{ playing: isCurrent && player.playing }">
         <AppIcon :name="isCurrent && player.playing ? 'pause' : 'play'" :size="18" filled />
       </button>
@@ -40,6 +56,11 @@ const favorited = computed(() => library.isFavorite(props.song.id))
       <button class="card-heart" :class="{ liked: favorited }" @click.stop="$emit('favorite', song)">
         <AppIcon :name="favorited ? 'heart-filled' : 'heart'" :size="15" />
       </button>
+      <span
+        v-if="isPreviewing"
+        class="card-preview-progress"
+        :style="{ width: previewPercent + '%' }"
+      />
     </div>
     <div class="card-info">
       <h4 :title="song.title">{{ song.title }}</h4>
@@ -86,6 +107,50 @@ const favorited = computed(() => library.isFavorite(props.song.id))
   inset: 0;
   background: linear-gradient(180deg, transparent 50%, rgba(3, 4, 10, 0.55) 100%);
   opacity: 0.8;
+}
+
+.card-preview {
+  position: absolute;
+  left: 12px;
+  bottom: 44px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 99px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  color: #fff;
+  background: rgba(6, 8, 16, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  backdrop-filter: blur(8px);
+  opacity: 0.82;
+  transition: opacity 0.22s, background 0.22s, border-color 0.22s, color 0.22s;
+}
+
+.card-preview:hover {
+  opacity: 1;
+  background: rgba(6, 8, 16, 0.74);
+  border-color: rgba(125, 211, 252, 0.6);
+}
+
+.card-preview.playing {
+  color: #080a14;
+  background: linear-gradient(115deg, #a5e5ff, #d8caff);
+  border-color: transparent;
+  opacity: 1;
+}
+
+.card-preview-progress {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  border-radius: 0 3px 3px 0;
+  background: linear-gradient(90deg, #7dd3fc, #a78bfa 60%, #f472b6);
+  box-shadow: 0 0 10px rgba(167, 139, 250, 0.65);
+  transition: width 0.2s linear;
+  pointer-events: none;
 }
 
 .card-dislike {

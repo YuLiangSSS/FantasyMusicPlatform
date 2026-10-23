@@ -5,6 +5,7 @@ import { musicApi } from '@/api/music'
 import { libraryApi } from '@/api/library'
 import { usePlayerStore } from '@/stores/player'
 import { useLibraryStore } from '@/stores/library'
+import { usePreviewStore } from '@/stores/preview'
 import { useUserStore } from '@/stores/user'
 import { useToastStore } from '@/stores/toast'
 import { formatCount, greeting, initialOf } from '@/utils/format'
@@ -16,6 +17,7 @@ import AppIcon from '@/components/AppIcon.vue'
 const router = useRouter()
 const player = usePlayerStore()
 const library = useLibraryStore()
+const preview = usePreviewStore()
 const userStore = useUserStore()
 const toast = useToastStore()
 
@@ -76,6 +78,7 @@ function playGuess(song) {
 
 async function loadGuess(page = 1, refresh = false) {
   if (!userStore.isLoggedIn) return
+  preview.stop()
   guessLoading.value = true
   guessError.value = ''
   removingIds.value = []
@@ -112,6 +115,7 @@ function nextGuess() {
 async function dislikeGuess(song) {
   const index = guess.value.songs.findIndex((item) => item.id === song.id)
   if (index < 0) return
+  if (preview.songId === song.id) preview.stop()
   const scrollLeft = guessScroller.value?.scrollLeft || 0
   removingIds.value = [...removingIds.value, song.id]
   await new Promise((resolve) => setTimeout(resolve, 240))
@@ -366,6 +370,7 @@ onBeforeUnmount(() => {
             <SongCard
               :song="song"
               show-dislike
+              show-preview
               @play="playGuess"
               @favorite="toggleFavorite"
               @dislike="dislikeGuess"

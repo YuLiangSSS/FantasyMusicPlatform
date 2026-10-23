@@ -48,6 +48,7 @@ const paths = {
   sparkles: '<path d="M12 3.5 13.6 8 18 9.6 13.6 11.2 12 15.7l-1.6-4.5L6 9.6 10.4 8z"/><path d="M18 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/>',
   camera: '<path d="M4 8.5h3l1.4-2h7.2l1.4 2h3A1.5 1.5 0 0 1 21.5 10v8A1.5 1.5 0 0 1 20 19.5H4A1.5 1.5 0 0 1 2.5 18v-8A1.5 1.5 0 0 1 4 8.5z"/><circle cx="12" cy="13.7" r="3.4"/>',
   'arrow-up': '<path d="M12 19V5M6 11l6-6 6 6"/>',
+  headphones: '<path d="M4.5 14v-2a7.5 7.5 0 0 1 15 0v2"/><rect x="3.2" y="13" width="4.2" height="7.2" rx="1.6"/><rect x="16.6" y="13" width="4.2" height="7.2" rx="1.6"/>',
   download: '<path d="M12 4v11.5"/><path d="m7.5 11 4.5 4.5L16.5 11"/><path d="M4.5 19.5h15"/>',
   dot: '<circle cx="12" cy="12" r="3"/>',
   settings: '<path d="M4 7h8M18.5 7H20M4 17h1.5M12 17h8"/><circle cx="15.5" cy="7" r="2.4"/><circle cx="8.5" cy="17" r="2.4"/>',
