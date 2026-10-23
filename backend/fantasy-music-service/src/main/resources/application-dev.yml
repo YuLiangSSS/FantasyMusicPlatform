@@ -1,0 +1,12 @@
+# dev-lite：不依赖 Nacos，直接本机启动（scripts/start-dev.ps1 会自动带上该 profile）
+spring:
+  cloud:
+    nacos:
+      discovery:
+        enabled: false
+      config:
+        enabled: false
+
+logging:
+  level:
+    com.alibaba.nacos: warn

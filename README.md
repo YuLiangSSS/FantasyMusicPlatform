@@ -156,6 +156,17 @@ powershell -ExecutionPolicy Bypass -File scripts\start-backend.ps1
 脚本会依次启动 user → music → library → gateway，并轮询 `/actuator/health` 等待就绪。
 停止服务：`scripts\stop-backend.ps1`。
 
+开发时如果不想跑 Nacos（省内存、启动更快），用 **dev-lite**：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\start-dev.ps1
+# 只启动需要改的服务
+powershell -ExecutionPolicy Bypass -File scripts\start-dev.ps1 -Services user,library
+```
+
+dev-lite 只启动 MySQL / Redis 容器，后端以 `dev` profile 运行：关闭 Nacos 注册与配置，Feign 与网关改用本地静态服务发现（见各服务的 `application-dev.yml`），JVM 堆也调小到 384MB。
+需要验证 Nacos 配置中心或服务注册时，仍然使用 `start-infra.ps1` + `start-backend.ps1`（可选 `-Services user,music` 按需启动）。
+
 首次启动时，`fantasy-music-service` 会把 `classpath:data/catalog.json` 中的曲库写入 Redis（69 首歌曲、19 位音乐人、21 张专辑）。
 修改曲库后重新导入：`scripts\reseed-catalog.ps1`。
 

@@ -1,7 +1,11 @@
-﻿# 启动幻乐后端微服务（Nacos 需先启动，见 start-infra.ps1）
+﻿# 启动幻乐后端微服务
+# 默认启动全部 4 个服务（需要 Nacos 已就绪，见 start-infra.ps1）
+# 开发时可指定服务与 dev profile（不依赖 Nacos）：-Services user,library -Profile dev
 param(
     [switch]$Rebuild,
-    [switch]$SkipWait
+    [switch]$SkipWait,
+    [string[]]$Services = @('user', 'music', 'library', 'gateway'),
+    [string]$Profile = ''
 )
 
 $ErrorActionPreference = "Stop"
@@ -10,6 +14,10 @@ $backend = Join-Path $root "backend"
 $logs = Join-Path $root "logs"
 New-Item -ItemType Directory -Force -Path $logs | Out-Null
 
+if ($Profile -and $Profile -notin @('dev', 'prod')) {
+    throw "未知 profile：$Profile（可选 dev / prod，留空表示不激活 profile）"
+}
+
 if ($Rebuild) {
     Write-Host ">> 重新编译后端 ..." -ForegroundColor Cyan
     Push-Location $backend
@@ -17,19 +25,65 @@ if ($Rebuild) {
     Pop-Location
 }
 
-$services = @(
-    @{ Name = "user-service";    Jar = "fantasy-user-service\target\fantasy-user-service.jar";       Port = 8081 },
-    @{ Name = "music-service";   Jar = "fantasy-music-service\target\fantasy-music-service.jar";     Port = 8082 },
-    @{ Name = "library-service"; Jar = "fantasy-library-service\target\fantasy-library-service.jar"; Port = 8083 },
-    @{ Name = "gateway";         Jar = "fantasy-gateway\target\fantasy-gateway.jar";                 Port = 8080 }
+$catalog = @(
+    @{ Key = 'user';    Name = 'user-service';    Jar = 'fantasy-user-service\target\fantasy-user-service.jar';       Port = 8081 },
+    @{ Key = 'music';   Name = 'music-service';   Jar = 'fantasy-music-service\target\fantasy-music-service.jar';     Port = 8082 },
+    @{ Key = 'library'; Name = 'library-service'; Jar = 'fantasy-library-service\target\fantasy-library-service.jar'; Port = 8083 },
+    @{ Key = 'gateway'; Name = 'gateway';         Jar = 'fantasy-gateway\target\fantasy-gateway.jar';                 Port = 8080 }
 )
+
+$selected = @()
+# 兼容两种写法：-Services user,library（单个字符串）与 -Services @('user','library')
+$requested = @()
+foreach ($item in $Services) {
+    $requested += ($item -split ',') | ForEach-Object { $_.Trim() } | Where-Object { $_ }
+}
+foreach ($item in $requested) {
+    $hit = $catalog | Where-Object { $_.Key -eq $item -or $_.Name -eq $item } | Select-Object -First 1
+    if (-not $hit) {
+        throw "未知服务 '$item'，可选：user / music / library / gateway"
+    }
+    if (-not ($selected | Where-Object { $_.Name -eq $hit.Name })) {
+        $selected += $hit
+    }
+}
+if ($selected.Count -eq 0) {
+    throw "至少选择一个服务"
+}
+
+# 固定按依赖顺序启动：user -> music -> library -> gateway
+$order = @('user', 'music', 'library', 'gateway')
+$selected = @($order | ForEach-Object {
+    $key = $_
+    $selected | Where-Object { $_.Key -eq $key }
+})
 
 function Test-PortInUse([int]$port) {
     $conn = Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue
     return ($null -ne $conn)
 }
 
-foreach ($svc in $services) {
+if ($Profile -eq 'dev') {
+    Write-Host ">> 模式：dev-lite（Nacos 关闭，服务通过本地静态地址互访）" -ForegroundColor Cyan
+}
+
+$jvmArgs = if ($Profile -eq 'dev') {
+    '-Xms128m -Xmx384m -XX:MaxMetaspaceSize=192m -XX:+UseSerialGC -Xss512k'
+} else {
+    '-Xms256m -Xmx768m'
+}
+# dev 模式把 Nacos 开关放在命令行：配置导入发生在 profile 文件之前，
+# 只有命令行参数能让 spring.config.import 里的 optional:nacos: 直接跳过（不连 Nacos，也不读本地快照）。
+$profileArg = if ($Profile -eq 'dev') {
+    " --spring.profiles.active=dev --spring.cloud.nacos.config.enabled=false --spring.cloud.nacos.discovery.enabled=false"
+} elseif ($Profile) {
+    " --spring.profiles.active=$Profile"
+} else {
+    ""
+}
+
+$started = @()
+foreach ($svc in $selected) {
     $jar = Join-Path $backend $svc.Jar
     if (-not (Test-Path $jar)) {
         throw "未找到 $jar，请先执行 mvn -DskipTests package 或使用 -Rebuild"
@@ -41,7 +95,7 @@ foreach ($svc in $services) {
     }
     $out = Join-Path $logs ("{0}.log" -f $svc.Name)
     $err = Join-Path $logs ("{0}.err.log" -f $svc.Name)
-    $command = "java -Xms256m -Xmx768m -Dfile.encoding=UTF-8 -Duser.timezone=Asia/Shanghai -jar `"$jar`" > `"$out`" 2> `"$err`""
+    $command = "java $jvmArgs -Dfile.encoding=UTF-8 -Duser.timezone=Asia/Shanghai -jar `"$jar`"$profileArg > `"$out`" 2> `"$err`""
     $result = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
         CommandLine      = "cmd.exe /c $command"
         CurrentDirectory = $root
@@ -51,24 +105,39 @@ foreach ($svc in $services) {
     }
     Set-Content -Path $pidFile -Value $result.ProcessId -Encoding ascii
     Write-Host ">> 启动 $($svc.Name) (PID $($result.ProcessId), 端口 $($svc.Port))" -ForegroundColor Green
-    Start-Sleep -Milliseconds 1200
+    $started += $svc
+    Start-Sleep -Milliseconds 500
 }
 
 if ($SkipWait) { return }
+if ($started.Count -eq 0) {
+    Write-Host ">> 没有需要启动的服务" -ForegroundColor Yellow
+    return
+}
 
+# 并行健康检查：一次循环里轮询所有待启动服务，整体等待时间比串行短
 Write-Host ">> 等待服务就绪 ..." -ForegroundColor Cyan
-foreach ($svc in $services) {
-    $ok = $false
-    for ($i = 0; $i -lt 120; $i++) {
+$deadline = (Get-Date).AddSeconds(180)
+$pending = [System.Collections.ArrayList]::new()
+foreach ($svc in $started) { [void]$pending.Add($svc) }
+
+while ($pending.Count -gt 0 -and (Get-Date) -lt $deadline) {
+    foreach ($svc in @($pending)) {
         try {
             $resp = Invoke-RestMethod -Uri ("http://127.0.0.1:{0}/actuator/health" -f $svc.Port) -TimeoutSec 2
-            if ($resp.status -eq "UP") { $ok = $true; break }
-        } catch { Start-Sleep -Seconds 1 }
+            if ($resp.status -eq "UP") {
+                Write-Host ("   [OK] {0} - http://127.0.0.1:{1}" -f $svc.Name, $svc.Port) -ForegroundColor Green
+                [void]$pending.Remove($svc)
+            }
+        } catch {
+            # 还没起来，下一轮继续
+        }
     }
-    if ($ok) {
-        Write-Host "   [OK] $($svc.Name) - http://127.0.0.1:$($svc.Port)" -ForegroundColor Green
-    } else {
-        Write-Host "   [FAIL] $($svc.Name) 未能就绪，请查看 logs/$($svc.Name).log" -ForegroundColor Red
-    }
+    if ($pending.Count -gt 0) { Start-Sleep -Milliseconds 800 }
 }
+
+foreach ($svc in $pending) {
+    Write-Host ("   [FAIL] {0} 未在 180 秒内就绪，请查看 logs/{0}.log 与 logs/{0}.err.log" -f $svc.Name) -ForegroundColor Red
+}
+
 Write-Host ">> 网关入口：http://127.0.0.1:8080" -ForegroundColor Cyan
