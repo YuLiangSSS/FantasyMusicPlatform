@@ -39,6 +39,7 @@ const guess = ref({ songs: [], source: 'HOT', genres: [], page: 1, total: 0, has
 const guessLoading = ref(false)
 const guessError = ref('')
 const guessScroller = ref(null)
+const removingIds = ref([])
 
 const featured = computed(() => home.value.banners[activeBanner.value] || null)
 const guessSubtitle = computed(() => {
@@ -77,6 +78,7 @@ async function loadGuess(page = 1, refresh = false) {
   if (!userStore.isLoggedIn) return
   guessLoading.value = true
   guessError.value = ''
+  removingIds.value = []
   try {
     const data = await libraryApi.guessLike({ page, size: 8, refresh })
     if (data) {
@@ -101,6 +103,47 @@ async function loadGuess(page = 1, refresh = false) {
 function nextGuess() {
   if (guessLoading.value) return
   loadGuess((guess.value.page || 1) + 1)
+}
+
+/**
+ * 不感兴趣：先让卡片淡出移除，再提交后端；
+ * 成功后弹 6 秒的「撤销」Toast，撤销时把卡片插回原位置。
+ */
+async function dislikeGuess(song) {
+  const index = guess.value.songs.findIndex((item) => item.id === song.id)
+  if (index < 0) return
+  const scrollLeft = guessScroller.value?.scrollLeft || 0
+  removingIds.value = [...removingIds.value, song.id]
+  await new Promise((resolve) => setTimeout(resolve, 240))
+  guess.value.songs.splice(index, 1)
+  guess.value.total = Math.max(0, guess.value.total - 1)
+  removingIds.value = removingIds.value.filter((id) => id !== song.id)
+
+  try {
+    await libraryApi.dislike(song.id)
+    toast.push('已减少此类推荐', 'info', 6000, {
+      label: '撤销',
+      onClick: async () => {
+        try {
+          await libraryApi.undoDislike(song.id)
+          const insertAt = Math.min(index, guess.value.songs.length)
+          guess.value.songs.splice(insertAt, 0, song)
+          guess.value.total += 1
+          await nextTick()
+          // 恢复删除前的滚动位置，保证撤销后能立刻看到卡片回到原位
+          guessScroller.value?.scrollTo({ left: scrollLeft, behavior: 'auto' })
+          toast.success('已撤销')
+        } catch (e) {
+          toast.error(e.message || '撤销失败，请稍后再试')
+        }
+      }
+    })
+  } catch (e) {
+    const insertAt = Math.min(index, guess.value.songs.length)
+    guess.value.songs.splice(insertAt, 0, song)
+    guess.value.total += 1
+    toast.error(e.message || '操作失败，请稍后再试')
+  }
 }
 
 function toggleFavorite(song) {
@@ -314,8 +357,19 @@ onBeforeUnmount(() => {
           </div>
         </div>
         <div v-else-if="guess.songs.length" ref="guessScroller" class="guess-scroll">
-          <div v-for="song in guess.songs" :key="song.id" class="guess-item">
-            <SongCard :song="song" @play="playGuess" @favorite="toggleFavorite" />
+          <div
+            v-for="song in guess.songs"
+            :key="song.id"
+            class="guess-item"
+            :class="{ removing: removingIds.includes(song.id) }"
+          >
+            <SongCard
+              :song="song"
+              show-dislike
+              @play="playGuess"
+              @favorite="toggleFavorite"
+              @dislike="dislikeGuess"
+            />
           </div>
         </div>
         <p v-else-if="!guessLoading" class="guess-empty">
@@ -843,6 +897,8 @@ onBeforeUnmount(() => {
   scroll-snap-type: x mandatory;
   padding-bottom: 8px;
   scrollbar-width: none;
+  /* 移除卡片时不触发浏览器滚动锚定，撤销后卡片仍在原位置可见 */
+  overflow-anchor: none;
 }
 
 .guess-scroll::-webkit-scrollbar {
@@ -853,6 +909,12 @@ onBeforeUnmount(() => {
   flex: 0 0 176px;
   min-width: 0;
   scroll-snap-align: start;
+  transition: opacity 0.24s var(--ease), transform 0.24s var(--ease);
+}
+
+.guess-item.removing {
+  opacity: 0;
+  transform: scale(0.92) translateY(6px);
 }
 
 .guess-skeleton {

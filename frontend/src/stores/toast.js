@@ -6,9 +6,9 @@ export const useToastStore = defineStore('toast', {
     seq: 0
   }),
   actions: {
-    push(message, type = 'info', duration = 2600) {
+    push(message, type = 'info', duration = 2600, action = null) {
       const id = ++this.seq
-      this.items.push({ id, message, type })
+      this.items.push({ id, message, type, action })
       setTimeout(() => this.remove(id), duration)
       return id
     },

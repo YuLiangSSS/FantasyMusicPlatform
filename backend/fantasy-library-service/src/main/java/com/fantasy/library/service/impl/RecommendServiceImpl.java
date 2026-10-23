@@ -7,6 +7,7 @@ import com.fantasy.library.client.MusicGateway;
 import com.fantasy.library.dto.GuessLikeResult;
 import com.fantasy.library.dto.RecommendPool;
 import com.fantasy.library.mapper.PlayHistoryMapper;
+import com.fantasy.library.service.DislikeService;
 import com.fantasy.library.service.FavoriteService;
 import com.fantasy.library.service.RecommendService;
 import lombok.RequiredArgsConstructor;
@@ -48,6 +49,7 @@ public class RecommendServiceImpl implements RecommendService {
     private final FavoriteService favoriteService;
     private final PlayHistoryMapper playHistoryMapper;
     private final MusicGateway musicGateway;
+    private final DislikeService dislikeService;
     private final StringRedisTemplate redisTemplate;
 
     @Value("${fantasy.recommend.cache-ttl-seconds:3600}")
@@ -106,10 +108,14 @@ public class RecommendServiceImpl implements RecommendService {
         List<Long> playedIds = safePlayed(userId);
         Set<Long> behaviorIds = new LinkedHashSet<>(favoriteIds);
         behaviorIds.addAll(playedIds);
+        // 负反馈：不感兴趣的歌曲直接排除；被频繁点不感兴趣的歌手暂时屏蔽
+        Set<Long> dislikedIds = new HashSet<>(safeDislikes(userId));
+        Set<Long> mutedArtistIds = new HashSet<>(safeMutedArtists(userId));
 
         if (behaviorIds.isEmpty()) {
-            log.info("[猜你喜欢] userId={} 无行为记录，冷启动返回全站热门", userId);
-            return hotPool();
+            log.info("[猜你喜欢] userId={} 无行为记录，冷启动返回全站热门（排除不感兴趣 {} 首 / 歌手 {} 位）",
+                    userId, dislikedIds.size(), mutedArtistIds.size());
+            return hotPool(dislikedIds, mutedArtistIds);
         }
 
         List<SongVO> behaviorSongs;
@@ -117,7 +123,7 @@ public class RecommendServiceImpl implements RecommendService {
             behaviorSongs = musicGateway.songs(new ArrayList<>(behaviorIds));
         } catch (Exception e) {
             log.warn("[猜你喜欢] userId={} 拉取行为歌曲失败，降级为全站热门：{}", userId, e.getMessage());
-            return hotPool();
+            return hotPool(dislikedIds, mutedArtistIds);
         }
 
         Map<String, Integer> genreWeights = new LinkedHashMap<>();
@@ -134,14 +140,18 @@ public class RecommendServiceImpl implements RecommendService {
                 .map(Map.Entry::getKey)
                 .collect(Collectors.toList());
         if (topGenresList.isEmpty()) {
-            return hotPool();
+            return hotPool(dislikedIds, mutedArtistIds);
         }
 
         Set<Long> seen = new HashSet<>();
         List<SongVO> candidates = new ArrayList<>();
         for (String genre : topGenresList) {
             for (SongVO song : musicGateway.songsByGenre(genre, 60)) {
-                if (song.getId() == null || behaviorIds.contains(song.getId()) || !seen.add(song.getId())) {
+                if (song.getId() == null
+                        || behaviorIds.contains(song.getId())
+                        || dislikedIds.contains(song.getId())
+                        || (song.getArtistId() != null && mutedArtistIds.contains(song.getArtistId()))
+                        || !seen.add(song.getId())) {
                     continue;
                 }
                 candidates.add(song);
@@ -154,7 +164,7 @@ public class RecommendServiceImpl implements RecommendService {
         }
         if (candidates.isEmpty()) {
             log.info("[猜你喜欢] userId={} 召回为空，降级为全站热门", userId);
-            return hotPool();
+            return hotPool(dislikedIds, mutedArtistIds);
         }
 
         RecommendPool pool = new RecommendPool();
@@ -162,14 +172,20 @@ public class RecommendServiceImpl implements RecommendService {
         pool.setSource("GENRE");
         pool.setGenres(topGenresList);
         pool.setCreatedAt(System.currentTimeMillis());
-        log.info("[猜你喜欢] userId={} 召回流派={} 候选={} 已过滤行为歌曲={}",
-                userId, topGenresList, candidates.size(), behaviorIds.size());
+        log.info("[猜你喜欢] userId={} 召回流派={} 候选={} 已过滤行为歌曲={} 不感兴趣={} 屏蔽歌手={}",
+                userId, topGenresList, candidates.size(), behaviorIds.size(),
+                dislikedIds.size(), mutedArtistIds.size());
         return pool;
     }
 
-    private RecommendPool hotPool() {
+    private RecommendPool hotPool(Set<Long> dislikedIds, Set<Long> mutedArtistIds) {
+        List<SongVO> songs = musicGateway.hotSongs(Math.min(100, Math.max(poolSize * 3, 40))).stream()
+                .filter(song -> song.getId() != null && !dislikedIds.contains(song.getId()))
+                .filter(song -> song.getArtistId() == null || !mutedArtistIds.contains(song.getArtistId()))
+                .limit(poolSize)
+                .collect(Collectors.toList());
         RecommendPool pool = new RecommendPool();
-        pool.setSongs(musicGateway.hotSongs(poolSize));
+        pool.setSongs(songs);
         pool.setSource("HOT");
         pool.setGenres(new ArrayList<>());
         pool.setCreatedAt(System.currentTimeMillis());
@@ -192,6 +208,24 @@ public class RecommendServiceImpl implements RecommendService {
             return ids.size() > BEHAVIOR_SAMPLE_LIMIT ? ids.subList(0, BEHAVIOR_SAMPLE_LIMIT) : ids;
         } catch (Exception e) {
             log.warn("[猜你喜欢] 读取播放记录失败 userId={}：{}", userId, e.getMessage());
+            return List.of();
+        }
+    }
+
+    private List<Long> safeDislikes(Long userId) {
+        try {
+            return dislikeService.songIds(userId);
+        } catch (Exception e) {
+            log.warn("[猜你喜欢] 读取不感兴趣列表失败 userId={}：{}", userId, e.getMessage());
+            return List.of();
+        }
+    }
+
+    private List<Long> safeMutedArtists(Long userId) {
+        try {
+            return dislikeService.mutedArtistIds(userId);
+        } catch (Exception e) {
+            log.warn("[猜你喜欢] 读取屏蔽歌手失败 userId={}：{}", userId, e.getMessage());
             return List.of();
         }
     }

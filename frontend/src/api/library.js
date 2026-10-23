@@ -20,5 +20,8 @@ export const libraryApi = {
   recordPlay: (data) => http.post('/library/history', data),
   recentPlays: (limit = 20) => http.get('/library/history/recent', { params: { limit } }),
 
-  guessLike: (params) => http.get('/library/recommend/guess', { params })
+  guessLike: (params) => http.get('/library/recommend/guess', { params }),
+  dislike: (songId) => http.post(`/library/dislikes/${songId}`),
+  undoDislike: (songId) => http.delete(`/library/dislikes/${songId}`),
+  dislikeIds: () => http.get('/library/dislikes/ids')
 }

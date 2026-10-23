@@ -7,10 +7,11 @@ import AppIcon from './AppIcon.vue'
 
 const props = defineProps({
   song: { type: Object, required: true },
-  showArtist: { type: Boolean, default: true }
+  showArtist: { type: Boolean, default: true },
+  showDislike: { type: Boolean, default: false }
 })
 
-const emit = defineEmits(['play'])
+const emit = defineEmits(['play', 'dislike'])
 const player = usePlayerStore()
 const library = useLibraryStore()
 
@@ -23,6 +24,15 @@ const favorited = computed(() => library.isFavorite(props.song.id))
     <div class="card-cover">
       <img :src="song.coverUrl" :alt="song.title" loading="lazy" />
       <div class="card-shade" />
+      <button
+        v-if="showDislike"
+        class="card-dislike"
+        title="不感兴趣"
+        aria-label="不感兴趣"
+        @click.stop="emit('dislike', song)"
+      >
+        <AppIcon name="close" :size="14" />
+      </button>
       <button class="card-play" :class="{ playing: isCurrent && player.playing }">
         <AppIcon :name="isCurrent && player.playing ? 'pause' : 'play'" :size="18" filled />
       </button>
@@ -76,6 +86,33 @@ const favorited = computed(() => library.isFavorite(props.song.id))
   inset: 0;
   background: linear-gradient(180deg, transparent 50%, rgba(3, 4, 10, 0.55) 100%);
   opacity: 0.8;
+}
+
+.card-dislike {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: rgba(255, 255, 255, 0.82);
+  background: rgba(6, 8, 16, 0.5);
+  backdrop-filter: blur(8px);
+  opacity: 0.7;
+  transition: opacity 0.22s, color 0.2s, background 0.2s, transform 0.2s;
+}
+
+.card-dislike:hover {
+  opacity: 1;
+  color: #fff;
+  background: rgba(239, 68, 68, 0.62);
+  transform: scale(1.06);
+}
+
+.song-card:hover .card-dislike {
+  opacity: 1;
 }
 
 .card-play {

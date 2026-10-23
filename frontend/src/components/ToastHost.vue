@@ -4,6 +4,14 @@ import AppIcon from './AppIcon.vue'
 
 const toast = useToastStore()
 const icons = { success: 'check', error: 'close', info: 'sparkles' }
+
+function runAction(item) {
+  try {
+    item.action?.onClick?.()
+  } finally {
+    toast.remove(item.id)
+  }
+}
 </script>
 
 <template>
@@ -13,6 +21,9 @@ const icons = { success: 'check', error: 'close', info: 'sparkles' }
         <div v-for="item in toast.items" :key="item.id" class="toast" :class="item.type">
           <span class="toast-icon"><AppIcon :name="icons[item.type] || 'sparkles'" :size="14" /></span>
           <span class="toast-text">{{ item.message }}</span>
+          <button v-if="item.action" class="toast-action" @click="runAction(item)">
+            {{ item.action.label }}
+          </button>
         </div>
       </transition-group>
     </div>
@@ -45,6 +56,7 @@ const icons = { success: 'check', error: 'close', info: 'sparkles' }
   border: 1px solid var(--line-strong);
   backdrop-filter: blur(18px);
   box-shadow: 0 20px 50px -20px rgba(0, 0, 0, 0.9);
+  pointer-events: auto;
 }
 
 .toast-icon {
@@ -69,6 +81,23 @@ const icons = { success: 'check', error: 'close', info: 'sparkles' }
 .toast.info .toast-icon {
   color: var(--cyan);
   background: rgba(125, 211, 252, 0.12);
+}
+
+.toast-action {
+  margin-left: 2px;
+  padding: 4px 11px;
+  border-radius: 99px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--cyan);
+  background: rgba(125, 211, 252, 0.12);
+  border: 1px solid rgba(125, 211, 252, 0.32);
+  transition: background 0.2s, border-color 0.2s;
+}
+
+.toast-action:hover {
+  background: rgba(125, 211, 252, 0.2);
+  border-color: rgba(125, 211, 252, 0.55);
 }
 
 .toast-enter-active,

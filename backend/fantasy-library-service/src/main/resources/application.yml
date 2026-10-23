@@ -74,6 +74,9 @@ fantasy:
     pool-size: 20
     # 取权重最高的流派数量
     top-genres: 3
+    # 最近 N 天内同一歌手被点「不感兴趣」达到阈值，就暂时屏蔽该歌手
+    mute-artist-days: 7
+    mute-artist-threshold: 2
 
 logging:
   level:
