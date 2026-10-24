@@ -242,4 +242,33 @@ const router = useRouter()
     min-height: 100vh;
   }
 }
+
+/* 手机端：收窄左右留白、加大输入字号（避免 iOS 聚焦缩放），并处理底部安全区 */
+@media (max-width: 640px) {
+  .auth {
+    min-height: 100dvh;
+  }
+
+  .auth-main {
+    min-height: 100dvh;
+    padding: 22px 20px calc(26px + env(safe-area-inset-bottom));
+  }
+
+  .auth-card {
+    max-width: 100%;
+  }
+
+  .auth-title {
+    font-size: 28px;
+  }
+
+  .auth-subtitle {
+    font-size: 12.5px;
+    line-height: 1.65;
+  }
+
+  .auth-card :deep(.input) {
+    font-size: 16px;
+  }
+}
 </style>

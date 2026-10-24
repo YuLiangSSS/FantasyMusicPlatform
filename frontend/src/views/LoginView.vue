@@ -30,6 +30,7 @@ const {
   sending: smsSending,
   countdown: smsCountdown,
   hint: smsHint,
+  error: smsError,
   send: sendSmsCode
 } = useSmsCode('LOGIN')
 
@@ -42,6 +43,7 @@ function afterLogin() {
 function switchLoginMode(value) {
   loginMode.value = value
   error.value = ''
+  smsError.value = ''
 }
 
 async function submit() {
@@ -71,6 +73,7 @@ async function submit() {
 
 async function submitSms() {
   error.value = ''
+  smsError.value = ''
   const phone = smsPhone.value.trim()
   if (!/^1[3-9]\d{9}$/.test(phone)) {
     error.value = '请输入 11 位手机号'
@@ -210,6 +213,7 @@ async function submitForgot() {
             <AppIcon name="send" :size="13" />
             {{ smsHint }}
           </p>
+          <p v-if="smsError" class="auth-error">{{ smsError }}</p>
           <p class="sms-tip">未注册的手机号验证通过后将自动创建账号</p>
         </template>
 
@@ -220,7 +224,7 @@ async function submitForgot() {
           <template v-else>{{ loginMode === 'sms' ? '登录 / 注册' : '登 录' }}</template>
         </button>
 
-        <div class="auth-links">
+        <div class="auth-links" :class="{ center: loginMode === 'sms' }">
           <button v-if="loginMode === 'password'" type="button" class="link" @click="mode = 'forgot'; error = ''">
             忘记密码？
           </button>
@@ -436,5 +440,45 @@ async function submitForgot() {
 .swap-leave-to {
   opacity: 0;
   transform: translateX(8px);
+}
+
+@media (max-width: 640px) {
+  .auth-form {
+    margin-top: 20px;
+    gap: 14px;
+  }
+
+  .auth-tabs button {
+    height: 38px;
+    font-size: 12.5px;
+  }
+
+  .code-btn {
+    height: 46px;
+    min-width: 88px;
+    padding: 0 10px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  .sms-hint {
+    font-size: 11.5px;
+    line-height: 1.55;
+  }
+
+  .sms-tip {
+    font-size: 11px;
+  }
+
+  .auth-submit {
+    height: 46px;
+    font-size: 14px;
+    letter-spacing: 0.1em;
+  }
+
+  .demo-hint {
+    padding: 10px 12px;
+    font-size: 11.5px;
+  }
 }
 </style>

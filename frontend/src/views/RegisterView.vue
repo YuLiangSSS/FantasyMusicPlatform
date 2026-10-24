@@ -34,6 +34,7 @@ const {
   sending: smsSending,
   countdown: smsCountdown,
   hint: smsHint,
+  error: smsError,
   send: sendSmsCode
 } = useSmsCode('REGISTER')
 
@@ -53,6 +54,7 @@ function validate() {
 function switchMode(value) {
   registerMode.value = value
   error.value = ''
+  smsError.value = ''
 }
 
 async function submit() {
@@ -79,6 +81,7 @@ async function submit() {
 
 async function submitSms() {
   error.value = ''
+  smsError.value = ''
   const phone = smsPhone.value.trim()
   if (!/^1[3-9]\d{9}$/.test(phone)) {
     error.value = '请输入 11 位手机号'
@@ -204,6 +207,7 @@ async function submitSms() {
           <AppIcon name="send" :size="13" />
           {{ smsHint }}
         </p>
+        <p v-if="smsError" class="auth-error">{{ smsError }}</p>
       </template>
 
       <p v-if="error" class="auth-error">{{ error }}</p>
@@ -347,5 +351,36 @@ async function submitSms() {
 
 .link:hover {
   text-decoration: underline;
+}
+
+@media (max-width: 640px) {
+  .auth-form {
+    margin-top: 20px;
+    gap: 13px;
+  }
+
+  .auth-tabs button {
+    height: 38px;
+    font-size: 12px;
+  }
+
+  .code-btn {
+    height: 46px;
+    min-width: 88px;
+    padding: 0 10px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  .sms-hint {
+    font-size: 11.5px;
+    line-height: 1.55;
+  }
+
+  .auth-submit {
+    height: 46px;
+    font-size: 14px;
+    letter-spacing: 0.08em;
+  }
 }
 </style>
