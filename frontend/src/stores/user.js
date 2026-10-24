@@ -41,6 +41,16 @@ export const useUserStore = defineStore('user', {
       this.setSession(data)
       return data
     },
+    async smsLogin(payload) {
+      const data = await authApi.smsLogin(payload)
+      this.setSession(data)
+      return data
+    },
+    async smsRegister(payload) {
+      const data = await authApi.smsRegister(payload)
+      this.setSession(data)
+      return data
+    },
     async fetchMe() {
       if (!this.token) return null
       try {

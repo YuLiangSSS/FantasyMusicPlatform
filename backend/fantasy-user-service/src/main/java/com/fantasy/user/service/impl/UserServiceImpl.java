@@ -14,12 +14,17 @@ import com.fantasy.user.dto.ForgotPasswordRequest;
 import com.fantasy.user.dto.LoginRequest;
 import com.fantasy.user.dto.LoginResponse;
 import com.fantasy.user.dto.RegisterRequest;
+import com.fantasy.user.dto.SendSmsCodeRequest;
 import com.fantasy.user.dto.SendVerifyCodeRequest;
+import com.fantasy.user.dto.SmsCodeResult;
+import com.fantasy.user.dto.SmsLoginRequest;
+import com.fantasy.user.dto.SmsRegisterRequest;
 import com.fantasy.user.dto.UpdateProfileRequest;
 import com.fantasy.user.dto.VerifyCodeResult;
 import com.fantasy.user.constant.VerifyChannel;
 import com.fantasy.user.entity.User;
 import com.fantasy.user.mapper.UserMapper;
+import com.fantasy.user.service.SmsCodeService;
 import com.fantasy.user.service.UserService;
 import com.fantasy.user.service.VerificationCodeService;
 import lombok.RequiredArgsConstructor;
@@ -54,6 +59,7 @@ public class UserServiceImpl implements UserService {
     private final JwtUtil jwtUtil;
     private final StringRedisTemplate redisTemplate;
     private final VerificationCodeService verificationCodeService;
+    private final SmsCodeService smsCodeService;
 
     @Value("${fantasy.upload.dir:./uploads}")
     private String uploadDir;
@@ -214,6 +220,55 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
+    public SmsCodeResult sendSmsCode(SendSmsCodeRequest request) {
+        String phone = normalizePhone(request.getPhone());
+        String scene = StringUtils.hasText(request.getScene()) ? request.getScene() : "LOGIN";
+        User existing = findByPhone(phone);
+        if ("REGISTER".equals(scene) && existing != null) {
+            throw new BizException(ErrorCode.PHONE_EXISTS.getCode(), "该手机号已注册，请直接登录");
+        }
+        if (existing != null) {
+            // 已注册手机号在登录场景下也要先校验账号状态
+            checkAccountStatus(existing);
+        }
+        return smsCodeService.send(phone);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public LoginResponse smsLogin(SmsLoginRequest request) {
+        String phone = normalizePhone(request.getPhone());
+        smsCodeService.verify(phone, request.getCode().trim());
+
+        User user = findByPhone(phone);
+        boolean created = false;
+        if (user == null) {
+            user = createPhoneUser(phone, null);
+            created = true;
+        }
+        checkAccountStatus(user);
+        LoginResponse response = buildLoginResponse(user);
+        response.setNewUser(created);
+        log.info("[短信登录] phone={} userId={} newUser={}", maskPhone(phone), user.getId(), created);
+        return response;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public LoginResponse smsRegister(SmsRegisterRequest request) {
+        String phone = normalizePhone(request.getPhone());
+        smsCodeService.verify(phone, request.getCode().trim());
+        if (findByPhone(phone) != null) {
+            throw new BizException(ErrorCode.PHONE_EXISTS.getCode(), "该手机号已注册，请直接登录");
+        }
+        User user = createPhoneUser(phone, request.getNickname());
+        LoginResponse response = buildLoginResponse(user);
+        response.setNewUser(true);
+        log.info("[短信注册] phone={} userId={}", maskPhone(phone), user.getId());
+        return response;
+    }
+
+    @Override
     public void changePassword(Long userId, ChangePasswordRequest request) {
         User user = userMapper.selectById(userId);
         if (user == null) {
@@ -360,6 +415,46 @@ public class UserServiceImpl implements UserService {
 
     private String normalize(String value) {
         return StringUtils.hasText(value) ? value.trim() : null;
+    }
+
+    private String normalizePhone(String phone) {
+        return phone == null ? "" : phone.trim();
+    }
+
+    private User findByPhone(String phone) {
+        return userMapper.selectOne(new LambdaQueryWrapper<User>()
+                .eq(User::getPhone, phone)
+                .last("limit 1"));
+    }
+
+    /** 短信快捷注册：用户名按 u+手机号 生成，重复时追加序号 */
+    private User createPhoneUser(String phone, String nickname) {
+        User user = new User();
+        user.setUsername(uniquePhoneUsername(phone));
+        // 短信登录账号不暴露密码，写入随机 BCrypt 值，后续可通过「隐私与安全」重置
+        user.setPassword(passwordEncoder.encode(UUID.randomUUID().toString()));
+        user.setNickname(StringUtils.hasText(nickname)
+                ? nickname.trim()
+                : "星友" + phone.substring(phone.length() - 4));
+        user.setPhone(phone);
+        user.setGender("UNKNOWN");
+        user.setSignature("这个人还没有留下签名，先听首歌吧～");
+        user.setRole(CommonConstants.ROLE_USER);
+        user.setStatus(CommonConstants.STATUS_NORMAL);
+        user.setWarningCount(0);
+        user.setVipType("NORMAL");
+        userMapper.insert(user);
+        return user;
+    }
+
+    private String uniquePhoneUsername(String phone) {
+        String base = "u" + phone;
+        String candidate = base;
+        int suffix = 0;
+        while (existsByColumn("username", candidate, null)) {
+            candidate = base + (++suffix);
+        }
+        return candidate;
     }
 
     private VerifyChannel requireChannel(String raw) {

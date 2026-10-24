@@ -69,6 +69,21 @@ public final class RedisKeys {
         return PREFIX + "user:verify:cooldown:" + userId + ":" + channel;
     }
 
+    /** 短信登录/注册验证码：phone（5 分钟有效） */
+    public static String smsCode(String phone) {
+        return PREFIX + "auth:sms:code:" + phone;
+    }
+
+    /** 短信验证码错误次数：phone */
+    public static String smsAttempts(String phone) {
+        return PREFIX + "auth:sms:attempts:" + phone;
+    }
+
+    /** 短信验证码发送冷却：phone */
+    public static String smsCooldown(String phone) {
+        return PREFIX + "auth:sms:cooldown:" + phone;
+    }
+
     /** 「猜你喜欢」推荐结果缓存（1 小时） */
     public static String recommendGuessLike(Long userId) {
         return PREFIX + "library:recommend:guess:" + userId;

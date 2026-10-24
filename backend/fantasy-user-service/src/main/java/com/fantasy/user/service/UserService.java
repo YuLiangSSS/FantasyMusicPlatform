@@ -7,7 +7,11 @@ import com.fantasy.user.dto.ForgotPasswordRequest;
 import com.fantasy.user.dto.LoginRequest;
 import com.fantasy.user.dto.LoginResponse;
 import com.fantasy.user.dto.RegisterRequest;
+import com.fantasy.user.dto.SendSmsCodeRequest;
 import com.fantasy.user.dto.SendVerifyCodeRequest;
+import com.fantasy.user.dto.SmsCodeResult;
+import com.fantasy.user.dto.SmsLoginRequest;
+import com.fantasy.user.dto.SmsRegisterRequest;
 import com.fantasy.user.dto.UpdateProfileRequest;
 import com.fantasy.user.dto.VerifyCodeResult;
 import org.springframework.web.multipart.MultipartFile;
@@ -35,4 +39,13 @@ public interface UserService {
 
     /** 校验验证码并换绑手机号 / 邮箱 */
     UserVO bindContact(Long userId, BindContactRequest request);
+
+    /** 发送登录/注册短信验证码 */
+    SmsCodeResult sendSmsCode(SendSmsCodeRequest request);
+
+    /** 手机号 + 短信验证码登录（未注册时自动创建账号） */
+    LoginResponse smsLogin(SmsLoginRequest request);
+
+    /** 手机号 + 短信验证码注册 */
+    LoginResponse smsRegister(SmsRegisterRequest request);
 }

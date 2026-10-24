@@ -14,6 +14,8 @@ public class LoginResponse {
     private String tokenType = "Bearer";
     private long expiresIn;
     private UserVO user;
+    /** 本次登录是否自动创建了新账号（短信登录场景） */
+    private Boolean newUser = false;
 
     public LoginResponse(String token, long expiresIn, UserVO user) {
         this.token = token;

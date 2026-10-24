@@ -4,7 +4,10 @@ export const authApi = {
   register: (data) => http.post('/auth/register', data),
   login: (data) => http.post('/auth/login', data),
   logout: () => http.post('/auth/logout'),
-  forgotPassword: (data) => http.post('/auth/password/forgot', data)
+  forgotPassword: (data) => http.post('/auth/password/forgot', data),
+  sendSmsCode: (data) => http.post('/auth/sms/send', data),
+  smsLogin: (data) => http.post('/auth/sms/login', data),
+  smsRegister: (data) => http.post('/auth/sms/register', data)
 }
 
 export const userApi = {

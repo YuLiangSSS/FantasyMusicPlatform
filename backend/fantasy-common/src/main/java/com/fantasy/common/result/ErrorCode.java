@@ -32,6 +32,12 @@ public enum ErrorCode {
     VERIFY_CODE_TOO_MANY_ATTEMPTS(1014, "验证码错误次数过多，请重新获取"),
     CONTACT_NOT_CHANGED(1015, "新账号与当前绑定账号相同"),
     CONTACT_CHANNEL_UNSUPPORTED(1016, "暂不支持该绑定类型"),
+    SMS_CODE_INVALID(1017, "验证码不正确"),
+    SMS_CODE_EXPIRED(1018, "验证码已过期，请重新获取"),
+    SMS_TOO_FREQUENT(1019, "验证码发送过于频繁，请稍后再试"),
+    SMS_TOO_MANY_ATTEMPTS(1020, "验证码错误次数过多，请重新获取"),
+    SMS_SEND_FAILED(1021, "短信发送失败，请稍后再试"),
+    SMS_PHONE_INVALID(1022, "手机号格式不正确"),
 
     // 音乐模块
     SONG_NOT_FOUND(2001, "歌曲不存在"),

@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { authApi } from '@/api/user'
+import { useSmsCode } from '@/composables/useSmsCode'
 import { useUserStore } from '@/stores/user'
 import { useLibraryStore } from '@/stores/library'
 import { useToastStore } from '@/stores/toast'
@@ -15,6 +16,7 @@ const library = useLibraryStore()
 const toast = useToastStore()
 
 const mode = ref('login')
+const loginMode = ref(route.query.mode === 'sms' ? 'sms' : 'password')
 const loading = ref(false)
 const error = ref('')
 const showPassword = ref(false)
@@ -22,10 +24,24 @@ const showPassword = ref(false)
 const form = ref({ account: '', password: '' })
 const forgot = ref({ account: '', email: '', newPassword: '', confirm: '' })
 
+const {
+  phone: smsPhone,
+  code: smsCode,
+  sending: smsSending,
+  countdown: smsCountdown,
+  hint: smsHint,
+  send: sendSmsCode
+} = useSmsCode('LOGIN')
+
 function afterLogin() {
   library.loadAll(true)
   const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/'
   router.replace(redirect)
+}
+
+function switchLoginMode(value) {
+  loginMode.value = value
+  error.value = ''
 }
 
 async function submit() {
@@ -45,6 +61,29 @@ async function submit() {
       password: form.value.password
     })
     toast.success(`欢迎回来，${userStore.displayName}`)
+    afterLogin()
+  } catch (e) {
+    error.value = e.message || '登录失败'
+  } finally {
+    loading.value = false
+  }
+}
+
+async function submitSms() {
+  error.value = ''
+  const phone = smsPhone.value.trim()
+  if (!/^1[3-9]\d{9}$/.test(phone)) {
+    error.value = '请输入 11 位手机号'
+    return
+  }
+  if (!/^\d{6}$/.test(smsCode.value.trim())) {
+    error.value = '请输入 6 位数字验证码'
+    return
+  }
+  loading.value = true
+  try {
+    const data = await userStore.smsLogin({ phone, code: smsCode.value.trim() })
+    toast.success(data?.newUser ? '已为你创建账号并登录' : `欢迎回来，${userStore.displayName}`)
     afterLogin()
   } catch (e) {
     error.value = e.message || '登录失败'
@@ -92,46 +131,107 @@ async function submitForgot() {
     :badge="mode === 'login' ? 'SIGN IN' : 'RESET PASSWORD'"
   >
     <transition name="swap" mode="out-in">
-      <form v-if="mode === 'login'" key="login" class="auth-form" @submit.prevent="submit">
-        <div class="field">
-          <label class="field-label">账号</label>
-          <div class="input-wrap">
-            <AppIcon name="user" :size="16" />
-            <input v-model="form.account" class="input has-icon" placeholder="用户名 / 邮箱 / 手机号" autocomplete="username" />
-          </div>
+      <form v-if="mode === 'login'" key="login" class="auth-form" @submit.prevent="loginMode === 'sms' ? submitSms() : submit()">
+        <div class="auth-tabs">
+          <button type="button" :class="{ active: loginMode === 'password' }" @click="switchLoginMode('password')">
+            密码登录
+          </button>
+          <button type="button" :class="{ active: loginMode === 'sms' }" @click="switchLoginMode('sms')">
+            短信验证码
+          </button>
         </div>
 
-        <div class="field">
-          <label class="field-label">密码</label>
-          <div class="input-wrap">
-            <AppIcon name="disc" :size="16" />
-            <input
-              v-model="form.password"
-              class="input has-icon"
-              :type="showPassword ? 'text' : 'password'"
-              placeholder="请输入密码"
-              autocomplete="current-password"
-            />
-            <button type="button" class="input-suffix" @click="showPassword = !showPassword">
-              {{ showPassword ? '隐藏' : '显示' }}
-            </button>
+        <template v-if="loginMode === 'password'">
+          <div class="field">
+            <label class="field-label">账号</label>
+            <div class="input-wrap">
+              <AppIcon name="user" :size="16" />
+              <input v-model="form.account" class="input has-icon" placeholder="用户名 / 邮箱 / 手机号" autocomplete="username" />
+            </div>
           </div>
-        </div>
+
+          <div class="field">
+            <label class="field-label">密码</label>
+            <div class="input-wrap">
+              <AppIcon name="disc" :size="16" />
+              <input
+                v-model="form.password"
+                class="input has-icon"
+                :type="showPassword ? 'text' : 'password'"
+                placeholder="请输入密码"
+                autocomplete="current-password"
+              />
+              <button type="button" class="input-suffix" @click="showPassword = !showPassword">
+                {{ showPassword ? '隐藏' : '显示' }}
+              </button>
+            </div>
+          </div>
+        </template>
+
+        <template v-else>
+          <div class="field">
+            <label class="field-label">手机号</label>
+            <div class="input-wrap">
+              <AppIcon name="phone" :size="16" />
+              <input
+                v-model="smsPhone"
+                class="input has-icon"
+                maxlength="11"
+                inputmode="tel"
+                placeholder="11 位手机号"
+                autocomplete="tel"
+              />
+            </div>
+          </div>
+
+          <div class="field">
+            <label class="field-label">验证码</label>
+            <div class="code-row">
+              <input
+                v-model="smsCode"
+                class="input"
+                maxlength="6"
+                inputmode="numeric"
+                placeholder="6 位数字"
+                autocomplete="one-time-code"
+              />
+              <button
+                type="button"
+                class="btn btn-ghost btn-sm code-btn"
+                :disabled="smsSending || smsCountdown > 0"
+                @click="sendSmsCode"
+              >
+                {{ smsCountdown > 0 ? `${smsCountdown}s 后重发` : smsSending ? '发送中…' : '发送验证码' }}
+              </button>
+            </div>
+          </div>
+
+          <p v-if="smsHint" class="sms-hint">
+            <AppIcon name="send" :size="13" />
+            {{ smsHint }}
+          </p>
+          <p class="sms-tip">未注册的手机号验证通过后将自动创建账号</p>
+        </template>
 
         <p v-if="error" class="auth-error">{{ error }}</p>
 
         <button class="btn btn-primary auth-submit" type="submit" :disabled="loading">
-          {{ loading ? '登录中…' : '登 录' }}
+          <template v-if="loading">登录中…</template>
+          <template v-else>{{ loginMode === 'sms' ? '登录 / 注册' : '登 录' }}</template>
         </button>
 
         <div class="auth-links">
-          <button type="button" class="link" @click="mode = 'forgot'; error = ''">忘记密码？</button>
+          <button v-if="loginMode === 'password'" type="button" class="link" @click="mode = 'forgot'; error = ''">
+            忘记密码？
+          </button>
+          <span v-else class="link-placeholder" />
           <router-link class="link" :to="{ name: 'register', query: route.query }">没有账号？立即注册</router-link>
         </div>
 
         <div class="demo-hint">
           <AppIcon name="sparkles" :size="14" />
-          <span>演示账号 <strong>fantasy</strong> / <strong>fantasy123</strong></span>
+          <span v-if="loginMode === 'password'">演示账号 <strong>fantasy</strong> / <strong>fantasy123</strong></span>
+          <span v-else>本地测试号码 <strong>13800000000</strong>（验证码自动回显，不发短信）</span>
         </div>
       </form>
 
@@ -168,10 +268,38 @@ async function submitForgot() {
 
 <style scoped>
 .auth-form {
-  margin-top: 34px;
+  margin-top: 26px;
   display: flex;
   flex-direction: column;
   gap: 18px;
+}
+
+.auth-tabs {
+  display: flex;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.auth-tabs button {
+  flex: 1;
+  height: 34px;
+  border-radius: 9px;
+  font-size: 13px;
+  color: var(--text-faint);
+  transition: all 0.22s var(--ease);
+}
+
+.auth-tabs button:hover {
+  color: var(--text);
+}
+
+.auth-tabs button.active {
+  color: #080a14;
+  font-weight: 600;
+  background: linear-gradient(115deg, #a5e5ff, #d8caff);
 }
 
 .input-wrap {
@@ -201,6 +329,42 @@ async function submitForgot() {
 
 .input-suffix:hover {
   color: var(--text);
+}
+
+.code-row {
+  display: flex;
+  gap: 10px;
+}
+
+.code-row .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.code-btn {
+  flex-shrink: 0;
+  height: 46px;
+  border-radius: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.sms-hint {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: -4px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  font-size: 12px;
+  color: var(--cyan);
+  background: rgba(125, 211, 252, 0.07);
+  border: 1px dashed rgba(125, 211, 252, 0.28);
+}
+
+.sms-tip {
+  margin-top: -6px;
+  font-size: 11.5px;
+  color: var(--text-faint);
 }
 
 .auth-error {
@@ -239,6 +403,10 @@ async function submitForgot() {
 
 .link:hover {
   color: var(--cyan);
+}
+
+.link-placeholder {
+  width: 1px;
 }
 
 .demo-hint {
