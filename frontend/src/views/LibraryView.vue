@@ -5,25 +5,30 @@ import { libraryApi } from '@/api/library'
 import { useUserStore } from '@/stores/user'
 import { useLibraryStore } from '@/stores/library'
 import { usePlayerStore } from '@/stores/player'
+import { useLocalMusicStore } from '@/stores/localMusic'
 import { useToastStore } from '@/stores/toast'
-import { formatCount, greeting } from '@/utils/format'
+import { greeting } from '@/utils/format'
+import { formatFileSize } from '@/utils/localMusic'
 import AppIcon from '@/components/AppIcon.vue'
 import SongRow from '@/components/SongRow.vue'
 import PlaylistCard from '@/components/PlaylistCard.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import BaseModal from '@/components/BaseModal.vue'
+import ConfirmDialog from '@/components/ConfirmDialog.vue'
 
 const router = useRouter()
 const userStore = useUserStore()
 const library = useLibraryStore()
 const player = usePlayerStore()
+const localStore = useLocalMusicStore()
 const toast = useToastStore()
 
 const activeTab = ref('favorites')
 const tabs = [
   { key: 'favorites', label: '收藏的单曲' },
   { key: 'playlists', label: '我的歌单' },
-  { key: 'recent', label: '最近播放' }
+  { key: 'recent', label: '最近播放' },
+  { key: 'local', label: '本地音乐' }
 ]
 
 const favorites = ref([])
@@ -37,6 +42,17 @@ const stats = ref({ favoriteCount: 0, playlistCount: 0, playlistSongCount: 0 })
 const createOpen = ref(false)
 const createForm = ref({ name: '', description: '', isPublic: true })
 const creating = ref(false)
+
+const fileInput = ref(null)
+const deleteOpen = ref(false)
+const deleteTarget = ref(null)
+const deleting = ref(false)
+
+const deleteMessage = computed(() =>
+  deleteTarget.value
+    ? `确定删除「${deleteTarget.value.title}」吗？删除后需要重新从本机导入。`
+    : ''
+)
 
 const hasMoreFavorites = computed(() => favorites.value.length < favoriteTotal.value)
 
@@ -142,8 +158,71 @@ function removeFavorite(song) {
   })
 }
 
+/* ------------------------------------------------------------ 本地音乐 */
+function openLocalPicker() {
+  if (!localStore.supported) {
+    toast.error('当前环境不支持本地音乐存储（需要浏览器支持 IndexedDB）')
+    return
+  }
+  if (localStore.importing) return
+  fileInput.value?.click()
+}
+
+async function onLocalFiles(event) {
+  const files = event.target?.files
+  if (!files || !files.length) return
+  try {
+    const result = await localStore.importFiles(files)
+    if (result.imported.length) {
+      toast.success(`已导入 ${result.imported.length} 首本地歌曲，仅保存在本机`)
+    }
+    if (result.failed.length) {
+      const first = result.failed[0]
+      toast.error(`${result.failed.length} 个文件导入失败：${first.fileName}（${first.message}）`)
+    }
+    if (!result.imported.length && !result.failed.length) {
+      toast.info('没有选择到可导入的音频文件')
+    }
+  } catch (e) {
+    toast.error(e?.message || '本地歌曲导入失败')
+  } finally {
+    // 允许再次选择同一文件
+    event.target.value = ''
+  }
+}
+
+function playLocal(song) {
+  player.playSong(song, localStore.songs)
+}
+
+function askRemoveLocal(song) {
+  deleteTarget.value = song
+  deleteOpen.value = true
+}
+
+async function confirmRemoveLocal() {
+  if (!deleteTarget.value) return
+  deleting.value = true
+  try {
+    const target = deleteTarget.value
+    // 正在播放这首歌时先停止，避免删除后仍在播放一首已不存在的本地歌曲
+    if (player.current?.id === target.id) {
+      player.pause()
+      player.clearQueue()
+    }
+    await localStore.remove(target.id)
+    toast.success('已删除本地歌曲')
+    deleteOpen.value = false
+    deleteTarget.value = null
+  } catch (e) {
+    toast.error(e?.message || '删除失败')
+  } finally {
+    deleting.value = false
+  }
+}
+
 onMounted(async () => {
-  await Promise.all([loadFavorites(), loadRecent(), library.loadPlaylists(), loadStats()])
+  await Promise.all([loadFavorites(), loadRecent(), library.loadPlaylists(), loadStats(), localStore.load()])
 })
 </script>
 
@@ -205,6 +284,7 @@ onMounted(async () => {
           @click="activeTab = tab.key"
         >
           {{ tab.label }}
+          <span v-if="tab.key === 'local' && localStore.count" class="tab-count">{{ localStore.count }}</span>
         </button>
       </nav>
 
@@ -264,7 +344,7 @@ onMounted(async () => {
       </section>
 
       <!-- 最近播放 -->
-      <section v-else class="tab-panel">
+      <section v-else-if="activeTab === 'recent'" class="tab-panel">
         <div v-if="recentLoading" class="panel-loading">
           <div v-for="i in 5" :key="i" class="skeleton row-skeleton" />
         </div>
@@ -287,6 +367,79 @@ onMounted(async () => {
           description="播放任意一首歌，这里就会留下你的星际航线。"
         >
           <router-link to="/" class="btn btn-primary btn-sm">去听第一首</router-link>
+        </EmptyState>
+      </section>
+
+      <!-- 本地音乐：纯前端 IndexedDB 存储，不上传服务器 -->
+      <section v-else class="tab-panel">
+        <div class="local-head glass">
+          <div class="local-intro">
+            <h3><AppIcon name="disc" :size="18" /> 本地音乐</h3>
+            <p>仅保存在本机浏览器 / App 内，不会上传服务器；本地歌曲没有论坛。</p>
+            <p class="local-hint faint">
+              文件名建议使用「歌手 - 歌名」格式，支持 mp3 / wav / flac / m4a / ogg 等浏览器可播放的音频格式。
+            </p>
+          </div>
+          <div class="local-actions">
+            <button class="btn btn-primary" :disabled="localStore.importing" @click="openLocalPicker">
+              <AppIcon name="upload" :size="16" />
+              {{ localStore.importing ? '导入中…' : '导入本地歌曲' }}
+            </button>
+            <input
+              ref="fileInput"
+              class="local-file-input"
+              type="file"
+              accept="audio/*"
+              multiple
+              @change="onLocalFiles"
+            />
+          </div>
+        </div>
+
+        <div v-if="localStore.importing" class="local-progress">
+          <div class="local-progress-head">
+            <span>{{ localStore.progressText || '正在解析音频…' }}</span>
+            <span class="faint">{{ localStore.progress }}%</span>
+          </div>
+          <div class="local-progress-track">
+            <div class="local-progress-fill" :style="{ width: localStore.progress + '%' }" />
+          </div>
+        </div>
+
+        <div v-if="!localStore.supported || localStore.loadError" class="local-warn">
+          <AppIcon name="lock" :size="16" />
+          <span>{{ localStore.loadError || '当前环境不支持本地音乐存储（需要浏览器支持 IndexedDB）' }}</span>
+        </div>
+
+        <div v-if="localStore.loading && !localStore.songs.length" class="panel-loading">
+          <div v-for="i in 4" :key="i" class="skeleton row-skeleton" />
+        </div>
+
+        <template v-else-if="localStore.songs.length">
+          <div class="panel-meta">
+            共 {{ localStore.count }} 首 · 占用 {{ formatFileSize(localStore.totalSize) }} · 仅保存在本机
+          </div>
+          <div class="song-list">
+            <SongRow
+              v-for="(song, index) in localStore.songs"
+              :key="song.id"
+              :song="song"
+              :index="index"
+              local
+              removable
+              @play="playLocal"
+              @remove="askRemoveLocal"
+            />
+          </div>
+        </template>
+
+        <EmptyState
+          v-else-if="localStore.supported"
+          icon="disc"
+          title="还没有导入本地歌曲"
+          description="把喜欢的本地音频导进幻乐吧：仅保存在本机浏览器，不会上传服务器；本地歌曲没有论坛。"
+        >
+          <button class="btn btn-primary btn-sm" @click="openLocalPicker">导入本地歌曲</button>
         </EmptyState>
       </section>
     </div>
@@ -313,6 +466,16 @@ onMounted(async () => {
         </button>
       </template>
     </BaseModal>
+
+    <ConfirmDialog
+      v-model="deleteOpen"
+      title="删除本地歌曲"
+      :message="deleteMessage"
+      confirm-text="删除"
+      danger
+      :loading="deleting"
+      @confirm="confirmRemoveLocal"
+    />
   </div>
 </template>
 
@@ -416,6 +579,12 @@ onMounted(async () => {
   gap: 6px;
   margin-top: 38px;
   border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .tab {
@@ -425,6 +594,8 @@ onMounted(async () => {
   color: var(--text-dim);
   transition: color 0.2s, background 0.2s;
   border-radius: 10px 10px 0 0;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .tab:hover {
@@ -446,6 +617,101 @@ onMounted(async () => {
   height: 2px;
   border-radius: 2px;
   background: var(--accent-gradient);
+}
+
+.tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 99px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--cyan);
+  background: rgba(125, 211, 252, 0.14);
+  border: 1px solid rgba(125, 211, 252, 0.28);
+}
+
+/* ------------------------------------------------------------ 本地音乐 */
+.local-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 22px 24px;
+  margin-bottom: 16px;
+}
+
+.local-intro h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.local-intro p {
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--text-dim);
+  line-height: 1.7;
+}
+
+.local-intro .local-hint {
+  margin-top: 6px;
+  font-size: 11.5px;
+}
+
+.local-actions {
+  flex-shrink: 0;
+}
+
+.local-file-input {
+  display: none;
+}
+
+.local-progress {
+  padding: 0 8px 16px;
+}
+
+.local-progress-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.local-progress-track {
+  height: 6px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.local-progress-fill {
+  height: 100%;
+  border-radius: 99px;
+  background: var(--accent-gradient);
+  transition: width 0.25s var(--ease);
+}
+
+.local-warn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  font-size: 12.5px;
+  color: #fca5a5;
+  border: 1px solid rgba(248, 113, 113, 0.25);
+  background: rgba(248, 113, 113, 0.08);
 }
 
 .tab-panel {
@@ -524,6 +790,94 @@ onMounted(async () => {
 
   .playlist-grid {
     grid-template-columns: repeat(2, 1fr);
+  }
+
+  .local-head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 16px;
+  }
+}
+
+@media (max-width: 640px) {
+  .stats-row {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+    margin-top: 20px;
+  }
+
+  .stat-card {
+    padding: 14px 14px;
+    gap: 10px;
+    border-radius: 14px;
+  }
+
+  .stat-card.wide {
+    grid-column: 1 / -1;
+  }
+
+  .stat-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+  }
+
+  .stat-card strong {
+    font-size: 19px;
+  }
+
+  .stat-hint {
+    display: none;
+  }
+
+  .tabs {
+    margin-top: 26px;
+    padding-bottom: 1px;
+  }
+
+  .tab {
+    padding: 11px 16px;
+    font-size: 13.5px;
+  }
+
+  .tab.active::after {
+    left: 12px;
+    right: 12px;
+  }
+
+  .local-head {
+    padding: 18px 16px;
+  }
+
+  .local-intro h3 {
+    font-size: 15px;
+  }
+
+  .local-intro p {
+    font-size: 12.5px;
+  }
+
+  .local-intro .local-hint {
+    font-size: 11px;
+  }
+
+  .local-actions .btn {
+    width: 100%;
+    height: 42px;
+  }
+
+  .local-progress-head {
+    font-size: 11.5px;
+  }
+
+  .local-warn {
+    font-size: 11.5px;
+    padding: 12px 14px;
+  }
+
+  .panel-meta {
+    padding: 0 4px 10px;
+    font-size: 11.5px;
   }
 }
 </style>

@@ -105,13 +105,20 @@ export const usePlayerStore = defineStore('player', {
       this.reportedCompletion = false
       this.loading = true
       try {
-        audioEl.src = song.audioUrl
+        audioEl.src = song.audioUrl || ''
         audioEl.load()
       } catch {
         /* ignore */
       }
-      this.loadLyric(song)
-      this.reportStart(song)
+      if (song.isLocal) {
+        // 本地歌曲：没有歌词，也不上报播放量 / 播放记录
+        this.lyric = []
+        this.lyricLoading = false
+        this.hasLyric = false
+      } else {
+        this.loadLyric(song)
+        this.reportStart(song)
+      }
       if (autoplay) {
         try {
           await audioEl.play()
@@ -234,6 +241,13 @@ export const usePlayerStore = defineStore('player', {
 
     async loadLyric(song) {
       if (!song) return
+      if (song.isLocal) {
+        // 本地歌曲不请求后端歌词接口
+        this.lyric = []
+        this.lyricLoading = false
+        this.hasLyric = false
+        return
+      }
       this.lyricLoading = true
       this.lyric = []
       this.hasLyric = Boolean(song.hasLyric)
@@ -249,6 +263,8 @@ export const usePlayerStore = defineStore('player', {
     },
 
     reportStart(song) {
+      // 本地歌曲不报播放量、不写播放记录
+      if (!song || song.isLocal) return
       musicApi.reportPlay(song.id).catch(() => {})
       if (getToken()) {
         libraryApi.recordPlay({ songId: song.id, isCompleted: false, playDuration: 0 }).catch(() => {})
@@ -257,7 +273,8 @@ export const usePlayerStore = defineStore('player', {
 
     reportCompletion() {
       const song = this.current
-      if (!song || !getToken()) return
+      // 本地歌曲不写播放记录
+      if (!song || song.isLocal || !getToken()) return
       libraryApi
         .recordPlay({ songId: song.id, isCompleted: true, playDuration: Math.round(this.currentTime) })
         .catch(() => {})

@@ -6,6 +6,7 @@ import { useLibraryStore } from '@/stores/library'
 import { useUiStore } from '@/stores/ui'
 import { useToastStore } from '@/stores/toast'
 import { formatTime, formatCount } from '@/utils/format'
+import { formatFileSize } from '@/utils/localMusic'
 import AppIcon from './AppIcon.vue'
 
 const props = defineProps({
@@ -14,7 +15,9 @@ const props = defineProps({
   rank: { type: Boolean, default: false },
   showAlbum: { type: Boolean, default: true },
   removable: { type: Boolean, default: false },
-  compact: { type: Boolean, default: false }
+  compact: { type: Boolean, default: false },
+  /** 本地导入歌曲：隐藏收藏/添加歌单、歌手不做链接、显示「本地」标签 */
+  local: { type: Boolean, default: false }
 })
 
 const emit = defineEmits(['play', 'remove'])
@@ -27,7 +30,7 @@ const router = useRouter()
 
 const isCurrent = computed(() => player.current?.id === props.song.id)
 const isPlaying = computed(() => isCurrent.value && player.playing)
-const favorited = computed(() => library.isFavorite(props.song.id))
+const favorited = computed(() => (props.local ? false : library.isFavorite(props.song.id)))
 
 const rankClass = computed(() => {
   if (!props.rank) return ''
@@ -61,7 +64,7 @@ function onAdd() {
 </script>
 
 <template>
-  <div class="song-row" :class="{ current: isCurrent, compact, removable }">
+  <div class="song-row" :class="{ current: isCurrent, compact, removable, local }">
     <div v-if="rank" class="rank" :class="rankClass">{{ String(index + 1).padStart(2, '0') }}</div>
     <button v-else class="row-play" @click="play">
       <span v-if="!isPlaying" class="row-index">{{ String(index + 1).padStart(2, '0') }}</span>
@@ -78,13 +81,21 @@ function onAdd() {
     <div class="row-main" @click="play">
       <div class="row-title">
         <strong>{{ song.title }}</strong>
-        <span v-if="song.genre === '轻音乐'" class="tag">纯音乐</span>
+        <span v-if="local" class="tag local-tag">本地</span>
+        <span v-else-if="song.genre === '轻音乐'" class="tag">纯音乐</span>
         <span v-else-if="song.tags && song.tags[0]" class="tag">{{ song.tags[0] }}</span>
       </div>
       <div class="row-sub">
-        <router-link :to="`/artist/${song.artistId}`" class="artist-link" @click.stop>{{ song.artistName }}</router-link>
-        <span class="dot">·</span>
-        <span class="faint">{{ formatCount(song.playCount) }} 次播放</span>
+        <template v-if="local">
+          <span class="artist-plain">{{ song.artistName }}</span>
+          <span class="dot">·</span>
+          <span class="faint local-size">{{ formatFileSize(song.size) }}</span>
+        </template>
+        <template v-else>
+          <router-link :to="`/artist/${song.artistId}`" class="artist-link" @click.stop>{{ song.artistName }}</router-link>
+          <span class="dot">·</span>
+          <span class="faint">{{ formatCount(song.playCount) }} 次播放</span>
+        </template>
       </div>
     </div>
 
@@ -92,15 +103,22 @@ function onAdd() {
     <div class="row-duration faint">{{ formatTime(song.duration) }}</div>
 
     <div class="row-ops">
-      <button class="op" :class="{ liked: favorited }" :title="favorited ? '取消收藏' : '收藏'" @click.stop="onFavorite">
-        <AppIcon :name="favorited ? 'heart-filled' : 'heart'" :size="17" />
-      </button>
-      <button v-if="!removable" class="op" title="添加到歌单" @click.stop="onAdd">
-        <AppIcon name="plus" :size="18" />
-      </button>
-      <button v-else class="op danger" title="从歌单移出" @click.stop="emit('remove', song)">
-        <AppIcon name="trash" :size="16" />
-      </button>
+      <template v-if="local">
+        <button class="op danger" title="删除本地歌曲" @click.stop="emit('remove', song)">
+          <AppIcon name="trash" :size="16" />
+        </button>
+      </template>
+      <template v-else>
+        <button class="op" :class="{ liked: favorited }" :title="favorited ? '取消收藏' : '收藏'" @click.stop="onFavorite">
+          <AppIcon :name="favorited ? 'heart-filled' : 'heart'" :size="17" />
+        </button>
+        <button v-if="!removable" class="op" title="添加到歌单" @click.stop="onAdd">
+          <AppIcon name="plus" :size="18" />
+        </button>
+        <button v-else class="op danger" title="从歌单移出" @click.stop="emit('remove', song)">
+          <AppIcon name="trash" :size="16" />
+        </button>
+      </template>
     </div>
   </div>
 </template>
@@ -375,10 +393,36 @@ function onAdd() {
   background: rgba(248, 113, 113, 0.12);
 }
 
+/* ------------------------------------------------------------ 本地导入歌曲 */
+.song-row.local {
+  grid-template-columns: 38px 44px minmax(0, 2.2fr) minmax(0, 1fr) 52px 44px;
+}
+
+.song-row.local .row-ops {
+  opacity: 1;
+}
+
+.local-tag {
+  color: var(--cyan);
+  border-color: rgba(125, 211, 252, 0.32);
+  background: rgba(125, 211, 252, 0.1);
+}
+
+.artist-plain {
+  color: var(--text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 @media (max-width: 980px) {
   .song-row,
   .song-row.removable {
     grid-template-columns: 34px 44px minmax(0, 1fr) 52px 78px;
+  }
+
+  .song-row.local {
+    grid-template-columns: 34px 44px minmax(0, 1fr) 52px 44px;
   }
 
   .row-album {
@@ -415,6 +459,24 @@ function onAdd() {
 
   .row-duration {
     font-size: 11.5px;
+  }
+
+  .song-row.local {
+    grid-template-columns: 28px 40px minmax(0, 1fr) 40px;
+  }
+
+  .song-row.local .row-duration {
+    display: none;
+  }
+
+  .song-row.local .row-ops {
+    display: flex;
+    opacity: 1;
+  }
+
+  .song-row.local .op {
+    width: 36px;
+    height: 36px;
   }
 }
 </style>

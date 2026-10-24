@@ -7,6 +7,7 @@ import { useUiStore } from '@/stores/ui'
 import { useToastStore } from '@/stores/toast'
 import { activeLyricIndex } from '@/utils/lrc'
 import { formatTime, formatCount } from '@/utils/format'
+import { formatFileSize } from '@/utils/localMusic'
 import AppIcon from './AppIcon.vue'
 
 const player = usePlayerStore()
@@ -20,7 +21,9 @@ const barRef = ref(null)
 const sleepOpen = ref(false)
 
 const song = computed(() => player.current)
-const favorited = computed(() => (song.value ? library.isFavorite(song.value.id) : false))
+/** 本地导入歌曲：不显示收藏 / 添加到歌单 / 论坛入口，无歌词 */
+const isLocal = computed(() => Boolean(song.value?.isLocal))
+const favorited = computed(() => (song.value && !isLocal.value ? library.isFavorite(song.value.id) : false))
 const activeIndex = computed(() => activeLyricIndex(player.lyric, player.currentTime))
 const modeIcon = computed(() =>
   player.playMode === 'single' ? 'repeat-one' : player.playMode === 'shuffle' ? 'shuffle' : 'repeat'
@@ -61,7 +64,7 @@ function seek(event) {
 }
 
 function toggleFavorite() {
-  if (!song.value) return
+  if (!song.value || isLocal.value) return
   if (!localStorage.getItem('fantasy_token')) {
     toast.info('登录后才能收藏喜欢的音乐')
     player.closeFull()
@@ -72,12 +75,20 @@ function toggleFavorite() {
 }
 
 function addToPlaylist() {
-  if (!song.value) return
+  if (!song.value || isLocal.value) return
   if (!localStorage.getItem('fantasy_token')) {
     toast.info('登录后才能添加到歌单')
     return
   }
   ui.openAddToPlaylist(song.value)
+}
+
+/** 进入歌曲论坛：本地歌曲没有论坛，仅平台歌曲可用 */
+function openForum() {
+  if (!song.value || isLocal.value) return
+  const songId = song.value.id
+  player.closeFull()
+  router.push(`/song/${songId}`)
 }
 
 function setSleep(minutes) {
@@ -129,6 +140,9 @@ onBeforeUnmount(() => {
         <em>FANTASY MUSIC</em>
       </div>
       <div class="fp-header-actions">
+        <button v-if="!isLocal" class="fp-icon" title="歌曲论坛" @click="openForum">
+          <AppIcon name="message" :size="19" />
+        </button>
         <button
           class="fp-icon"
           :class="{ active: player.showQueue }"
@@ -157,24 +171,45 @@ onBeforeUnmount(() => {
         <div class="fp-info">
           <h1>{{ song.title }}</h1>
           <div class="fp-sub">
-            <router-link :to="`/artist/${song.artistId}`" @click="close">{{ song.artistName }}</router-link>
-            <span class="dot">·</span>
-            <span>{{ song.albumName }}</span>
-            <span class="dot">·</span>
-            <span>{{ song.releaseDate?.slice(0, 4) }}</span>
+            <template v-if="isLocal">
+              <span class="fp-artist-plain">{{ song.artistName }}</span>
+              <span class="dot">·</span>
+              <span>本地文件</span>
+            </template>
+            <template v-else>
+              <router-link :to="`/artist/${song.artistId}`" @click="close">{{ song.artistName }}</router-link>
+              <span class="dot">·</span>
+              <span>{{ song.albumName }}</span>
+              <span class="dot">·</span>
+              <span>{{ song.releaseDate?.slice(0, 4) }}</span>
+            </template>
           </div>
           <div class="fp-tags">
-            <span v-for="tag in song.tags" :key="tag" class="chip tiny">{{ tag }}</span>
-            <span class="fp-plays">{{ formatCount(song.playCount) }} 次播放</span>
+            <template v-if="isLocal">
+              <span class="chip tiny fp-local-chip">本地导入</span>
+              <span class="fp-plays">{{ formatFileSize(song.size) }}</span>
+            </template>
+            <template v-else>
+              <span v-for="tag in song.tags" :key="tag" class="chip tiny">{{ tag }}</span>
+              <span class="fp-plays">{{ formatCount(song.playCount) }} 次播放</span>
+            </template>
           </div>
           <div class="fp-ops">
-            <button class="fp-op" :class="{ liked: favorited }" @click="toggleFavorite">
-              <AppIcon :name="favorited ? 'heart-filled' : 'heart'" :size="18" />
-              {{ favorited ? '已收藏' : '收藏' }}
-            </button>
-            <button class="fp-op" @click="addToPlaylist">
-              <AppIcon name="plus" :size="18" /> 添加到歌单
-            </button>
+            <template v-if="!isLocal">
+              <button class="fp-op" :class="{ liked: favorited }" @click="toggleFavorite">
+                <AppIcon :name="favorited ? 'heart-filled' : 'heart'" :size="18" />
+                {{ favorited ? '已收藏' : '收藏' }}
+              </button>
+              <button class="fp-op" @click="addToPlaylist">
+                <AppIcon name="plus" :size="18" /> 添加到歌单
+              </button>
+              <button class="fp-op" @click="openForum">
+                <AppIcon name="message" :size="18" /> 歌曲论坛
+              </button>
+            </template>
+            <span v-else class="fp-local-note">
+              <AppIcon name="disc" :size="16" /> 本地导入 · 仅保存在本机
+            </span>
           </div>
         </div>
       </section>
@@ -200,7 +235,7 @@ onBeforeUnmount(() => {
         </div>
         <div v-else class="lyric-empty">
           <AppIcon name="music" :size="28" />
-          <p>{{ song.genre === '轻音乐' ? '纯音乐，请闭上眼聆听' : '这首歌暂无歌词，请欣赏旋律' }}</p>
+          <p>{{ isLocal ? '本地歌曲暂无歌词' : song.genre === '轻音乐' ? '纯音乐，请闭上眼聆听' : '这首歌暂无歌词，请欣赏旋律' }}</p>
         </div>
       </section>
     </div>
@@ -524,6 +559,10 @@ onBeforeUnmount(() => {
   color: var(--cyan);
 }
 
+.fp-artist-plain {
+  color: var(--text-dim);
+}
+
 .dot {
   color: var(--text-faint);
 }
@@ -581,6 +620,26 @@ onBeforeUnmount(() => {
   color: #fb7185;
   border-color: rgba(251, 113, 133, 0.35);
   background: rgba(251, 113, 133, 0.1);
+}
+
+.fp-local-chip {
+  color: var(--cyan);
+  border-color: rgba(125, 211, 252, 0.35);
+  background: rgba(125, 211, 252, 0.1);
+  pointer-events: none;
+}
+
+.fp-local-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 18px;
+  border-radius: 99px;
+  font-size: 12.5px;
+  color: var(--text-faint);
+  border: 1px dashed var(--line-strong);
+  background: rgba(255, 255, 255, 0.03);
 }
 
 .fp-lyric {
