@@ -51,6 +51,16 @@ export const useUserStore = defineStore('user', {
       this.setSession(data)
       return data
     },
+    async emailLogin(payload) {
+      const data = await authApi.emailLogin(payload)
+      this.setSession(data)
+      return data
+    },
+    async emailRegister(payload) {
+      const data = await authApi.emailRegister(payload)
+      this.setSession(data)
+      return data
+    },
     async fetchMe() {
       if (!this.token) return null
       try {

@@ -1,10 +1,14 @@
 package com.fantasy.user.controller;
 
 import com.fantasy.common.result.Result;
+import com.fantasy.user.dto.EmailCodeResult;
+import com.fantasy.user.dto.EmailLoginRequest;
+import com.fantasy.user.dto.EmailRegisterRequest;
 import com.fantasy.user.dto.ForgotPasswordRequest;
 import com.fantasy.user.dto.LoginRequest;
 import com.fantasy.user.dto.LoginResponse;
 import com.fantasy.user.dto.RegisterRequest;
+import com.fantasy.user.dto.SendEmailCodeRequest;
 import com.fantasy.user.dto.SendSmsCodeRequest;
 import com.fantasy.user.dto.SmsCodeResult;
 import com.fantasy.user.dto.SmsLoginRequest;
@@ -66,5 +70,23 @@ public class AuthController {
     @PostMapping("/sms/register")
     public Result<LoginResponse> smsRegister(@Valid @RequestBody SmsRegisterRequest request) {
         return Result.success("注册成功", userService.smsRegister(request));
+    }
+
+    /** 发送登录/注册邮箱验证码（5 分钟有效） */
+    @PostMapping("/email/send")
+    public Result<EmailCodeResult> sendEmailCode(@Valid @RequestBody SendEmailCodeRequest request) {
+        return Result.success("验证码已发送", userService.sendEmailCode(request));
+    }
+
+    /** 邮箱 + 验证码登录；邮箱未注册时自动创建账号 */
+    @PostMapping("/email/login")
+    public Result<LoginResponse> emailLogin(@Valid @RequestBody EmailLoginRequest request) {
+        return Result.success("登录成功", userService.emailLogin(request));
+    }
+
+    /** 邮箱 + 验证码注册 */
+    @PostMapping("/email/register")
+    public Result<LoginResponse> emailRegister(@Valid @RequestBody EmailRegisterRequest request) {
+        return Result.success("注册成功", userService.emailRegister(request));
     }
 }

@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useSmsCode } from '@/composables/useSmsCode'
+import { useEmailCode } from '@/composables/useEmailCode'
 import { useUserStore } from '@/stores/user'
 import { useLibraryStore } from '@/stores/library'
 import { useToastStore } from '@/stores/toast'
@@ -28,6 +29,7 @@ const form = ref({
 })
 
 const smsNickname = ref('')
+const emailNickname = ref('')
 const {
   phone: smsPhone,
   code: smsCode,
@@ -37,6 +39,16 @@ const {
   error: smsError,
   send: sendSmsCode
 } = useSmsCode('REGISTER')
+
+const {
+  email: emailValue,
+  code: emailCode,
+  sending: emailSending,
+  countdown: emailCountdown,
+  hint: emailHint,
+  error: emailError,
+  send: sendEmailCode
+} = useEmailCode('REGISTER')
 
 function validate() {
   if (!/^[a-zA-Z0-9_]{3,20}$/.test(form.value.username)) {
@@ -55,6 +67,7 @@ function switchMode(value) {
   registerMode.value = value
   error.value = ''
   smsError.value = ''
+  emailError.value = ''
 }
 
 async function submit() {
@@ -108,17 +121,56 @@ async function submitSms() {
     loading.value = false
   }
 }
+
+async function submitEmail() {
+  error.value = ''
+  emailError.value = ''
+  const target = emailValue.value.trim()
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(target)) {
+    error.value = '请输入有效邮箱'
+    return
+  }
+  if (!/^\d{6}$/.test(emailCode.value.trim())) {
+    error.value = '请输入 6 位数字验证码'
+    return
+  }
+  loading.value = true
+  try {
+    await userStore.emailRegister({
+      email: target,
+      code: emailCode.value.trim(),
+      nickname: emailNickname.value.trim() || undefined
+    })
+    toast.success('注册成功，欢迎来到幻乐')
+    library.loadAll(true)
+    const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/'
+    router.replace(redirect)
+  } catch (e) {
+    error.value = e.message || '注册失败'
+  } finally {
+    loading.value = false
+  }
+}
+
+function submitByMode() {
+  if (registerMode.value === 'sms') return submitSms()
+  if (registerMode.value === 'email') return submitEmail()
+  return submit()
+}
 </script>
 
 <template>
   <AuthShell title="创建你的幻乐账号" subtitle="只需一分钟，即可拥有属于自己的星海与歌单" badge="JOIN FANTASY">
-    <form class="auth-form" @submit.prevent="registerMode === 'sms' ? submitSms() : submit()">
+    <form class="auth-form" @submit.prevent="submitByMode">
       <div class="auth-tabs">
         <button type="button" :class="{ active: registerMode === 'account' }" @click="switchMode('account')">
           账号注册
         </button>
         <button type="button" :class="{ active: registerMode === 'sms' }" @click="switchMode('sms')">
           手机号快捷注册
+        </button>
+        <button type="button" :class="{ active: registerMode === 'email' }" @click="switchMode('email')">
+          邮箱快捷注册
         </button>
       </div>
 
@@ -160,7 +212,7 @@ async function submitSms() {
         </div>
       </template>
 
-      <template v-else>
+      <template v-else-if="registerMode === 'sms'">
         <div class="field">
           <label class="field-label">手机号</label>
           <div class="input-wrap with-icon">
@@ -210,11 +262,62 @@ async function submitSms() {
         <p v-if="smsError" class="auth-error">{{ smsError }}</p>
       </template>
 
+      <template v-else>
+        <div class="field">
+          <label class="field-label">邮箱</label>
+          <div class="input-wrap with-icon">
+            <AppIcon name="mail" :size="16" />
+            <input
+              v-model="emailValue"
+              class="input has-icon"
+              type="email"
+              maxlength="100"
+              placeholder="you@example.com"
+              autocomplete="email"
+            />
+          </div>
+        </div>
+
+        <div class="field">
+          <label class="field-label">验证码</label>
+          <div class="code-row">
+            <input
+              v-model="emailCode"
+              class="input"
+              maxlength="6"
+              inputmode="numeric"
+              placeholder="6 位数字"
+              autocomplete="one-time-code"
+            />
+            <button
+              type="button"
+              class="btn btn-ghost btn-sm code-btn"
+              :disabled="emailSending || emailCountdown > 0"
+              @click="sendEmailCode"
+            >
+              {{ emailCountdown > 0 ? `${emailCountdown}s 后重发` : emailSending ? '发送中…' : '发送验证码' }}
+            </button>
+          </div>
+        </div>
+
+        <div class="field">
+          <label class="field-label">昵称（可选）</label>
+          <input v-model="emailNickname" class="input" maxlength="20" placeholder="默认是邮箱前缀" />
+        </div>
+
+        <p v-if="emailHint" class="sms-hint">
+          <AppIcon name="send" :size="13" />
+          {{ emailHint }}
+        </p>
+        <p v-if="emailError" class="auth-error">{{ emailError }}</p>
+        <p class="sms-tip">测试邮箱 test@fantasy.fm：验证码自动回显，不真正发邮件</p>
+      </template>
+
       <p v-if="error" class="auth-error">{{ error }}</p>
 
       <button class="btn btn-primary auth-submit" type="submit" :disabled="loading">
         <template v-if="loading">注册中…</template>
-        <template v-else>{{ registerMode === 'sms' ? '验证并创建账号' : '创建账号' }}</template>
+        <template v-else>{{ registerMode !== 'account' ? '验证并创建账号' : '创建账号' }}</template>
       </button>
 
       <div class="auth-links center">
@@ -319,6 +422,12 @@ async function submitSms() {
   border: 1px dashed rgba(125, 211, 252, 0.28);
 }
 
+.sms-tip {
+  margin-top: -4px;
+  font-size: 11.5px;
+  color: var(--text-faint);
+}
+
 .auth-error {
   font-size: 12.5px;
   color: #fca5a5;
@@ -375,6 +484,10 @@ async function submitSms() {
   .sms-hint {
     font-size: 11.5px;
     line-height: 1.55;
+  }
+
+  .sms-tip {
+    font-size: 11px;
   }
 
   .auth-submit {

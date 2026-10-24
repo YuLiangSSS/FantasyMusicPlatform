@@ -3,10 +3,14 @@ package com.fantasy.user.service;
 import com.fantasy.common.model.UserVO;
 import com.fantasy.user.dto.BindContactRequest;
 import com.fantasy.user.dto.ChangePasswordRequest;
+import com.fantasy.user.dto.EmailCodeResult;
+import com.fantasy.user.dto.EmailLoginRequest;
+import com.fantasy.user.dto.EmailRegisterRequest;
 import com.fantasy.user.dto.ForgotPasswordRequest;
 import com.fantasy.user.dto.LoginRequest;
 import com.fantasy.user.dto.LoginResponse;
 import com.fantasy.user.dto.RegisterRequest;
+import com.fantasy.user.dto.SendEmailCodeRequest;
 import com.fantasy.user.dto.SendSmsCodeRequest;
 import com.fantasy.user.dto.SendVerifyCodeRequest;
 import com.fantasy.user.dto.SmsCodeResult;
@@ -48,4 +52,13 @@ public interface UserService {
 
     /** 手机号 + 短信验证码注册 */
     LoginResponse smsRegister(SmsRegisterRequest request);
+
+    /** 发送登录/注册邮箱验证码 */
+    EmailCodeResult sendEmailCode(SendEmailCodeRequest request);
+
+    /** 邮箱 + 验证码登录（未注册时自动创建账号） */
+    LoginResponse emailLogin(EmailLoginRequest request);
+
+    /** 邮箱 + 验证码注册 */
+    LoginResponse emailRegister(EmailRegisterRequest request);
 }

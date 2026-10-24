@@ -84,6 +84,21 @@ public final class RedisKeys {
         return PREFIX + "auth:sms:cooldown:" + phone;
     }
 
+    /** 邮箱登录/注册验证码：email（5 分钟有效） */
+    public static String emailCode(String email) {
+        return PREFIX + "auth:email:code:" + email;
+    }
+
+    /** 邮箱验证码错误次数：email */
+    public static String emailAttempts(String email) {
+        return PREFIX + "auth:email:attempts:" + email;
+    }
+
+    /** 邮箱验证码发送冷却：email */
+    public static String emailCooldown(String email) {
+        return PREFIX + "auth:email:cooldown:" + email;
+    }
+
     /** 「猜你喜欢」推荐结果缓存（1 小时） */
     public static String recommendGuessLike(Long userId) {
         return PREFIX + "library:recommend:guess:" + userId;

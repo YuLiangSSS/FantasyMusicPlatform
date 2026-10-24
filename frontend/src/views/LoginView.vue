@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { authApi } from '@/api/user'
 import { useSmsCode } from '@/composables/useSmsCode'
+import { useEmailCode } from '@/composables/useEmailCode'
 import { useUserStore } from '@/stores/user'
 import { useLibraryStore } from '@/stores/library'
 import { useToastStore } from '@/stores/toast'
@@ -16,7 +17,7 @@ const library = useLibraryStore()
 const toast = useToastStore()
 
 const mode = ref('login')
-const loginMode = ref(route.query.mode === 'sms' ? 'sms' : 'password')
+const loginMode = ref(['sms', 'email'].includes(route.query.mode) ? route.query.mode : 'password')
 const loading = ref(false)
 const error = ref('')
 const showPassword = ref(false)
@@ -34,6 +35,16 @@ const {
   send: sendSmsCode
 } = useSmsCode('LOGIN')
 
+const {
+  email: emailValue,
+  code: emailCode,
+  sending: emailSending,
+  countdown: emailCountdown,
+  hint: emailHint,
+  error: emailError,
+  send: sendEmailCode
+} = useEmailCode('LOGIN')
+
 function afterLogin() {
   library.loadAll(true)
   const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/'
@@ -44,6 +55,7 @@ function switchLoginMode(value) {
   loginMode.value = value
   error.value = ''
   smsError.value = ''
+  emailError.value = ''
 }
 
 async function submit() {
@@ -95,6 +107,36 @@ async function submitSms() {
   }
 }
 
+async function submitEmail() {
+  error.value = ''
+  emailError.value = ''
+  const target = emailValue.value.trim()
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(target)) {
+    error.value = '请输入有效邮箱'
+    return
+  }
+  if (!/^\d{6}$/.test(emailCode.value.trim())) {
+    error.value = '请输入 6 位数字验证码'
+    return
+  }
+  loading.value = true
+  try {
+    const data = await userStore.emailLogin({ email: target, code: emailCode.value.trim() })
+    toast.success(data?.newUser ? '已为你创建账号并登录' : `欢迎回来，${userStore.displayName}`)
+    afterLogin()
+  } catch (e) {
+    error.value = e.message || '登录失败'
+  } finally {
+    loading.value = false
+  }
+}
+
+function submitByMode() {
+  if (loginMode.value === 'sms') return submitSms()
+  if (loginMode.value === 'email') return submitEmail()
+  return submit()
+}
+
 async function submitForgot() {
   error.value = ''
   if (!forgot.value.account.trim() || !forgot.value.email.trim()) {
@@ -134,13 +176,16 @@ async function submitForgot() {
     :badge="mode === 'login' ? 'SIGN IN' : 'RESET PASSWORD'"
   >
     <transition name="swap" mode="out-in">
-      <form v-if="mode === 'login'" key="login" class="auth-form" @submit.prevent="loginMode === 'sms' ? submitSms() : submit()">
+      <form v-if="mode === 'login'" key="login" class="auth-form" @submit.prevent="submitByMode">
         <div class="auth-tabs">
           <button type="button" :class="{ active: loginMode === 'password' }" @click="switchLoginMode('password')">
             密码登录
           </button>
           <button type="button" :class="{ active: loginMode === 'sms' }" @click="switchLoginMode('sms')">
             短信验证码
+          </button>
+          <button type="button" :class="{ active: loginMode === 'email' }" @click="switchLoginMode('email')">
+            邮箱验证码
           </button>
         </div>
 
@@ -171,7 +216,7 @@ async function submitForgot() {
           </div>
         </template>
 
-        <template v-else>
+        <template v-else-if="loginMode === 'sms'">
           <div class="field">
             <label class="field-label">手机号</label>
             <div class="input-wrap">
@@ -217,14 +262,60 @@ async function submitForgot() {
           <p class="sms-tip">未注册的手机号验证通过后将自动创建账号</p>
         </template>
 
+        <template v-else>
+          <div class="field">
+            <label class="field-label">邮箱</label>
+            <div class="input-wrap">
+              <AppIcon name="mail" :size="16" />
+              <input
+                v-model="emailValue"
+                class="input has-icon"
+                type="email"
+                maxlength="100"
+                placeholder="you@example.com"
+                autocomplete="email"
+              />
+            </div>
+          </div>
+
+          <div class="field">
+            <label class="field-label">验证码</label>
+            <div class="code-row">
+              <input
+                v-model="emailCode"
+                class="input"
+                maxlength="6"
+                inputmode="numeric"
+                placeholder="6 位数字"
+                autocomplete="one-time-code"
+              />
+              <button
+                type="button"
+                class="btn btn-ghost btn-sm code-btn"
+                :disabled="emailSending || emailCountdown > 0"
+                @click="sendEmailCode"
+              >
+                {{ emailCountdown > 0 ? `${emailCountdown}s 后重发` : emailSending ? '发送中…' : '发送验证码' }}
+              </button>
+            </div>
+          </div>
+
+          <p v-if="emailHint" class="sms-hint">
+            <AppIcon name="send" :size="13" />
+            {{ emailHint }}
+          </p>
+          <p v-if="emailError" class="auth-error">{{ emailError }}</p>
+          <p class="sms-tip">未注册的邮箱验证通过后将自动创建账号</p>
+        </template>
+
         <p v-if="error" class="auth-error">{{ error }}</p>
 
         <button class="btn btn-primary auth-submit" type="submit" :disabled="loading">
           <template v-if="loading">登录中…</template>
-          <template v-else>{{ loginMode === 'sms' ? '登录 / 注册' : '登 录' }}</template>
+          <template v-else>{{ loginMode === 'password' ? '登 录' : '登录 / 注册' }}</template>
         </button>
 
-        <div class="auth-links" :class="{ center: loginMode === 'sms' }">
+        <div class="auth-links" :class="{ center: loginMode !== 'password' }">
           <button v-if="loginMode === 'password'" type="button" class="link" @click="mode = 'forgot'; error = ''">
             忘记密码？
           </button>
@@ -235,7 +326,8 @@ async function submitForgot() {
         <div class="demo-hint">
           <AppIcon name="sparkles" :size="14" />
           <span v-if="loginMode === 'password'">演示账号 <strong>fantasy</strong> / <strong>fantasy123</strong></span>
-          <span v-else>本地测试号码 <strong>13800000000</strong>（验证码自动回显，不发短信）</span>
+          <span v-else-if="loginMode === 'sms'">本地测试号码 <strong>13800000000</strong>（验证码自动回显，不发短信）</span>
+          <span v-else>本地测试邮箱 <strong>test@fantasy.fm</strong>（验证码自动回显，不发邮件）</span>
         </div>
       </form>
 

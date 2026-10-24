@@ -10,10 +10,14 @@ import com.fantasy.common.security.JwtUser;
 import com.fantasy.common.security.JwtUtil;
 import com.fantasy.user.dto.BindContactRequest;
 import com.fantasy.user.dto.ChangePasswordRequest;
+import com.fantasy.user.dto.EmailCodeResult;
+import com.fantasy.user.dto.EmailLoginRequest;
+import com.fantasy.user.dto.EmailRegisterRequest;
 import com.fantasy.user.dto.ForgotPasswordRequest;
 import com.fantasy.user.dto.LoginRequest;
 import com.fantasy.user.dto.LoginResponse;
 import com.fantasy.user.dto.RegisterRequest;
+import com.fantasy.user.dto.SendEmailCodeRequest;
 import com.fantasy.user.dto.SendSmsCodeRequest;
 import com.fantasy.user.dto.SendVerifyCodeRequest;
 import com.fantasy.user.dto.SmsCodeResult;
@@ -24,6 +28,7 @@ import com.fantasy.user.dto.VerifyCodeResult;
 import com.fantasy.user.constant.VerifyChannel;
 import com.fantasy.user.entity.User;
 import com.fantasy.user.mapper.UserMapper;
+import com.fantasy.user.service.EmailCodeService;
 import com.fantasy.user.service.SmsCodeService;
 import com.fantasy.user.service.UserService;
 import com.fantasy.user.service.VerificationCodeService;
@@ -60,6 +65,7 @@ public class UserServiceImpl implements UserService {
     private final StringRedisTemplate redisTemplate;
     private final VerificationCodeService verificationCodeService;
     private final SmsCodeService smsCodeService;
+    private final EmailCodeService emailCodeService;
 
     @Value("${fantasy.upload.dir:./uploads}")
     private String uploadDir;
@@ -271,6 +277,55 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
+    public EmailCodeResult sendEmailCode(SendEmailCodeRequest request) {
+        String email = normalizeEmail(request.getEmail());
+        String scene = StringUtils.hasText(request.getScene()) ? request.getScene() : "LOGIN";
+        User existing = findByEmail(email);
+        if ("REGISTER".equals(scene) && existing != null) {
+            throw new BizException(ErrorCode.EMAIL_EXISTS.getCode(), "该邮箱已注册，请直接登录");
+        }
+        if (existing != null) {
+            // 已注册邮箱在登录场景下也要先校验账号状态
+            checkAccountStatus(existing);
+        }
+        return emailCodeService.send(email, "REGISTER".equals(scene) ? "注册" : "登录");
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public LoginResponse emailLogin(EmailLoginRequest request) {
+        String email = normalizeEmail(request.getEmail());
+        emailCodeService.verify(email, request.getCode().trim());
+
+        User user = findByEmail(email);
+        boolean created = false;
+        if (user == null) {
+            user = createEmailUser(email, null);
+            created = true;
+        }
+        checkAccountStatus(user);
+        LoginResponse response = buildLoginResponse(user);
+        response.setNewUser(created);
+        log.info("[邮箱登录] email={} userId={} newUser={}", maskEmail(email), user.getId(), created);
+        return response;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public LoginResponse emailRegister(EmailRegisterRequest request) {
+        String email = normalizeEmail(request.getEmail());
+        emailCodeService.verify(email, request.getCode().trim());
+        if (findByEmail(email) != null) {
+            throw new BizException(ErrorCode.EMAIL_EXISTS.getCode(), "该邮箱已注册，请直接登录");
+        }
+        User user = createEmailUser(email, request.getNickname());
+        LoginResponse response = buildLoginResponse(user);
+        response.setNewUser(true);
+        log.info("[邮箱注册] email={} userId={}", maskEmail(email), user.getId());
+        return response;
+    }
+
+    @Override
     public void changePassword(Long userId, ChangePasswordRequest request) {
         User user = userMapper.selectById(userId);
         if (user == null) {
@@ -464,6 +519,57 @@ public class UserServiceImpl implements UserService {
             candidate = base + (++suffix);
         }
         return candidate;
+    }
+
+    private String normalizeEmail(String email) {
+        return email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
+    }
+
+    private User findByEmail(String email) {
+        return userMapper.selectOne(new LambdaQueryWrapper<User>()
+                .eq(User::getEmail, email)
+                .last("limit 1"));
+    }
+
+    /** 邮箱快捷注册：用户名取邮箱前缀（仅字母数字下划线），重复时追加序号 */
+    private User createEmailUser(String email, String nickname) {
+        User user = new User();
+        user.setUsername(uniqueEmailUsername(email));
+        // 邮箱登录账号不暴露密码，写入随机 BCrypt 值，后续可通过「隐私与安全」重置
+        user.setPassword(passwordEncoder.encode(UUID.randomUUID().toString()));
+        user.setNickname(StringUtils.hasText(nickname) ? nickname.trim() : defaultEmailNickname(email));
+        user.setEmail(email);
+        user.setGender("UNKNOWN");
+        user.setSignature("这个人还没有留下签名，先听首歌吧～");
+        user.setRole(CommonConstants.ROLE_USER);
+        user.setStatus(CommonConstants.STATUS_NORMAL);
+        user.setWarningCount(0);
+        // 邮箱建号（登录自动注册 / 邮箱注册）同样赠送 3 天体验 VIP（Story 71182788）
+        applyExperienceVip(user);
+        userMapper.insert(user);
+        return user;
+    }
+
+    private String uniqueEmailUsername(String email) {
+        String local = email.substring(0, email.indexOf('@')).replaceAll("[^a-zA-Z0-9_]", "");
+        if (local.length() < 3) {
+            local = "star" + UUID.randomUUID().toString().replace("-", "").substring(0, 4);
+        }
+        String base = local.length() > 16 ? local.substring(0, 16) : local;
+        String candidate = base;
+        int suffix = 0;
+        while (existsByColumn("username", candidate, null)) {
+            candidate = base + (++suffix);
+        }
+        return candidate;
+    }
+
+    private String defaultEmailNickname(String email) {
+        String local = email.substring(0, email.indexOf('@'));
+        if (!StringUtils.hasText(local)) {
+            local = "星友" + UUID.randomUUID().toString().replace("-", "").substring(0, 4);
+        }
+        return local.length() > 20 ? local.substring(0, 20) : local;
     }
 
     private VerifyChannel requireChannel(String raw) {
