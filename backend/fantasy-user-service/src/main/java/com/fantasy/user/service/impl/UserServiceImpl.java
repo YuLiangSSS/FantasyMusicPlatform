@@ -94,9 +94,11 @@ public class UserServiceImpl implements UserService {
         user.setRole(CommonConstants.ROLE_USER);
         user.setStatus(CommonConstants.STATUS_NORMAL);
         user.setWarningCount(0);
-        user.setVipType("NORMAL");
+        // 新用户注册赠送 3 天体验 VIP（Story 71182788）
+        applyExperienceVip(user);
         userMapper.insert(user);
-        log.info("[注册成功] id={} username={}", user.getId(), username);
+        log.info("[注册成功] id={} username={} vipExpireTime={}",
+                user.getId(), username, user.getVipExpireTime());
         return buildLoginResponse(user);
     }
 
@@ -442,9 +444,16 @@ public class UserServiceImpl implements UserService {
         user.setRole(CommonConstants.ROLE_USER);
         user.setStatus(CommonConstants.STATUS_NORMAL);
         user.setWarningCount(0);
-        user.setVipType("NORMAL");
+        // 短信建号（登录自动注册 / 短信注册）同样赠送 3 天体验 VIP（Story 71182788）
+        applyExperienceVip(user);
         userMapper.insert(user);
         return user;
+    }
+
+    /** 新用户赠送 3 天体验 VIP（Story 71182788）：vipType=EXPERIENCE，到期时间 = 当前时间 + 3 天 */
+    private void applyExperienceVip(User user) {
+        user.setVipType("EXPERIENCE");
+        user.setVipExpireTime(LocalDateTime.now().plusDays(3));
     }
 
     private String uniquePhoneUsername(String phone) {

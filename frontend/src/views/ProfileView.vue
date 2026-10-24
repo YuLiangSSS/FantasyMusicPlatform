@@ -1,17 +1,21 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { vipApi } from '@/api/vip'
 import { useUserStore } from '@/stores/user'
 import { useLibraryStore } from '@/stores/library'
+import { useVipStore } from '@/stores/vip'
 import { useToastStore } from '@/stores/toast'
 import { formatDate } from '@/utils/format'
 import { getApiBase, isNative } from '@/utils/platform'
 import AppIcon from '@/components/AppIcon.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
+import VipBadge from '@/components/VipBadge.vue'
 
 const router = useRouter()
 const userStore = useUserStore()
 const library = useLibraryStore()
+const vip = useVipStore()
 const toast = useToastStore()
 
 const savingProfile = ref(false)
@@ -30,6 +34,80 @@ const stats = computed(() => library.stats)
 const joinedAt = computed(() => formatDate(userStore.user?.createTime))
 const isNativeApp = isNative()
 const apiBase = getApiBase()
+
+/* ---------------------------------------------------------------- VIP 会员 */
+const vipBadgeType = computed(() => vip.badgeType)
+const roleLabel = computed(() => {
+  const role = userStore.user?.role
+  if (role === 'ADMIN') return '管理员'
+  if (role === 'TESTER') return '内测账号'
+  return '普通用户'
+})
+const vipStatusText = computed(() => {
+  if (vip.active) return vip.isExperience ? '体验 VIP' : 'VIP 会员'
+  if (vip.isExpired) return 'VIP 已过期'
+  return '未开通 VIP'
+})
+const vipExpireLabel = computed(() => vip.expireTime || '未开通')
+const vipDaysLabel = computed(() => {
+  if (vip.active) return `${vip.remainingDays} 天`
+  if (vip.isExpired) return `已过期 ${vip.expiredDays} 天`
+  return '—'
+})
+
+/* ------------------------------------------------- 内测：免费续费 / 模拟过期 */
+const TESTER_PRESETS = [1, 7, 30, 90, 365]
+const testerDays = ref(30)
+const testerRenewing = ref(false)
+const testerExpiring = ref(false)
+const testerDaysText = computed(() => {
+  const value = Math.round(Number(testerDays.value))
+  if (!Number.isFinite(value)) return 30
+  return Math.min(3650, Math.max(1, value))
+})
+
+function normalizeTesterDays() {
+  testerDays.value = testerDaysText.value
+}
+
+function pickTesterDays(days) {
+  testerDays.value = days
+}
+
+async function renewForTest() {
+  if (testerRenewing.value || testerExpiring.value) return
+  normalizeTesterDays()
+  testerRenewing.value = true
+  try {
+    const status = await vipApi.testRenew(testerDaysText.value)
+    if (status) vip.applyStatus(status)
+    toast.success(`已免费续费 ${testerDaysText.value} 天，${status?.remainingText || '会员权益已更新'}`)
+    await userStore.fetchMe()
+    await vip.fetchStatus()
+  } catch (e) {
+    toast.error(e.message || '续费测试失败')
+  } finally {
+    testerRenewing.value = false
+  }
+}
+
+async function expireForTest() {
+  if (testerRenewing.value || testerExpiring.value) return
+  testerExpiring.value = true
+  try {
+    const status = await vipApi.testExpire()
+    if (status) vip.applyStatus(status)
+    await userStore.fetchMe()
+    await vip.fetchStatus()
+    // 强制弹出全局「VIP 已过期」询问弹窗（App.vue 挂载 VipExpiryPrompt）
+    vip.maybePromptExpired(true)
+    toast.info('已模拟 VIP 过期，已弹出续费询问')
+  } catch (e) {
+    toast.error(e.message || '模拟过期失败')
+  } finally {
+    testerExpiring.value = false
+  }
+}
 
 const maskedPhone = computed(() => maskPhone(userStore.user?.phone))
 const maskedEmail = computed(() => maskEmail(userStore.user?.email))
@@ -50,6 +128,7 @@ function maskEmail(email) {
 function changeServer() {
   userStore.clear()
   library.reset()
+  vip.reset()
   router.push('/setup')
 }
 
@@ -115,6 +194,7 @@ async function onFileChange(event) {
 async function logout() {
   await userStore.logout()
   library.reset()
+  vip.reset()
   toast.success('已退出登录')
   router.push('/')
 }
@@ -123,6 +203,9 @@ onMounted(async () => {
   const user = await userStore.fetchMe()
   fillForm(user || userStore.user)
   library.loadStats()
+  // 先用用户信息本地推导 VIP 状态，再拉取精确状态（剩余天数/过期天数/内测身份）
+  vip.applyStatusFromUser(user || userStore.user)
+  vip.fetchStatus()
 })
 </script>
 
@@ -137,7 +220,7 @@ onMounted(async () => {
       <div class="profile-grid">
         <!-- 左侧名片 -->
         <aside class="profile-card glass">
-          <div class="avatar-wrap" @click="pickAvatar">
+          <div class="avatar-wrap" :class="{ 'is-vip': vip.active }" @click="pickAvatar">
             <UserAvatar :src="userStore.avatar" :name="userStore.displayName" :size="112" ring />
             <span class="avatar-mask">
               <AppIcon name="camera" :size="20" />
@@ -146,7 +229,10 @@ onMounted(async () => {
             <input ref="fileInput" type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden @change="onFileChange" />
           </div>
 
-          <h2 class="card-name">{{ userStore.displayName }}</h2>
+          <div class="card-name-row">
+            <h2 class="card-name">{{ userStore.displayName }}</h2>
+            <VipBadge v-if="vipBadgeType" :type="vipBadgeType" size="md" />
+          </div>
           <p class="card-username">@{{ userStore.user?.username }}</p>
           <p class="card-signature">{{ userStore.user?.signature || '这个人还没有留下签名，先听首歌吧～' }}</p>
 
@@ -167,7 +253,7 @@ onMounted(async () => {
 
           <div class="card-meta">
             <div><span>用户名</span><strong>{{ userStore.user?.username }}</strong></div>
-            <div><span>角色</span><strong>{{ userStore.user?.role === 'ADMIN' ? '管理员' : '普通用户' }}</strong></div>
+            <div><span>角色</span><strong>{{ roleLabel }}</strong></div>
             <div><span>加入时间</span><strong>{{ joinedAt || '—' }}</strong></div>
             <div><span>账号状态</span><strong class="ok">正常</strong></div>
           </div>
@@ -217,6 +303,46 @@ onMounted(async () => {
             <div class="form-actions">
               <button class="btn btn-primary btn-sm" :disabled="savingProfile" @click="saveProfile">
                 {{ savingProfile ? '保存中…' : '保存修改' }}
+              </button>
+            </div>
+          </section>
+
+          <!-- VIP 会员信息卡 -->
+          <section class="form-card glass vip-info-card">
+            <header class="form-head">
+              <div>
+                <h3>VIP 会员</h3>
+                <p>会员身份、到期时间与续费入口</p>
+              </div>
+              <AppIcon name="crown" :size="18" class="form-icon form-icon-gold" />
+            </header>
+
+            <div class="vip-info-body">
+              <div class="vip-info-status">
+                <span class="vip-info-mark"><AppIcon name="crown" :size="20" /></span>
+                <div class="vip-info-meta">
+                  <div class="vip-info-title">
+                    <strong>{{ vipStatusText }}</strong>
+                    <VipBadge v-if="vipBadgeType" :type="vipBadgeType" size="sm" />
+                  </div>
+                  <p>{{ vip.remainingText }}</p>
+                </div>
+              </div>
+
+              <div class="vip-info-grid">
+                <div>
+                  <em>到期时间</em>
+                  <strong>{{ vipExpireLabel }}</strong>
+                </div>
+                <div>
+                  <em>会员剩余</em>
+                  <strong>{{ vipDaysLabel }}</strong>
+                </div>
+              </div>
+
+              <button class="btn btn-gold vip-info-btn" @click="router.push('/vip')">
+                <AppIcon name="gem" :size="16" />
+                {{ vip.active ? '立即续费' : '开通 VIP' }}
               </button>
             </div>
           </section>
@@ -278,6 +404,67 @@ onMounted(async () => {
               <button class="btn btn-ghost btn-sm" @click="changeServer">修改服务器地址</button>
             </div>
             <p class="server-hint">修改服务器后需要重新登录（登录状态与服务器绑定）。</p>
+          </section>
+
+          <!-- 内测：VIP 续费测试（仅 TESTER 可见） -->
+          <section v-if="vip.status?.isTester" class="form-card glass tester-card">
+            <header class="form-head">
+              <div>
+                <h3>VIP 续费测试（仅内测账号）</h3>
+                <p>免费叠加会员天数，或模拟会员过期以验证全局过期提醒；数据会真实写入当前账号</p>
+              </div>
+              <AppIcon name="settings" :size="18" class="form-icon form-icon-gold" />
+            </header>
+
+            <div class="tester-body">
+              <div class="tester-field">
+                <label class="field-label">续费天数（1 - 3650）</label>
+                <div class="tester-input-line">
+                  <input
+                    v-model.number="testerDays"
+                    class="input tester-input"
+                    type="number"
+                    inputmode="numeric"
+                    min="1"
+                    max="3650"
+                    step="1"
+                    @blur="normalizeTesterDays"
+                  />
+                  <span class="tester-unit">天</span>
+                </div>
+              </div>
+
+              <div class="tester-chips">
+                <button
+                  v-for="day in TESTER_PRESETS"
+                  :key="day"
+                  class="chip"
+                  :class="{ active: Number(testerDays) === day }"
+                  @click="pickTesterDays(day)"
+                >
+                  {{ day }} 天
+                </button>
+              </div>
+
+              <div class="tester-actions">
+                <button class="btn btn-gold" :disabled="testerRenewing || testerExpiring" @click="renewForTest">
+                  <AppIcon name="plus" :size="16" />
+                  {{ testerRenewing ? '续费中…' : `免费续费 ${testerDaysText} 天` }}
+                </button>
+                <button
+                  class="btn btn-tester-danger"
+                  :disabled="testerRenewing || testerExpiring"
+                  @click="expireForTest"
+                >
+                  <AppIcon name="clock" :size="16" />
+                  {{ testerExpiring ? '处理中…' : '模拟 VIP 过期' }}
+                </button>
+              </div>
+
+              <p class="tester-hint">
+                提示：模拟过期后会强制弹出「VIP 已过期」询问弹窗，用于验证续费引导流程（课程演示，不会产生真实扣费）。
+              </p>
+            </div>
           </section>
         </div>
       </div>
@@ -592,6 +779,246 @@ select.input {
 
   .form-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+/* ------------------------------------------------------------ VIP 会员 */
+.avatar-wrap.is-vip {
+  box-shadow:
+    0 0 0 2px #f5d76e,
+    0 0 0 6px rgba(245, 215, 110, 0.16),
+    0 0 34px rgba(245, 215, 110, 0.3);
+}
+
+.card-name-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 18px;
+}
+
+.card-name-row .card-name {
+  margin-top: 0;
+}
+
+.form-icon-gold {
+  color: #f5d76e;
+}
+
+.btn-gold {
+  color: #2a1c02;
+  font-weight: 700;
+  background: linear-gradient(135deg, #fde68a 0%, #f5d76e 46%, #fbbf24 100%);
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  box-shadow:
+    0 10px 30px -12px rgba(245, 215, 110, 0.7),
+    inset 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+
+.btn-gold:hover {
+  transform: translateY(-2px);
+  box-shadow:
+    0 16px 40px -14px rgba(245, 215, 110, 0.85),
+    inset 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+
+/* VIP 信息卡 */
+.vip-info-card {
+  border-color: rgba(245, 215, 110, 0.28);
+  background:
+    radial-gradient(110% 90% at 100% 0%, rgba(245, 215, 110, 0.12), transparent 58%),
+    rgba(255, 255, 255, 0.035);
+}
+
+.vip-info-body {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.vip-info-status {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.vip-info-mark {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 13px;
+  color: #2a1c02;
+  background: linear-gradient(135deg, #fde68a, #f5d76e 48%, #fbbf24);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.28) inset,
+    0 12px 28px -14px rgba(245, 215, 110, 0.8);
+}
+
+.vip-info-meta {
+  min-width: 0;
+}
+
+.vip-info-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.vip-info-title strong {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.vip-info-meta p {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--text-faint);
+}
+
+.vip-info-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid rgba(245, 215, 110, 0.16);
+  background: rgba(245, 215, 110, 0.045);
+}
+
+.vip-info-grid div {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.vip-info-grid em {
+  font-style: normal;
+  font-size: 11px;
+  color: var(--text-faint);
+}
+
+.vip-info-grid strong {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-dim);
+  word-break: break-all;
+}
+
+.vip-info-btn {
+  align-self: flex-start;
+  min-width: 168px;
+}
+
+/* 内测续费测试 */
+.tester-card {
+  border-color: rgba(245, 215, 110, 0.2);
+  background:
+    radial-gradient(110% 90% at 100% 0%, rgba(245, 215, 110, 0.08), transparent 60%),
+    rgba(255, 255, 255, 0.03);
+}
+
+.tester-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.tester-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tester-input-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 260px;
+}
+
+.tester-input {
+  text-align: center;
+  font-weight: 700;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tester-unit {
+  flex-shrink: 0;
+  font-size: 12.5px;
+  color: var(--text-faint);
+}
+
+.tester-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tester-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.tester-actions .btn {
+  height: 44px;
+}
+
+.btn-tester-danger {
+  color: #fecdd3;
+  background: linear-gradient(115deg, rgba(251, 113, 133, 0.2), rgba(244, 114, 182, 0.14));
+  border: 1px solid rgba(251, 113, 133, 0.4);
+}
+
+.btn-tester-danger:hover:not(:disabled) {
+  transform: translateY(-2px);
+  background: linear-gradient(115deg, rgba(251, 113, 133, 0.3), rgba(244, 114, 182, 0.2));
+}
+
+.tester-hint {
+  font-size: 11.5px;
+  line-height: 1.75;
+  color: var(--text-faint);
+}
+
+@media (max-width: 640px) {
+  .vip-info-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .vip-info-btn {
+    width: 100%;
+    height: 46px;
+  }
+
+  .vip-info-title strong {
+    font-size: 15px;
+  }
+
+  .tester-input-line {
+    max-width: 100%;
+  }
+
+  .tester-chips .chip {
+    height: 40px;
+    padding: 0 16px;
+  }
+
+  .tester-actions {
+    flex-direction: column;
+  }
+
+  .tester-actions .btn {
+    width: 100%;
+    height: 46px;
   }
 }
 </style>

@@ -29,6 +29,25 @@ CREATE TABLE IF NOT EXISTS `t_user`
   DEFAULT CHARSET = utf8mb4
   COLLATE = utf8mb4_unicode_ci COMMENT ='用户表';
 
+-- VIP 会员订单表（VIP 会员与模拟支付体系）
+CREATE TABLE IF NOT EXISTS `t_vip_order`
+(
+    `id`          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `order_no`    VARCHAR(40)     NOT NULL COMMENT '订单号',
+    `user_id`     BIGINT UNSIGNED NOT NULL,
+    `plan_id`     BIGINT          NOT NULL,
+    `plan_name`   VARCHAR(40)     NOT NULL,
+    `days`        INT             NOT NULL,
+    `price`       DECIMAL(10, 2)  NOT NULL,
+    `status`      VARCHAR(20)     NOT NULL DEFAULT 'PENDING' COMMENT 'PENDING/PAID/CANCELLED',
+    `pay_method`  VARCHAR(20)              DEFAULT NULL COMMENT 'MOCK',
+    `create_time` DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `pay_time`    DATETIME                 DEFAULT NULL,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_order_no` (`order_no`),
+    KEY `idx_user_time` (`user_id`, `create_time`)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT ='VIP 订单表';
+
 -- 消息通知偏好（后续「消息接收管理」故事使用）
 CREATE TABLE IF NOT EXISTS `t_user_settings`
 (

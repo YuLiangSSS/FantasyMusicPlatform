@@ -1,0 +1,33 @@
+package com.fantasy.user.dto;
+
+import lombok.Data;
+
+import java.io.Serializable;
+import java.math.BigDecimal;
+
+/**
+ * VIP 套餐（服务端静态常量，不落库）
+ */
+@Data
+public class VipPlanVO implements Serializable {
+
+    private Long id;
+
+    private String name;
+
+    private Integer days;
+
+    private BigDecimal price;
+
+    /** 划线价 = 现价 * 1.25，按分四舍五入 */
+    private BigDecimal originPrice;
+
+    /** 角标：尝鲜 / 热门 / 超值 / 最划算 */
+    private String badge;
+
+    /** 是否推荐 */
+    private Boolean recommended;
+
+    /** 一句话权益说明 */
+    private String desc;
+}

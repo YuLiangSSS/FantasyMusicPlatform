@@ -9,11 +9,14 @@ import MiniPlayer from '@/components/MiniPlayer.vue'
 import FullPlayer from '@/components/FullPlayer.vue'
 import ToastHost from '@/components/ToastHost.vue'
 import AddToPlaylistModal from '@/components/AddToPlaylistModal.vue'
+import VipPayDialog from '@/components/VipPayDialog.vue'
+import VipExpiryPrompt from '@/components/VipExpiryPrompt.vue'
 import { useUserStore } from '@/stores/user'
 import { useLibraryStore } from '@/stores/library'
 import { usePlayerStore } from '@/stores/player'
 import { usePreviewStore } from '@/stores/preview'
 import { useToastStore } from '@/stores/toast'
+import { useVipStore } from '@/stores/vip'
 import { isNative } from '@/utils/platform'
 
 const route = useRoute()
@@ -23,8 +26,28 @@ const library = useLibraryStore()
 const player = usePlayerStore()
 const preview = usePreviewStore()
 const toast = useToastStore()
+const vip = useVipStore()
 
 const isAuthLayout = computed(() => Boolean(route.meta.authLayout))
+
+/** 登录态 / 用户信息变化时同步 VIP 状态：先本地推算保证首屏铭牌，再拉权威状态并判断是否需要弹出过期续费提醒 */
+function syncVipState() {
+  if (!userStore.isLoggedIn) {
+    vip.reset()
+    return
+  }
+  vip.applyStatusFromUser(userStore.user)
+  vip.fetchPlans()
+  vip.fetchStatus().then(() => vip.maybePromptExpired())
+}
+
+watch(() => userStore.token, () => syncVipState())
+watch(
+  () => [userStore.user?.id, userStore.user?.vipType, userStore.user?.vipExpireTime].join('|'),
+  () => {
+    if (userStore.isLoggedIn) syncVipState()
+  }
+)
 
 // 卡片试听与全局播放器、全屏播放页、路由切换互斥
 watch(
@@ -47,6 +70,7 @@ watch(
 function onUnauthorized() {
   userStore.clear()
   library.reset()
+  vip.reset()
   toast.info('登录状态已过期，请重新登录')
   router.push({ name: 'login', query: { redirect: router.currentRoute.value.fullPath } })
 }
@@ -94,7 +118,10 @@ onMounted(async () => {
   }
   if (userStore.token) {
     await userStore.fetchMe()
-    if (userStore.isLoggedIn) library.loadAll()
+    if (userStore.isLoggedIn) {
+      library.loadAll()
+      syncVipState()
+    }
   }
 })
 
@@ -116,6 +143,8 @@ onBeforeUnmount(() => {
     <MiniPlayer v-if="!isAuthLayout" />
     <FullPlayer v-if="player.fullscreen" />
     <AddToPlaylistModal />
+    <VipPayDialog v-model="vip.payOpen" />
+    <VipExpiryPrompt v-model="vip.expiryPromptOpen" />
     <ToastHost />
   </div>
 </template>
