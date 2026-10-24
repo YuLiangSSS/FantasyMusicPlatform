@@ -1,0 +1,221 @@
+# -*- coding: utf-8 -*-
+"""创建/准备本轮演示账号与论坛演示数据（幂等，可重复执行）
+
+新增两个账号：
+- VIP 账号（2 天 VIP）：vip_member / vip123456
+- 内测账号（role=TESTER，个人主页最下方有「VIP 续费测试」按钮，可免费任意续费、可模拟过期）：
+  internal_test / test123456
+
+说明：
+- 账号通过网关的注册接口创建（密码 BCrypt 由后端生成）；
+- VIP 状态与 TESTER 角色通过 MySQL 直接写入（仅本地演示环境使用 docker exec fantasy-mysql）；
+- 重复执行会把 VIP 账号的到期时间刷新为「当前时间 + 2 天」，方便重新演示；
+- `--with-forum-demo`（默认开启）会以两个账号发布少量歌曲乐评/楼中楼/点赞，方便展示论坛；
+- 账号密码不会写进登录页面，仅在本脚本输出与本机交付说明中体现。
+"""
+import argparse
+import json
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+
+BASE = "http://127.0.0.1:8080"
+MYSQL_CONTAINER = "fantasy-mysql"
+MYSQL_ROOT_PASSWORD = "Fantasy@2026"
+DB_NAME = "fantasy_music"
+
+VIP_USER = {
+    "username": "vip_member",
+    "password": "vip123456",
+    "nickname": "星河 VIP",
+    "email": "vip_member@demo.fm",
+    "vip_days": 2,
+    "role": "USER",
+}
+TEST_USER = {
+    "username": "internal_test",
+    "password": "test123456",
+    "nickname": "幻乐内测员",
+    "email": "internal_test@demo.fm",
+    "vip_days": 365,
+    "role": "TESTER",
+}
+
+sys.stdout.reconfigure(encoding="utf-8")
+
+
+def call(method, path, body=None, token=None, expect_ok=True):
+    data = json.dumps(body).encode("utf-8") if body is not None else None
+    req = urllib.request.Request(BASE + path, data=data, method=method)
+    req.add_header("Content-Type", "application/json")
+    if token:
+        req.add_header("Authorization", "Bearer " + token)
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        try:
+            payload = json.loads(e.read().decode("utf-8"))
+        except Exception:
+            payload = {"code": e.code, "message": "HTTP %s" % e.code}
+    if expect_ok and payload.get("code") != 200:
+        raise RuntimeError("%s %s -> %s" % (method, path, payload))
+    return payload
+
+
+def mysql_exec(sql):
+    cmd = [
+        "docker", "exec", MYSQL_CONTAINER, "mysql",
+        "-uroot", "-p" + MYSQL_ROOT_PASSWORD, "-N", "-e", sql,
+    ]
+    proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if proc.returncode != 0:
+        raise RuntimeError("MySQL 执行失败: %s\n%s" % (sql, proc.stderr.strip()))
+    return proc.stdout.strip()
+
+
+def login(username, password):
+    try:
+        payload = call("POST", "/api/auth/login", {"account": username, "password": password})
+        return payload["data"]
+    except RuntimeError:
+        return None
+
+
+def ensure_account(cfg):
+    """注册账号（已存在则登录），返回登录 token。"""
+    session = login(cfg["username"], cfg["password"])
+    if session:
+        print("  账号已存在：%-14s（登录成功）" % cfg["username"])
+        return session["token"], False
+
+    reg = call("POST", "/api/auth/register", {
+        "username": cfg["username"],
+        "password": cfg["password"],
+        "nickname": cfg["nickname"],
+        "email": cfg["email"],
+    })
+    print("  已注册账号：%-14s" % cfg["username"])
+    return reg["data"]["token"], True
+
+
+def apply_db_state(cfg):
+    sql = (
+        "UPDATE `{db}`.`t_user` SET `vip_type`='VIP', "
+        "`vip_expire_time`=DATE_ADD(NOW(), INTERVAL {days} DAY), `role`='{role}' "
+        "WHERE `username`='{name}';"
+    ).format(db=DB_NAME, days=cfg["vip_days"], role=cfg["role"], name=cfg["username"])
+    mysql_exec(sql)
+    row = mysql_exec(
+        "SELECT `id`,`username`,`role`,`vip_type`,DATE_FORMAT(`vip_expire_time`,'%Y-%m-%d %H:%i:%s') "
+        "FROM `{db}`.`t_user` WHERE `username`='{name}';".format(db=DB_NAME, name=cfg["username"])
+    )
+    print("  数据库状态：%s" % row)
+
+
+def ensure_vip_accounts():
+    result = {}
+    for cfg in (VIP_USER, TEST_USER):
+        print("\n>> 准备账号 %s" % cfg["username"])
+        token, created = ensure_account(cfg)
+        apply_db_state(cfg)
+        result[cfg["username"]] = token
+    return result
+
+
+def seed_forum_demo(tokens):
+    """以两个演示账号发布少量歌曲论坛内容（幂等：先检查是否已有本人评论）。"""
+    print("\n>> 准备歌曲论坛演示数据")
+    comments = [
+        (VIP_USER["username"], 1, "凌晨两点听这首歌，像是把整片星海装进了耳机。"),
+        (TEST_USER["username"], 1, "同感，副歌一进来鸡皮疙瘩都起来了。"),
+        (VIP_USER["username"], 3, "通勤路上循环了一整周，低音一响整个世界都安静了。"),
+        (TEST_USER["username"], 65, "本地珍藏版本的音质更透，推荐戴耳机听。"),
+    ]
+    posted = {}
+    for username, song_id, content in comments:
+        token = tokens[username]
+        listing = call("GET", "/api/library/comments?songId=%d&page=1&size=50" % song_id, token=token)
+        data = listing.get("data") or {}
+        records = data.get("records") or []
+        mine_exists = any(
+            c.get("userId") and c.get("mine") and c.get("content", "").startswith(content[:6])
+            for c in records
+        )
+        if mine_exists:
+            print("  [跳过] %s 已评论过歌曲 %d" % (username, song_id))
+            continue
+        created = call("POST", "/api/library/comments", {
+            "songId": song_id, "content": content,
+        }, token=token)
+        comment = created.get("data") or {}
+        posted[(username, song_id)] = comment
+        print("  [发布] %s -> 歌曲 %d：%s" % (username, song_id, content[:18] + "…"))
+        time.sleep(0.3)
+
+    # 楼中楼 + 点赞：内测账号回复 VIP 账号在歌曲 1 的评论
+    vip_root = posted.get((VIP_USER["username"], 1))
+    if vip_root and vip_root.get("userId"):
+        call("POST", "/api/library/comments", {
+            "songId": 1,
+            "content": "握手！把夜晚听成星海的人都是同类。",
+            "rootId": vip_root["id"],
+            "replyToUserId": vip_root["userId"],
+        }, token=tokens[TEST_USER["username"]])
+        call("POST", "/api/library/comments/%d/like" % vip_root["id"], token=tokens[TEST_USER["username"]])
+        print("  [互动] 内测账号回复并点赞了歌曲 1 的乐评")
+
+    # 列表回读校验
+    check = call("GET", "/api/library/comments?songId=1&page=1&size=10", token=tokens[VIP_USER["username"]])
+    data = check.get("data") or {}
+    print("  歌曲 1 评论总数：%s（根评论 %s 条）" % (data.get("total"), len(data.get("records") or [])))
+
+
+def verify(tokens):
+    print("\n>> 校验账号状态")
+    vip = call("GET", "/api/user/vip/status", token=tokens[VIP_USER["username"]])["data"]
+    print("  vip_member      : vipType=%s active=%s remainingDays=%s isTester=%s"
+          % (vip.get("vipType"), vip.get("active"), vip.get("remainingDays"), vip.get("isTester")))
+    tester = call("GET", "/api/user/vip/status", token=tokens[TEST_USER["username"]])["data"]
+    print("  internal_test   : vipType=%s active=%s remainingDays=%s isTester=%s"
+          % (tester.get("vipType"), tester.get("active"), tester.get("remainingDays"), tester.get("isTester")))
+    if not vip.get("active") or vip.get("isTester"):
+        raise RuntimeError("VIP 账号状态异常")
+    if not tester.get("isTester"):
+        raise RuntimeError("内测账号 role=TESTER 未生效")
+
+    # 内测续费测试通道冒烟：免费续 1 天，然后用 SQL 把到期时间恢复到 365 天，避免影响演示观感
+    renewed = call("POST", "/api/user/vip/test/renew", {"days": 1}, token=tokens[TEST_USER["username"]])["data"]
+    print("  内测免费续费 1 天：remainingDays=%s" % renewed.get("remainingDays"))
+    apply_db_state(TEST_USER)
+    reset = call("GET", "/api/user/vip/status", token=tokens[TEST_USER["username"]])["data"]
+    print("  内测演示天数已复位：remainingDays=%s" % reset.get("remainingDays"))
+
+
+def main():
+    parser = argparse.ArgumentParser(description="创建 VIP / 内测演示账号")
+    parser.add_argument("--skip-forum-demo", action="store_true", help="不写入论坛演示评论")
+    args = parser.parse_args()
+
+    print("=" * 74)
+    print("幻乐 Fantasy Music · 演示账号初始化")
+    print("=" * 74)
+
+    tokens = ensure_vip_accounts()
+    verify(tokens)
+    if not args.skip_forum_demo:
+        seed_forum_demo(tokens)
+
+    print("\n" + "=" * 74)
+    print("完成。演示账号如下（不要在登录页展示，仅供本机测试使用）：")
+    print("  普通账号（已有） : fantasy        / fantasy123")
+    print("  VIP 账号（2 天） : vip_member     / vip123456")
+    print("  内测账号         : internal_test  / test123456")
+    print("  内测账号进入「我的 → 个人中心」页面最下方，可使用「VIP 续费测试」免费续费或模拟过期。")
+    print("=" * 74)
+
+
+if __name__ == "__main__":
+    main()
