@@ -1,0 +1,134 @@
+# 数据库初始化与重置（MySQL + Redis）
+
+项目的数据分两部分：
+
+| 存储 | 内容 | 说明 |
+| --- | --- | --- |
+| MySQL（容器 `fantasy-mysql`，端口 3307） | 用户、收藏、歌单、播放记录、评论、VIP 订单、通知设置等 10 张表 | 有表结构，可导出建库脚本 |
+| Redis（容器 `fantasy-redis`，端口 6380） | 曲库索引、播放量排行、热搜、推荐缓存、JWT 黑名单等 | 无 schema，属于可重建数据；曲库源头是 `catalog.json` |
+
+## 一、MySQL 建库脚本
+
+[`mysql-schema.sql`](mysql-schema.sql) 由 `mysqldump --no-data` 生成，包含：
+
+- `CREATE DATABASE IF NOT EXISTS fantasy_music`
+- 10 张表的 `CREATE TABLE`（含索引、外键、注释）
+- 每次导入前会 `DROP TABLE IF EXISTS`，可重复执行
+
+手动导入（只建表，不写演示数据）：
+
+```powershell
+cmd /c "docker exec -i fantasy-mysql mysql -uroot -pFantasy@2026 < database\mysql-schema.sql"
+```
+
+> 服务启动时本身也会执行 `spring.sql.init.mode: always` 和各自的 `db/schema.sql`，所以“删库 → 重启后端”也会自动建表。`mysql-schema.sql` 主要用于手工建库、换机器、或想先看清楚表结构。
+
+## 二、Redis 初始化
+
+Redis 没有“建库脚本”，因为曲库数据不是手写 SQL，而是：
+
+```
+backend/fantasy-music-service/src/main/resources/data/catalog.json
+        ↓ music-service 启动时 seed-enabled=true
+Redis 里的 fantasy:music:* 索引 / 排行 / 热搜
+```
+
+所以初始化/重置 Redis 的方式是：
+
+```powershell
+# 清空 Redis，并以 dev profile 重启 music-service，让它重新导入 catalog.json
+scripts\reset-db.ps1 -Mode Redis
+```
+
+> `scripts\reseed-catalog.ps1` 是给 Nacos 全量模式用的旧脚本，不会自动加 `dev` profile；本地 dev-lite 请统一使用 `reset-db.ps1 -Mode Redis`。
+
+用户收藏、歌单等真实数据在 MySQL 里，不在 Redis；清空 Redis 只会丢失缓存/登录黑名单等可重建数据。
+
+## 三、一键重置（推荐）
+
+```powershell
+# 全量重置：清空 MySQL + Redis，重建表，恢复演示账号/歌单/论坛数据
+scripts\reset-db.ps1 -Mode Full
+
+# 跳过交互确认（脚本/CI）
+scripts\reset-db.ps1 -Mode Full -Force
+
+# 只刷新 VIP / 内测演示账号，不清空其他数据
+scripts\reset-db.ps1 -Mode Vip
+
+# 只重置 Redis 曲库索引
+scripts\reset-db.ps1 -Mode Redis
+
+# 只重建空库，不写演示数据
+scripts\reset-db.ps1 -Mode Full -SkipSeed
+```
+
+`Full` 的执行流程：
+
+1. 停止后端（`scripts\stop-backend.ps1`）；
+2. 启动 `fantasy-mysql` / `fantasy-redis`；
+3. `DROP DATABASE fantasy_music` 后重新 `CREATE DATABASE`；
+4. `FLUSHDB` 清空 Redis；
+5. `scripts\start-dev.ps1` 启动 4 个服务（启动时自动建表，music-service 自动导入曲库）；
+6. 依次执行 `seed_demo_data.py`（fantasy 账号、收藏、歌单、播放记录）和 `seed_vip_accounts.py`（VIP/内测账号、论坛演示数据）。
+
+> `Full` 是破坏性操作。执行前建议先备份：
+> ```powershell
+> scripts\export-db.ps1
+> ```
+
+## 四、VIP 过期了怎么重置
+
+VIP 有效期存在 MySQL 的 `t_user` 表：
+
+- `vip_type`：`NORMAL` / `EXPERIENCE` / `VIP`
+- `vip_expire_time`：到期时间
+
+推荐做法（不重置整库）：
+
+```powershell
+scripts\reset-db.ps1 -Mode Vip
+```
+
+它实际执行的是 `python scripts\seed_vip_accounts.py`，效果：
+
+- `vip_member` / `vip123456`：`VIP`，到期时间 = 当前时间 + 2 天
+- `internal_test` / `test123456`：`TESTER` + `VIP`，到期时间 = 当前时间 + 365 天
+- 同时幂等补齐论坛演示评论，不影响其他用户和歌单
+
+也可以手动 SQL 给任意账号续期：
+
+```sql
+USE fantasy_music;
+UPDATE t_user
+SET vip_type = 'VIP',
+    vip_expire_time = DATE_ADD(NOW(), INTERVAL 7 DAY)
+WHERE username = 'fantasy';
+```
+
+如果只是演示“VIP 过期”效果：登录 `internal_test`，在「我的 → 个人中心」最下方有「VIP 续费测试」面板，可以一键模拟过期或免费续费，不需要动数据库。
+
+## 五、备份与还原
+
+```powershell
+# 导出完整 MySQL 快照（含结构和数据）到 database\backup\
+scripts\export-db.ps1
+
+# 只重新生成建库脚本
+scripts\export-db.ps1 -SchemaOnly
+```
+
+还原完整快照：
+
+```powershell
+cmd /c "docker exec -i fantasy-mysql mysql -uroot -pFantasy@2026 < database\backup\fantasy_music_YYYYMMDD-HHmmss.sql"
+```
+
+Redis 不需要备份：它保存的是可重建的曲库索引和缓存；需要时用 `reset-db.ps1 -Mode Redis` 重新生成即可。
+
+## 六、Docker 注意事项
+
+- MySQL 数据在容器卷里，`docker stop` / `docker start` **不会**丢数据；Docker Desktop 崩溃后重新 `start-dev` 即可恢复。
+- 不要执行 `docker rm -f fantasy-mysql`、`docker rm -v fantasy-mysql` 或 `docker volume prune`，否则可能连同数据卷一起删除。需要“重置”时用本目录的脚本。
+- `start-infra.ps1` 新建容器时已使用命名卷 `fantasy_mysql_data` / `fantasy_redis_data`（仅对之后新建的容器生效；已存在的容器仍使用原来的卷）。
+- 如果确实要删除容器重建，先执行 `scripts\export-db.ps1` 备份，再重建容器并导入快照。

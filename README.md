@@ -215,6 +215,20 @@ python scripts\verify_nacos_config.py          # Nacos 配置/注册校验
 cd frontend; node scripts\e2e_new_features.mjs # 新功能端到端验收（Playwright，桌面 + 手机，50 项断言）
 ```
 
+### 5.1 数据库初始化 / 重置
+
+- MySQL 建库脚本：`database/mysql-schema.sql`（10 张表的结构）；Redis 没有 schema，曲库索引由 music-service 从 `catalog.json` 自动重建。
+- 一键脚本：
+
+```powershell
+scripts\reset-db.ps1 -Mode Full    # 清空 MySQL + Redis 并恢复演示数据（需输入 YES 确认）
+scripts\reset-db.ps1 -Mode Vip     # VIP 过期时只刷新 vip_member / internal_test，不清空数据
+scripts\reset-db.ps1 -Mode Redis   # 只清空 Redis 并重新导入曲库索引
+scripts\export-db.ps1              # 重置前备份 MySQL（结构 + 数据）
+```
+
+详细说明、Docker 数据卷注意事项和还原命令见 `database/README.md`。
+
 ### 6. 安装手机 App（可选）
 
 APK 生成在 `mobile/dist/幻乐-FantasyMusic-v1.0.0.apk`（自签名，包名 `com.fantasy.music`）。

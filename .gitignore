@@ -16,6 +16,7 @@ logs/
 uploaded/
 uploads/
 *.log
+database/backup/
 
 # ---- IDE ----
 .idea/

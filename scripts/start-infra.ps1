@@ -4,7 +4,7 @@ $ErrorActionPreference = "Stop"
 Write-Host ">> 启动 Redis (6380，容器 fantasy-redis) ..." -ForegroundColor Cyan
 $redis = docker ps -a --format "{{.Names}}" | Where-Object { $_ -eq "fantasy-redis" }
 if (-not $redis) {
-    docker run -d --name fantasy-redis -p 6380:6379 redis:latest --appendonly yes | Out-Null
+    docker run -d --name fantasy-redis -p 6380:6379 -v fantasy_redis_data:/data redis:latest --appendonly yes | Out-Null
 } else {
     docker start fantasy-redis | Out-Null
 }
@@ -15,7 +15,9 @@ if (-not $mysql) {
     docker run -d --name fantasy-mysql `
         -e MYSQL_ROOT_PASSWORD=Fantasy@2026 `
         -e MYSQL_DATABASE=fantasy_music `
-        -p 3307:3306 mysql:8.0 `
+        -p 3307:3306 `
+        -v fantasy_mysql_data:/var/lib/mysql `
+        mysql:8.0 `
         --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci | Out-Null
 } else {
     docker start fantasy-mysql | Out-Null
