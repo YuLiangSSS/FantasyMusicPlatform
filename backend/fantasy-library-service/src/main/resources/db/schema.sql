@@ -74,3 +74,37 @@ CREATE TABLE IF NOT EXISTS `t_user_dislike`
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4
   COLLATE = utf8mb4_unicode_ci COMMENT ='用户负反馈（不感兴趣）表';
+
+-- ----------------------------------------------------------------------------
+-- 歌曲论坛（评论区）：t_comment 评论/回复、t_comment_like 点赞
+-- ----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `t_comment`
+(
+    `id`               BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `song_id`          BIGINT UNSIGNED NOT NULL COMMENT '歌曲ID',
+    `user_id`          BIGINT UNSIGNED NOT NULL COMMENT '评论用户ID',
+    `root_id`          BIGINT UNSIGNED          DEFAULT NULL COMMENT '根评论ID，null 表示根评论',
+    `reply_to_user_id` BIGINT UNSIGNED          DEFAULT NULL COMMENT '回复目标用户',
+    `content`          VARCHAR(500)    NOT NULL COMMENT '评论内容（1-500 字）',
+    `like_count`       INT             NOT NULL DEFAULT 0 COMMENT '点赞数',
+    `create_time`      DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `update_time`      DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    KEY `idx_song_root_time` (`song_id`, `root_id`, `create_time`),
+    KEY `idx_user` (`user_id`)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_unicode_ci COMMENT ='歌曲评论/论坛';
+
+CREATE TABLE IF NOT EXISTS `t_comment_like`
+(
+    `id`          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `comment_id`  BIGINT UNSIGNED NOT NULL COMMENT '评论ID',
+    `user_id`     BIGINT UNSIGNED NOT NULL COMMENT '点赞用户ID',
+    `create_time` DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_comment_user` (`comment_id`, `user_id`),
+    KEY `idx_user` (`user_id`)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_unicode_ci COMMENT ='评论点赞';

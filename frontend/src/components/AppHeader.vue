@@ -3,16 +3,21 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import { useLibraryStore } from '@/stores/library'
+import { useVipStore } from '@/stores/vip'
 import { musicApi } from '@/api/music'
 import { useToastStore } from '@/stores/toast'
 import AppIcon from './AppIcon.vue'
 import UserAvatar from './UserAvatar.vue'
+import VipBadge from './VipBadge.vue'
 
 const router = useRouter()
 const route = useRoute()
 const userStore = useUserStore()
 const libraryStore = useLibraryStore()
+const vip = useVipStore()
 const toast = useToastStore()
+
+const vipBadgeType = computed(() => vip.badgeType)
 
 const scrolled = ref(false)
 const searchRef = ref(null)
@@ -144,6 +149,7 @@ onBeforeUnmount(() => {
       <nav class="nav">
         <router-link to="/" class="nav-link" :class="{ active: route.name === 'home' }">发现音乐</router-link>
         <router-link to="/library" class="nav-link" :class="{ active: route.name === 'library' }">我的音乐</router-link>
+        <router-link to="/forum" class="nav-link" :class="{ active: ['forum', 'song-forum'].includes(route.name) }">歌曲论坛</router-link>
         <router-link to="/artist/1" class="nav-link" :class="{ active: route.name === 'artist' }">音乐人</router-link>
       </nav>
 
@@ -192,20 +198,37 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="actions">
+        <router-link
+          v-if="userStore.isLoggedIn"
+          to="/vip"
+          class="vip-entry"
+          :class="{ active: vip.active }"
+          :title="vip.active ? `VIP 会员 · ${vip.remainingText}` : '开通 VIP 会员'"
+        >
+          <AppIcon name="crown" :size="16" />
+          <span class="vip-entry-text">{{ vip.active ? 'VIP' : '开通VIP' }}</span>
+        </router-link>
         <router-link to="/search" class="mobile-search" aria-label="搜索">
           <AppIcon name="search" :size="19" />
         </router-link>
         <template v-if="userStore.isLoggedIn">
           <div ref="userMenuRef" class="user-menu">
-            <button class="user-trigger" @click="menuOpen = !menuOpen">
+            <button class="user-trigger" :class="{ 'is-vip': vip.active }" @click="menuOpen = !menuOpen">
               <UserAvatar :src="userStore.avatar" :name="userStore.displayName" :size="34" />
               <span class="user-name">{{ userStore.displayName }}</span>
+              <VipBadge v-if="vipBadgeType" :type="vipBadgeType" size="sm" class="header-vip-badge" />
               <AppIcon name="chevron-down" :size="14" class="chev" :class="{ open: menuOpen }" />
             </button>
             <transition name="drop">
               <div v-if="menuOpen" class="menu glass">
                 <router-link to="/profile" class="menu-item" @click="menuOpen = false">
                   <AppIcon name="user" :size="16" /> 个人中心
+                </router-link>
+                <router-link to="/vip" class="menu-item" @click="menuOpen = false">
+                  <AppIcon name="crown" :size="16" /> VIP 会员
+                </router-link>
+                <router-link to="/forum" class="menu-item" @click="menuOpen = false">
+                  <AppIcon name="forum" :size="16" /> 歌曲论坛
                 </router-link>
                 <router-link to="/library" class="menu-item" @click="menuOpen = false">
                   <AppIcon name="heart" :size="16" /> 我的音乐
@@ -475,6 +498,39 @@ onBeforeUnmount(() => {
   flex-shrink: 0;
 }
 
+/* 顶部 VIP 入口：未开通为暗金描边，已开通为金色微光 */
+.vip-entry {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 99px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #e8d79a;
+  background: rgba(245, 215, 110, 0.08);
+  border: 1px solid rgba(245, 215, 110, 0.28);
+  transition: all 0.22s var(--ease);
+}
+
+.vip-entry:hover {
+  color: #fff4cf;
+  background: rgba(245, 215, 110, 0.16);
+  border-color: rgba(245, 215, 110, 0.5);
+  transform: translateY(-1px);
+}
+
+.vip-entry.active {
+  color: #2a1c02;
+  background: linear-gradient(135deg, #fde68a 0%, #f5d76e 46%, #fbbf24 100%);
+  border-color: rgba(255, 255, 255, 0.35);
+  box-shadow:
+    0 6px 22px -10px rgba(245, 215, 110, 0.9),
+    inset 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+
 .mobile-search {
   display: none;
 }
@@ -496,6 +552,22 @@ onBeforeUnmount(() => {
 .user-trigger:hover {
   background: rgba(255, 255, 255, 0.06);
   border-color: var(--line);
+}
+
+/* VIP 用户头像外圈金色描边 */
+.user-trigger.is-vip {
+  border-color: rgba(245, 215, 110, 0.32);
+  background: linear-gradient(120deg, rgba(245, 215, 110, 0.1), rgba(255, 255, 255, 0.02));
+}
+
+.user-trigger.is-vip :deep(.avatar) {
+  box-shadow:
+    0 0 0 2px rgba(245, 215, 110, 0.85),
+    0 0 18px rgba(245, 215, 110, 0.4);
+}
+
+.header-vip-badge {
+  margin-left: -2px;
 }
 
 .user-name {
@@ -578,6 +650,21 @@ onBeforeUnmount(() => {
   }
 }
 
+@media (max-width: 900px) {
+  .header-vip-badge {
+    display: none;
+  }
+
+  .vip-entry {
+    height: 30px;
+    padding: 0 10px;
+  }
+
+  .vip-entry-text {
+    display: none;
+  }
+}
+
 @media (max-width: 760px) {
   .header-inner {
     gap: 10px;
@@ -609,6 +696,14 @@ onBeforeUnmount(() => {
     color: var(--text-dim);
     background: rgba(255, 255, 255, 0.05);
     border: 1px solid var(--line);
+  }
+
+  .vip-entry {
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    justify-content: center;
+    border-radius: 50%;
   }
 
   .user-name {
