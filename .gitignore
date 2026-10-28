@@ -50,3 +50,8 @@ mobile/downloads/
 
 # ---- Docs: keep locally, do not push ----
 docs/
+
+# ---- 课程设计报告生成（仅本地，不推送） ----
+scripts/report_build/
+scripts/_tmp_render/
+assets/report/
