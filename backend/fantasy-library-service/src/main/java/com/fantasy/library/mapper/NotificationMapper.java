@@ -17,6 +17,7 @@ public interface NotificationMapper extends BaseMapper<Notification> {
             SELECT category, COUNT(*) AS cnt
             FROM t_notification
             WHERE receiver_id = #{receiverId} AND is_read = 0
+              AND category IN ('interact', 'system')
             GROUP BY category
             """)
     List<Map<String, Object>> countUnreadGroupByCategory(@Param("receiverId") Long receiverId);

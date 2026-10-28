@@ -44,6 +44,14 @@ public enum ErrorCode {
     EMAIL_TOO_MANY_ATTEMPTS(1026, "验证码错误次数过多，请重新获取"),
     EMAIL_SEND_FAILED(1027, "邮件发送失败，请稍后再试"),
 
+    // 申诉模块
+    APPEAL_NOT_BANNED(1028, "当前账号未被封禁，无需申诉"),
+    APPEAL_REASON_INVALID(1029, "申诉理由需在 10-500 字之间"),
+    APPEAL_PENDING_EXISTS(1030, "已有一条待处理的申诉，请等待审核"),
+    APPEAL_NOT_FOUND(1031, "申诉记录不存在"),
+    APPEAL_ALREADY_HANDLED(1032, "该申诉已处理，不可重复操作"),
+    APPEAL_TARGET_NOT_BANNED(1033, "目标账号未被封禁"),
+
     // 音乐模块
     SONG_NOT_FOUND(2001, "歌曲不存在"),
     ARTIST_NOT_FOUND(2002, "歌手不存在"),

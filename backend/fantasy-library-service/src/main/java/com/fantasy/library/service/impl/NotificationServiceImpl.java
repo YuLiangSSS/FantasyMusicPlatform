@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fantasy.common.exception.BizException;
+import com.fantasy.common.model.NotificationInternalRequest;
 import com.fantasy.common.model.SongVO;
 import com.fantasy.common.model.UserVO;
 import com.fantasy.common.result.ErrorCode;
@@ -12,6 +13,7 @@ import com.fantasy.library.client.MusicGateway;
 import com.fantasy.library.client.UserGateway;
 import com.fantasy.library.constant.NotificationConstants;
 import com.fantasy.library.dto.AnnouncementCreateRequest;
+import com.fantasy.library.dto.AdminTodoCountVO;
 import com.fantasy.library.dto.NotificationCountsVO;
 import com.fantasy.library.dto.NotificationVO;
 import com.fantasy.library.entity.Comment;
@@ -81,9 +83,15 @@ public class NotificationServiceImpl implements NotificationService {
         long pageSize = Math.max(1, Math.min(size, MAX_PAGE_SIZE));
 
         LambdaQueryWrapper<Notification> wrapper = new LambdaQueryWrapper<Notification>()
-                .eq(Notification::getReceiverId, userId)
-                .eq(StringUtils.hasText(category), Notification::getCategory, category)
-                .orderByDesc(Notification::getCreateTime)
+                .eq(Notification::getReceiverId, userId);
+        if (StringUtils.hasText(category)) {
+            wrapper.eq(Notification::getCategory, category);
+        } else {
+            // 普通用户消息列表不包含管理员后台待办（category=admin）
+            wrapper.in(Notification::getCategory,
+                    List.of(NotificationConstants.CATEGORY_INTERACT, NotificationConstants.CATEGORY_SYSTEM));
+        }
+        wrapper.orderByDesc(Notification::getCreateTime)
                 .orderByDesc(Notification::getId);
         Page<Notification> result = notificationMapper.selectPage(new Page<>(current, pageSize), wrapper);
 
@@ -110,9 +118,14 @@ public class NotificationServiceImpl implements NotificationService {
     public void markAllRead(Long userId, String category) {
         LambdaUpdateWrapper<Notification> wrapper = new LambdaUpdateWrapper<Notification>()
                 .eq(Notification::getReceiverId, userId)
-                .eq(Notification::getIsRead, false)
-                .eq(StringUtils.hasText(category), Notification::getCategory, category)
-                .set(Notification::getIsRead, true);
+                .eq(Notification::getIsRead, false);
+        if (StringUtils.hasText(category)) {
+            wrapper.eq(Notification::getCategory, category);
+        } else {
+            wrapper.in(Notification::getCategory,
+                    List.of(NotificationConstants.CATEGORY_INTERACT, NotificationConstants.CATEGORY_SYSTEM));
+        }
+        wrapper.set(Notification::getIsRead, true);
         int updated = notificationMapper.update(null, wrapper);
         log.info("[消息中心] 全部标记已读 userId={} category={} updated={}", userId, category, updated);
     }
@@ -163,6 +176,79 @@ public class NotificationServiceImpl implements NotificationService {
         }
         log.info("[发布公告] adminId={} title={} expireDays={} delivered={}", adminId, title, expireDays, delivered);
         return delivered;
+    }
+
+    // ---------------------------------------------------------------- 跨服务内部接口
+
+    @Override
+    public void internalCreateBatch(NotificationInternalRequest request) {
+        if (request == null || request.getReceiverIds() == null || request.getReceiverIds().isEmpty()) {
+            return;
+        }
+        String receiverRole = StringUtils.hasText(request.getReceiverRole())
+                ? request.getReceiverRole() : NotificationConstants.ROLE_USER;
+        String category = StringUtils.hasText(request.getCategory())
+                ? request.getCategory() : NotificationConstants.CATEGORY_SYSTEM;
+        for (Long receiverId : request.getReceiverIds()) {
+            if (receiverId == null) {
+                continue;
+            }
+            Notification notification = new Notification();
+            notification.setReceiverId(receiverId);
+            notification.setSenderId(null);
+            notification.setReceiverRole(receiverRole);
+            notification.setType(request.getType());
+            notification.setCategory(category);
+            notification.setTitle(request.getTitle());
+            notification.setContent(request.getContent());
+            notification.setBizId(request.getBizId());
+            notification.setSongId(request.getSongId());
+            notification.setIsRead(false);
+            notificationMapper.insert(notification);
+        }
+        log.info("[内部通知] 批量写入 type={} category={} 数量={}",
+                request.getType(), category, request.getReceiverIds().size());
+    }
+
+    @Override
+    public void markReadByBiz(String type, Long bizId) {
+        if (type == null || bizId == null) {
+            return;
+        }
+        int updated = notificationMapper.update(null, new LambdaUpdateWrapper<Notification>()
+                .eq(Notification::getType, type)
+                .eq(Notification::getBizId, bizId)
+                .eq(Notification::getIsRead, false)
+                .set(Notification::getIsRead, true));
+        log.info("[内部通知] 按 biz 标记已读 type={} bizId={} updated={}", type, bizId, updated);
+    }
+
+    // ---------------------------------------------------------------- 管理员待办
+
+    @Override
+    public PageResult<NotificationVO> adminTodos(Long adminId, boolean onlyUnread, int page, int size) {
+        long current = Math.max(page, 1);
+        long pageSize = Math.max(1, Math.min(size, MAX_PAGE_SIZE));
+        LambdaQueryWrapper<Notification> wrapper = new LambdaQueryWrapper<Notification>()
+                .eq(Notification::getReceiverId, adminId)
+                .eq(Notification::getCategory, NotificationConstants.CATEGORY_ADMIN)
+                .eq(onlyUnread, Notification::getIsRead, false)
+                .orderByDesc(Notification::getCreateTime)
+                .orderByDesc(Notification::getId);
+        Page<Notification> result = notificationMapper.selectPage(new Page<>(current, pageSize), wrapper);
+        return PageResult.of(toVOs(result.getRecords()), result.getTotal(), current, pageSize);
+    }
+
+    @Override
+    public AdminTodoCountVO adminTodoCount(Long adminId) {
+        long total = notificationMapper.selectCount(new LambdaQueryWrapper<Notification>()
+                .eq(Notification::getReceiverId, adminId)
+                .eq(Notification::getCategory, NotificationConstants.CATEGORY_ADMIN));
+        long unread = notificationMapper.selectCount(new LambdaQueryWrapper<Notification>()
+                .eq(Notification::getReceiverId, adminId)
+                .eq(Notification::getCategory, NotificationConstants.CATEGORY_ADMIN)
+                .eq(Notification::getIsRead, false));
+        return new AdminTodoCountVO(total, unread);
     }
 
     // ---------------------------------------------------------------- 事件触发器

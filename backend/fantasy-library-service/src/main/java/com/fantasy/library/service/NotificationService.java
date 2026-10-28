@@ -2,8 +2,10 @@ package com.fantasy.library.service;
 
 import com.fantasy.common.result.PageResult;
 import com.fantasy.library.dto.AnnouncementCreateRequest;
+import com.fantasy.library.dto.AdminTodoCountVO;
 import com.fantasy.library.dto.NotificationCountsVO;
 import com.fantasy.library.dto.NotificationVO;
+import com.fantasy.common.model.NotificationInternalRequest;
 import com.fantasy.library.entity.Comment;
 
 import java.util.List;
@@ -34,6 +36,22 @@ public interface NotificationService {
      * @return 送达用户数
      */
     int publishAnnouncement(Long adminId, AnnouncementCreateRequest request);
+
+    // ---------------------------------------------------------------- 跨服务内部接口（申诉模块调用）
+
+    /** 内部批量写入通知（X-Internal-Key 校验通过后调用） */
+    void internalCreateBatch(NotificationInternalRequest request);
+
+    /** 按 type + bizId 将相关通知标记为已读（申诉处理完成时清掉管理员待办） */
+    void markReadByBiz(String type, Long bizId);
+
+    // ---------------------------------------------------------------- 管理员待办（工单）
+
+    /** 管理员待办列表分页（onlyUnread=true 只看待办未读） */
+    PageResult<NotificationVO> adminTodos(Long adminId, boolean onlyUnread, int page, int size);
+
+    /** 管理员待办数量：{ total, unread }（后台导航红点） */
+    AdminTodoCountVO adminTodoCount(Long adminId);
 
     // ---------------------------------------------------------------- 事件触发器
     // 以下方法由评论 / 点赞业务调用：内部吞掉异常并记录日志，绝不影响主流程。

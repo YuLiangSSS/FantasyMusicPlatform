@@ -6,6 +6,7 @@ import { useLibraryStore } from '@/stores/library'
 import { useVipStore } from '@/stores/vip'
 import { useNotificationStore } from '@/stores/notification'
 import { musicApi } from '@/api/music'
+import { appealApi } from '@/api/appeal'
 import { useToastStore } from '@/stores/toast'
 import AppIcon from './AppIcon.vue'
 import UserAvatar from './UserAvatar.vue'
@@ -35,6 +36,34 @@ let suggestTimer = null
 const showPanel = computed(() => searchOpen.value)
 const badgeText = computed(() => (notificationStore.unread > 99 ? '99+' : String(notificationStore.unread)))
 const hasQuery = computed(() => keyword.value.trim().length > 0)
+
+// 管理员申诉待办角标：仅管理员轮询，每 30s
+const adminTodo = ref(0)
+let adminTodoTimer = null
+async function refreshAdminTodo() {
+  if (!userStore.isAdmin) {
+    adminTodo.value = 0
+    return
+  }
+  try {
+    const data = await appealApi.pendingCount()
+    adminTodo.value = data?.count || 0
+  } catch {
+    adminTodo.value = 0
+  }
+}
+function startAdminTodoPolling() {
+  stopAdminTodoPolling()
+  if (!userStore.isAdmin) return
+  refreshAdminTodo()
+  adminTodoTimer = setInterval(refreshAdminTodo, 30000)
+}
+function stopAdminTodoPolling() {
+  if (adminTodoTimer) {
+    clearInterval(adminTodoTimer)
+    adminTodoTimer = null
+  }
+}
 
 function onScroll() {
   scrolled.value = window.scrollY > 12
@@ -108,6 +137,8 @@ async function logout() {
   menuOpen.value = false
   notificationStore.stopPolling()
   notificationStore.reset()
+  stopAdminTodoPolling()
+  adminTodo.value = 0
   await userStore.logout()
   libraryStore.reset()
   toast.success('已退出登录')
@@ -125,10 +156,14 @@ watch(
 watch(
   () => userStore.isLoggedIn,
   (loggedIn) => {
-    if (loggedIn) notificationStore.startPolling()
-    else {
+    if (loggedIn) {
+      notificationStore.startPolling()
+      startAdminTodoPolling()
+    } else {
       notificationStore.stopPolling()
       notificationStore.reset()
+      stopAdminTodoPolling()
+      adminTodo.value = 0
     }
   }
 )
@@ -138,13 +173,17 @@ onMounted(() => {
   document.addEventListener('click', onDocumentClick)
   loadHotKeywords()
   onScroll()
-  if (userStore.isLoggedIn) notificationStore.startPolling()
+  if (userStore.isLoggedIn) {
+    notificationStore.startPolling()
+    startAdminTodoPolling()
+  }
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('scroll', onScroll)
   document.removeEventListener('click', onDocumentClick)
   clearTimeout(suggestTimer)
+  stopAdminTodoPolling()
 })
 </script>
 
@@ -224,6 +263,16 @@ onBeforeUnmount(() => {
         >
           <AppIcon name="crown" :size="16" />
           <span class="vip-entry-text">{{ vip.active ? 'VIP' : '开通VIP' }}</span>
+        </router-link>
+        <router-link
+          v-if="userStore.isAdmin"
+          to="/admin/appeals"
+          class="shield-entry"
+          aria-label="申诉管理"
+          title="申诉管理"
+        >
+          <AppIcon name="shield" :size="18" />
+          <span v-if="adminTodo > 0" class="shield-badge">{{ adminTodo > 99 ? '99+' : adminTodo }}</span>
         </router-link>
         <router-link to="/search" class="mobile-search" aria-label="搜索">
           <AppIcon name="search" :size="19" />
@@ -595,6 +644,48 @@ onBeforeUnmount(() => {
 
 .mobile-search {
   display: none;
+}
+
+/* 管理员申诉入口：盾牌图标 + 待办角标 */
+.shield-entry {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  color: var(--text-dim);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--line);
+  transition: all 0.22s var(--ease);
+}
+
+.shield-entry:hover {
+  color: var(--violet);
+  background: rgba(167, 139, 250, 0.1);
+  border-color: rgba(167, 139, 250, 0.4);
+  transform: translateY(-1px);
+}
+
+.shield-badge {
+  position: absolute;
+  top: -4px;
+  right: -5px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 99px;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+  color: #fff;
+  background: linear-gradient(135deg, #a78bfa, #f472b6);
+  border: 1.5px solid rgba(5, 6, 13, 0.9);
+  box-shadow: 0 2px 8px -2px rgba(167, 139, 250, 0.7);
 }
 
 .user-menu {

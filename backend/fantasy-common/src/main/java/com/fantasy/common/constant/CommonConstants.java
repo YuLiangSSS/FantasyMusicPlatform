@@ -13,6 +13,9 @@ public final class CommonConstants {
     public static final String HEADER_USERNAME = "X-Username";
     public static final String HEADER_ROLE = "X-User-Role";
 
+    /** 服务间内部调用校验头（跨服务写入消息通知等，禁止外部伪造） */
+    public static final String HEADER_INTERNAL_KEY = "X-Internal-Key";
+
     public static final String ROLE_USER = "USER";
     public static final String ROLE_ADMIN = "ADMIN";
 

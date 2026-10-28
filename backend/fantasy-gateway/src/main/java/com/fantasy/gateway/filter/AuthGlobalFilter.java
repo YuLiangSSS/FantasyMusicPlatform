@@ -70,12 +70,20 @@ public class AuthGlobalFilter implements GlobalFilter, Ordered {
             if (Boolean.TRUE.equals(blocked)) {
                 return unauthorized(exchange, "登录状态已失效，请重新登录");
             }
-            ServerHttpRequest mutated = clean.mutate()
-                    .header(CommonConstants.HEADER_USER_ID, String.valueOf(user.getUserId()))
-                    .header(CommonConstants.HEADER_USERNAME, safe(user.getUsername()))
-                    .header(CommonConstants.HEADER_ROLE, safe(user.getRole()))
-                    .build();
-            return chain.filter(exchange.mutate().request(mutated).build());
+            // 申诉系统：被封禁用户的会话仅放行申诉相关接口，其余返回 403
+            Mono<Boolean> banned = redisTemplate.opsForSet().isMember(RedisKeys.BANNED_USER_IDS,
+                    String.valueOf(user.getUserId())).onErrorReturn(false);
+            return banned.flatMap(isBanned -> {
+                if (Boolean.TRUE.equals(isBanned) && !isAppealAllowed(path)) {
+                    return forbidden(exchange, "账号已被封禁，仅可提交申诉或退出登录");
+                }
+                ServerHttpRequest mutated = clean.mutate()
+                        .header(CommonConstants.HEADER_USER_ID, String.valueOf(user.getUserId()))
+                        .header(CommonConstants.HEADER_USERNAME, safe(user.getUsername()))
+                        .header(CommonConstants.HEADER_ROLE, safe(user.getRole()))
+                        .build();
+                return chain.filter(exchange.mutate().request(mutated).build());
+            });
         });
     }
 
@@ -96,12 +104,30 @@ public class AuthGlobalFilter implements GlobalFilter, Ordered {
         return path.startsWith("/actuator/health");
     }
 
+    /** 封禁用户仍可访问的白名单接口（申诉、查看自身信息、退出登录） */
+    private boolean isAppealAllowed(String path) {
+        return path.startsWith("/api/user/appeals")
+                || path.startsWith("/api/user/me")
+                || path.startsWith("/api/auth/logout");
+    }
+
+    private Mono<Void> forbidden(ServerWebExchange exchange, String message) {
+        ServerHttpResponse response = exchange.getResponse();
+        response.setStatusCode(HttpStatus.FORBIDDEN);
+        response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
+        byte[] bytes = JsonUtils.toJson(Result.error(403, message)).getBytes(StandardCharsets.UTF_8);
+        DataBuffer buffer = response.bufferFactory().wrap(bytes);
+        return response.writeWith(Mono.just(buffer));
+    }
+
     private ServerHttpRequest stripIdentityHeaders(ServerHttpRequest request) {
         return request.mutate()
                 .headers(headers -> {
                     headers.remove(CommonConstants.HEADER_USER_ID);
                     headers.remove(CommonConstants.HEADER_USERNAME);
                     headers.remove(CommonConstants.HEADER_ROLE);
+                    // 剥离客户端伪造的内部接口密钥头，防止外部越权调用消息中心内部接口
+                    headers.remove(CommonConstants.HEADER_INTERNAL_KEY);
                 })
                 .build();
     }

@@ -20,6 +20,10 @@ public final class NotificationConstants {
 
     public static final String CATEGORY_INTERACT = "interact";
     public static final String CATEGORY_SYSTEM = "system";
+    /** 管理员后台待办（申诉/举报工单），不进入普通用户消息列表 */
+    public static final String CATEGORY_ADMIN = "admin";
+    /** 申诉结果通知（发给申诉用户，属 system 分类） */
+    public static final String TYPE_APPEAL = "appeal";
 
     public static final String ROLE_USER = "USER";
     public static final String ROLE_ADMIN = "ADMIN";

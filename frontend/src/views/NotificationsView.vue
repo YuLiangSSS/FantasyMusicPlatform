@@ -34,7 +34,7 @@ const publishForm = reactive({ title: '', content: '', expireDays: 7 })
 
 const hasMore = computed(() => pager.page < pager.pages)
 
-const typeText = { reply: '回复了你', like: '赞了你的评论' }
+const typeText = { reply: '回复了你', like: '赞了你的评论', appeal: '申诉结果通知' }
 
 function tabCount(key) {
   return key === 'interact' ? notificationStore.interact : notificationStore.system
@@ -233,6 +233,10 @@ onMounted(() => {
                   <template v-if="item.type === 'system'">
                     <span class="system-tag">公告</span>
                     {{ item.title || '平台公告' }}
+                  </template>
+                  <template v-else-if="item.type === 'appeal'">
+                    <span class="appeal-tag">申诉结果</span>
+                    {{ item.title || '申诉处理结果' }}
                   </template>
                   <template v-else>
                     <strong>{{ item.senderNickname || '幻乐用户' }}</strong>
@@ -510,6 +514,20 @@ onMounted(() => {
   color: var(--violet);
   background: rgba(167, 139, 250, 0.12);
   border: 1px solid rgba(167, 139, 250, 0.3);
+  vertical-align: 1px;
+}
+
+.appeal-tag {
+  display: inline-flex;
+  align-items: center;
+  margin-right: 6px;
+  padding: 2px 8px;
+  border-radius: 99px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--pink);
+  background: rgba(244, 114, 182, 0.12);
+  border: 1px solid rgba(244, 114, 182, 0.3);
   vertical-align: 1px;
 }
 

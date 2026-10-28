@@ -6,6 +6,12 @@ spring:
         enabled: false
       config:
         enabled: false
+    discovery:
+      client:
+        simple:
+          instances:
+            fantasy-library-service:
+              - uri: http://127.0.0.1:8083
 
 logging:
   level:

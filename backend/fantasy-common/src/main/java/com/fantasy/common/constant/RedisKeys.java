@@ -103,4 +103,15 @@ public final class RedisKeys {
     public static String recommendGuessLike(Long userId) {
         return PREFIX + "library:recommend:guess:" + userId;
     }
+
+    /** 被封禁用户ID集合（网关据此拦截非申诉接口；封禁时写入，解封/申诉通过时移除） */
+    public static final String BANNED_USER_IDS = PREFIX + "user:banned:ids";
+
+    /** 单个用户的封禁详情（reason / banTime / days / expireTime），供封禁提示页展示 */
+    public static String banInfo(Long userId) {
+        return PREFIX + "user:ban:info:" + userId;
+    }
+
+    /** 管理员ID集合缓存（提交申诉时批量生成待办通知；5 分钟过期，封禁/解封/申诉提交会刷新） */
+    public static final String ADMIN_IDS = PREFIX + "user:admin:ids";
 }

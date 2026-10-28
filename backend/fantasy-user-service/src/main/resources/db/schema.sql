@@ -65,3 +65,24 @@ CREATE TABLE IF NOT EXISTS `t_user_settings`
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4
   COLLATE = utf8mb4_unicode_ci COMMENT ='用户设置表';
+
+-- 永久封禁申诉（申诉系统）
+CREATE TABLE IF NOT EXISTS `t_appeal`
+(
+    `id`            BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `user_id`       BIGINT UNSIGNED NOT NULL COMMENT '申诉用户ID',
+    `ban_reason`    VARCHAR(200)             DEFAULT NULL COMMENT '封禁原因快照（提交时记录）',
+    `reason`        VARCHAR(500)   NOT NULL COMMENT '申诉理由（10-500 字）',
+    `evidence_urls` VARCHAR(1000)            DEFAULT NULL COMMENT '凭证图片URL（JSON 数组，最多 3 张）',
+    `status`        VARCHAR(20)    NOT NULL DEFAULT 'PENDING' COMMENT 'PENDING/APPROVED/REJECTED',
+    `reject_reason` VARCHAR(200)            DEFAULT NULL COMMENT '驳回理由',
+    `handler_id`    BIGINT UNSIGNED          DEFAULT NULL COMMENT '处理人（管理员）ID',
+    `handle_time`   DATETIME                 DEFAULT NULL COMMENT '处理时间',
+    `create_time`   DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `update_time`   DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    KEY `idx_user` (`user_id`),
+    KEY `idx_status_time` (`status`, `create_time`)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_unicode_ci COMMENT ='封禁申诉表';

@@ -22,7 +22,9 @@ export const useUserStore = defineStore('user', {
     isLoggedIn: (s) => Boolean(s.token),
     displayName: (s) => s.user?.nickname || s.user?.username || '未登录',
     avatar: (s) => s.user?.avatarUrl || '',
-    userId: (s) => s.user?.id || null
+    userId: (s) => s.user?.id || null,
+    isAdmin: (s) => s.user?.role === 'ADMIN',
+    isBanned: (s) => s.user?.status === 'BANNED' || s.user?.status === 'PERMANENT_BANNED'
   },
   actions: {
     setSession(data) {

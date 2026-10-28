@@ -428,8 +428,10 @@ public class UserServiceImpl implements UserService {
     }
 
     private void checkAccountStatus(User user) {
+        // 申诉系统：封禁用户允许登录（受限会话），由网关 + Redis 封禁集合拦截除申诉外的接口，
+        // 前端在登录后强制跳转封禁提示/申诉页。仅保留过期自动解封。
         if (CommonConstants.STATUS_PERMANENT_BANNED.equals(user.getStatus())) {
-            throw BizException.of(ErrorCode.ACCOUNT_DISABLED);
+            return;
         }
         if (CommonConstants.STATUS_BANNED.equals(user.getStatus())) {
             if (user.getBanEndTime() != null && user.getBanEndTime().isBefore(LocalDateTime.now())) {
@@ -440,7 +442,8 @@ public class UserServiceImpl implements UserService {
                 userMapper.updateById(update);
                 return;
             }
-            throw new BizException(ErrorCode.ACCOUNT_DISABLED.getCode(), "账号已被封禁，解封时间：" + user.getBanEndTime());
+            // 尚在封禁期内：放行登录，前端跳转申诉页
+            return;
         }
     }
 

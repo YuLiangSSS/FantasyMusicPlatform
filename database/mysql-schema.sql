@@ -211,6 +211,26 @@ CREATE TABLE `t_notification` (
   KEY `idx_type_biz` (`type`,`biz_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='站内消息通知';
 
+
+-- --------------------------------------------------------
+-- 永久封禁申诉（申诉系统）
+CREATE TABLE `t_appeal` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `user_id` bigint unsigned NOT NULL COMMENT '申诉用户ID',
+  `ban_reason` varchar(200) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '封禁原因快照（提交时记录）',
+  `reason` varchar(500) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '申诉理由（10-500 字）',
+  `evidence_urls` varchar(1000) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '凭证图片URL（JSON 数组，最多 3 张）',
+  `status` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'PENDING' COMMENT 'PENDING/APPROVED/REJECTED',
+  `reject_reason` varchar(200) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '驳回理由',
+  `handler_id` bigint unsigned DEFAULT NULL COMMENT '处理人（管理员）ID',
+  `handle_time` datetime DEFAULT NULL COMMENT '处理时间',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_user` (`user_id`),
+  KEY `idx_status_time` (`status`,`create_time`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='封禁申诉表';
+
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;
 
 /*!40101 SET SQL_MODE=@OLD_SQL_MODE */;

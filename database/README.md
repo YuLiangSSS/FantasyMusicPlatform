@@ -4,15 +4,15 @@
 
 | 存储 | 内容 | 说明 |
 | --- | --- | --- |
-| MySQL（容器 `fantasy-mysql`，端口 3307） | 用户、收藏、歌单、播放记录、评论、VIP 订单、通知设置等 10 张表 | 有表结构，可导出建库脚本 |
-| Redis（容器 `fantasy-redis`，端口 6380） | 曲库索引、播放量排行、热搜、推荐缓存、JWT 黑名单等 | 无 schema，属于可重建数据；曲库源头是 `catalog.json` |
+| MySQL（容器 `fantasy-mysql`，端口 3307） | 用户、收藏、歌单、播放记录、评论、VIP 订单、通知设置、站内消息通知、封禁申诉等 12 张表 | 有表结构，可导出建库脚本 |
+| Redis（容器 `fantasy-redis`，端口 6380） | 曲库索引、播放量排行、热搜、推荐缓存、JWT 黑名单、**封禁用户集合 / 管理员 ID 缓存**等 | 无 schema，属于可重建数据；曲库源头是 `catalog.json`，封禁/管理员缓存由各服务运行时维护（见 `RedisKeys`） |
 
 ## 一、MySQL 建库脚本
 
 [`mysql-schema.sql`](mysql-schema.sql) 由 `mysqldump --no-data` 生成，包含：
 
 - `CREATE DATABASE IF NOT EXISTS fantasy_music`
-- 10 张表的 `CREATE TABLE`（含索引、外键、注释）
+- 12 张表的 `CREATE TABLE`（含索引、注释）：含 `t_notification` 站内消息通知、`t_appeal` 封禁申诉
 - 每次导入前会 `DROP TABLE IF EXISTS`，可重复执行
 
 手动导入（只建表，不写演示数据）：

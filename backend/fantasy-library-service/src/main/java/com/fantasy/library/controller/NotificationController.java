@@ -6,6 +6,7 @@ import com.fantasy.common.result.PageResult;
 import com.fantasy.common.result.Result;
 import com.fantasy.common.security.UserContext;
 import com.fantasy.library.dto.AnnouncementCreateRequest;
+import com.fantasy.library.dto.AdminTodoCountVO;
 import com.fantasy.library.dto.NotificationCountsVO;
 import com.fantasy.library.dto.NotificationVO;
 import com.fantasy.library.service.NotificationService;
@@ -75,5 +76,26 @@ public class NotificationController {
         }
         int delivered = notificationService.publishAnnouncement(UserContext.requireUserId(), request);
         return Result.success("公告已发布", Map.of("delivered", delivered));
+    }
+
+    /** 管理员待办列表（申诉工单；onlyUnread=true 只看待办未读） */
+    @GetMapping("/admin/todos")
+    public Result<PageResult<NotificationVO>> adminTodos(
+            @RequestParam(defaultValue = "false") boolean onlyUnread,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "10") int size) {
+        if (!UserContext.isAdmin()) {
+            throw new BizException(ErrorCode.FORBIDDEN);
+        }
+        return Result.success(notificationService.adminTodos(UserContext.requireUserId(), onlyUnread, page, size));
+    }
+
+    /** 管理员待办数量（后台导航红点：{ total, unread }） */
+    @GetMapping("/admin/todo-count")
+    public Result<AdminTodoCountVO> adminTodoCount() {
+        if (!UserContext.isAdmin()) {
+            throw new BizException(ErrorCode.FORBIDDEN);
+        }
+        return Result.success(notificationService.adminTodoCount(UserContext.requireUserId()));
     }
 }

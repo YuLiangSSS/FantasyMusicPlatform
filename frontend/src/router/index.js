@@ -13,6 +13,8 @@ const routes = [
   { path: '/profile', name: 'profile', component: () => import('@/views/ProfileView.vue'), meta: { requiresAuth: true } },
   { path: '/settings', name: 'settings', component: () => import('@/views/SettingsView.vue'), meta: { requiresAuth: true } },
   { path: '/notifications', name: 'notifications', component: () => import('@/views/NotificationsView.vue'), meta: { requiresAuth: true } },
+  { path: '/appeal', name: 'appeal', component: () => import('@/views/AppealView.vue'), meta: { requiresAuth: true } },
+  { path: '/admin/appeals', name: 'admin-appeals', component: () => import('@/views/AdminAppealsView.vue'), meta: { requiresAuth: true, requiresAdmin: true } },
   { path: '/setup', name: 'setup', component: () => import('@/views/SetupView.vue'), meta: { authLayout: true, setup: true } },
   { path: '/login', name: 'login', component: () => import('@/views/LoginView.vue'), meta: { authLayout: true } },
   { path: '/register', name: 'register', component: () => import('@/views/RegisterView.vue'), meta: { authLayout: true } },
@@ -36,6 +38,25 @@ router.beforeEach((to) => {
   const token = localStorage.getItem('fantasy_token')
   if (to.meta.requiresAuth && !token) {
     return { name: 'login', query: { redirect: to.fullPath } }
+  }
+  // 封禁用户受限会话：仅允许访问申诉 / 登出相关页面
+  if (token) {
+    let cachedUser = null
+    try {
+      cachedUser = JSON.parse(localStorage.getItem('fantasy_user') || 'null')
+    } catch {
+      cachedUser = null
+    }
+    const status = cachedUser?.status
+    const banned = status === 'BANNED' || status === 'PERMANENT_BANNED'
+    const allowed = ['appeal', 'login', 'register', 'setup', 'notfound']
+    if (banned && !allowed.includes(to.name)) {
+      return { name: 'appeal' }
+    }
+    // 管理员后台仅管理员可入
+    if (to.meta.requiresAdmin && cachedUser?.role !== 'ADMIN') {
+      return { name: 'home' }
+    }
   }
   return true
 })
