@@ -9,7 +9,7 @@
 # 注意：
 # - Full 会删除整个 fantasy_music 数据库，请先用 scripts\export-db.ps1 备份重要数据；
 # - 本脚本只操作 fantasy-mysql / fantasy-redis 两个容器，不会删除容器；
-# - 演示账号：fantasy/fantasy123、vip_member/vip123456、internal_test/test123456。
+# - 演示账号：fantasy/fantasy123、vip_member/vip123456、internal_test/test123456、admin/admin123456（管理员）。
 param(
     [ValidateSet('Full', 'Vip', 'Redis')]
     [string]$Mode = 'Full',

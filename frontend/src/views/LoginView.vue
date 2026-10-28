@@ -325,9 +325,14 @@ async function submitForgot() {
 
         <div class="demo-hint">
           <AppIcon name="sparkles" :size="14" />
-          <span v-if="loginMode === 'password'">演示账号 <strong>fantasy</strong> / <strong>fantasy123</strong></span>
-          <span v-else-if="loginMode === 'sms'">本地测试号码 <strong>13800000000</strong>（验证码自动回显，不发短信）</span>
-          <span v-else>本地测试邮箱 <strong>test@fantasy.fm</strong>（验证码自动回显，不发邮件）</span>
+          <div class="hint-lines">
+            <template v-if="loginMode === 'password'">
+              <span>演示账号 <strong>fantasy</strong> / <strong>fantasy123</strong></span>
+              <span>管理员账号 <strong>admin</strong> / <strong>admin123456</strong></span>
+            </template>
+            <span v-else-if="loginMode === 'sms'">本地测试号码 <strong>13800000000</strong>（验证码自动回显，不发短信）</span>
+            <span v-else>本地测试邮箱 <strong>test@fantasy.fm</strong>（验证码自动回显，不发邮件）</span>
+          </div>
         </div>
       </form>
 
@@ -521,6 +526,13 @@ async function submitForgot() {
 .demo-hint strong {
   color: var(--cyan);
   font-weight: 600;
+}
+
+.hint-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
 }
 
 .swap-enter-active,

@@ -1,17 +1,20 @@
 # -*- coding: utf-8 -*-
 """创建/准备本轮演示账号与论坛演示数据（幂等，可重复执行）
 
-新增两个账号：
+新增三个账号：
+- 普通演示账号：fantasy / fantasy123（登录页有提示，由其它初始化流程创建时本脚本只兜底）
 - VIP 账号（2 天 VIP）：vip_member / vip123456
 - 内测账号（role=TESTER，个人主页最下方有「VIP 续费测试」按钮，可免费任意续费、可模拟过期）：
   internal_test / test123456
+- 管理员账号（role=ADMIN，可访问申诉管理 /admin/appeals 与用户管理 /admin/users）：
+  admin / admin123456
 
 说明：
 - 账号通过网关的注册接口创建（密码 BCrypt 由后端生成）；
-- VIP 状态与 TESTER 角色通过 MySQL 直接写入（仅本地演示环境使用 docker exec fantasy-mysql）；
+- VIP 状态与 TESTER / ADMIN 角色通过 MySQL 直接写入（仅本地演示环境使用 docker exec fantasy-mysql）；
 - 重复执行会把 VIP 账号的到期时间刷新为「当前时间 + 2 天」，方便重新演示；
 - `--with-forum-demo`（默认开启）会以两个账号发布少量歌曲乐评/楼中楼/点赞，方便展示论坛；
-- 账号密码不会写进登录页面，仅在本脚本输出与本机交付说明中体现。
+- 部分演示账密会展示在登录页下方的提示条中。
 """
 import argparse
 import json
@@ -41,6 +44,15 @@ TEST_USER = {
     "email": "internal_test@demo.fm",
     "vip_days": 365,
     "role": "TESTER",
+}
+ADMIN_USER = {
+    "username": "admin",
+    "password": "admin123456",
+    "nickname": "平台管理员",
+    "email": "admin@demo.fm",
+    "vip_days": 0,
+    "role": "ADMIN",
+    "vip": False,
 }
 
 sys.stdout.reconfigure(encoding="utf-8")
@@ -102,11 +114,18 @@ def ensure_account(cfg):
 
 
 def apply_db_state(cfg):
-    sql = (
-        "UPDATE `{db}`.`t_user` SET `vip_type`='VIP', "
-        "`vip_expire_time`=DATE_ADD(NOW(), INTERVAL {days} DAY), `role`='{role}' "
-        "WHERE `username`='{name}';"
-    ).format(db=DB_NAME, days=cfg["vip_days"], role=cfg["role"], name=cfg["username"])
+    if cfg.get("vip", True):
+        sql = (
+            "UPDATE `{db}`.`t_user` SET `vip_type`='VIP', "
+            "`vip_expire_time`=DATE_ADD(NOW(), INTERVAL {days} DAY), `role`='{role}' "
+            "WHERE `username`='{name}';"
+        ).format(db=DB_NAME, days=cfg["vip_days"], role=cfg["role"], name=cfg["username"])
+    else:
+        # 非 VIP 账号（如管理员）：只写角色，不动 VIP 字段
+        sql = (
+            "UPDATE `{db}`.`t_user` SET `role`='{role}' "
+            "WHERE `username`='{name}';"
+        ).format(db=DB_NAME, role=cfg["role"], name=cfg["username"])
     mysql_exec(sql)
     row = mysql_exec(
         "SELECT `id`,`username`,`role`,`vip_type`,DATE_FORMAT(`vip_expire_time`,'%Y-%m-%d %H:%i:%s') "
@@ -117,7 +136,7 @@ def apply_db_state(cfg):
 
 def ensure_vip_accounts():
     result = {}
-    for cfg in (VIP_USER, TEST_USER):
+    for cfg in (VIP_USER, TEST_USER, ADMIN_USER):
         print("\n>> 准备账号 %s" % cfg["username"])
         token, created = ensure_account(cfg)
         apply_db_state(cfg)
