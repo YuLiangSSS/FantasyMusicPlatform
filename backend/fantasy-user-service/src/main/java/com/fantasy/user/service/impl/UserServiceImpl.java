@@ -48,7 +48,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
@@ -162,6 +164,26 @@ public class UserServiceImpl implements UserService {
             throw BizException.of(ErrorCode.USER_NOT_FOUND);
         }
         return toVO(user, self);
+    }
+
+    @Override
+    public List<UserVO> getProfiles(List<Long> ids, Long viewerId) {
+        if (ids == null || ids.isEmpty()) {
+            return List.of();
+        }
+        List<Long> normalized = ids.stream().filter(Objects::nonNull).distinct().toList();
+        if (normalized.isEmpty()) {
+            return List.of();
+        }
+        return userMapper.selectBatchIds(normalized).stream()
+                .map(user -> toVO(user, Objects.equals(user.getId(), viewerId)))
+                .toList();
+    }
+
+    @Override
+    public List<Long> allUserIds() {
+        return userMapper.selectList(new LambdaQueryWrapper<User>().select(User::getId))
+                .stream().map(User::getId).toList();
     }
 
     @Override

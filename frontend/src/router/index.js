@@ -12,6 +12,7 @@ const routes = [
   { path: '/vip', name: 'vip', component: () => import('@/views/VipCenterView.vue'), meta: { requiresAuth: true } },
   { path: '/profile', name: 'profile', component: () => import('@/views/ProfileView.vue'), meta: { requiresAuth: true } },
   { path: '/settings', name: 'settings', component: () => import('@/views/SettingsView.vue'), meta: { requiresAuth: true } },
+  { path: '/notifications', name: 'notifications', component: () => import('@/views/NotificationsView.vue'), meta: { requiresAuth: true } },
   { path: '/setup', name: 'setup', component: () => import('@/views/SetupView.vue'), meta: { authLayout: true, setup: true } },
   { path: '/login', name: 'login', component: () => import('@/views/LoginView.vue'), meta: { authLayout: true } },
   { path: '/register', name: 'register', component: () => import('@/views/RegisterView.vue'), meta: { authLayout: true } },

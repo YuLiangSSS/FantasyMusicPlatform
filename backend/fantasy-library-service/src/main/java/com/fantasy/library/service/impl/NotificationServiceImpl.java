@@ -1,0 +1,313 @@
+package com.fantasy.library.service.impl;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.fantasy.common.exception.BizException;
+import com.fantasy.common.model.SongVO;
+import com.fantasy.common.model.UserVO;
+import com.fantasy.common.result.ErrorCode;
+import com.fantasy.common.result.PageResult;
+import com.fantasy.library.client.MusicGateway;
+import com.fantasy.library.client.UserGateway;
+import com.fantasy.library.constant.NotificationConstants;
+import com.fantasy.library.dto.AnnouncementCreateRequest;
+import com.fantasy.library.dto.NotificationCountsVO;
+import com.fantasy.library.dto.NotificationVO;
+import com.fantasy.library.entity.Comment;
+import com.fantasy.library.entity.Notification;
+import com.fantasy.library.mapper.NotificationMapper;
+import com.fantasy.library.service.NotificationService;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
+
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Collectors;
+
+/**
+ * 消息通知中心实现
+ * <p>
+ * 读取链路：分页查询 + 跨服务补全发送人昵称/头像、关联歌曲标题（补全失败降级为 null）。
+ * 写入链路（评论回复 / 点赞）：单条同步写入，异常只记日志，不影响评论主流程；
+ * 公告发布为全量用户循环写入（学生项目数据量小，无需消息队列）。
+ * </p>
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class NotificationServiceImpl implements NotificationService {
+
+    /** 单页消息数量上限 */
+    private static final int MAX_PAGE_SIZE = 50;
+
+    /** 公告列表返回条数上限 */
+    private static final int MAX_ANNOUNCEMENTS = 50;
+
+    /** 公告单批写入数量（每批 commit 一次，避免单事务过大） */
+    private static final int ANNOUNCEMENT_BATCH_SIZE = 200;
+
+    private static final List<String> COMMENT_TYPES =
+            List.of(NotificationConstants.TYPE_REPLY, NotificationConstants.TYPE_LIKE);
+
+    private final NotificationMapper notificationMapper;
+    private final UserGateway userGateway;
+    private final MusicGateway musicGateway;
+
+    @Override
+    public NotificationCountsVO unreadCounts(Long userId) {
+        long interact = 0;
+        long system = 0;
+        for (Map<String, Object> row : notificationMapper.countUnreadGroupByCategory(userId)) {
+            long cnt = row.get("cnt") instanceof Number number ? number.longValue() : 0;
+            if (NotificationConstants.CATEGORY_SYSTEM.equals(row.get("category"))) {
+                system += cnt;
+            } else {
+                interact += cnt;
+            }
+        }
+        return new NotificationCountsVO(interact + system, interact, system);
+    }
+
+    @Override
+    public PageResult<NotificationVO> page(Long userId, String category, int page, int size) {
+        long current = Math.max(page, 1);
+        long pageSize = Math.max(1, Math.min(size, MAX_PAGE_SIZE));
+
+        LambdaQueryWrapper<Notification> wrapper = new LambdaQueryWrapper<Notification>()
+                .eq(Notification::getReceiverId, userId)
+                .eq(StringUtils.hasText(category), Notification::getCategory, category)
+                .orderByDesc(Notification::getCreateTime)
+                .orderByDesc(Notification::getId);
+        Page<Notification> result = notificationMapper.selectPage(new Page<>(current, pageSize), wrapper);
+
+        List<NotificationVO> records = toVOs(result.getRecords());
+        return PageResult.of(records, result.getTotal(), current, pageSize);
+    }
+
+    @Override
+    public void markRead(Long userId, Long id) {
+        Notification notification = notificationMapper.selectById(id);
+        if (notification == null || !Objects.equals(notification.getReceiverId(), userId)) {
+            throw new BizException(ErrorCode.NOT_FOUND);
+        }
+        if (Boolean.TRUE.equals(notification.getIsRead())) {
+            return;
+        }
+        Notification update = new Notification();
+        update.setId(id);
+        update.setIsRead(true);
+        notificationMapper.updateById(update);
+    }
+
+    @Override
+    public void markAllRead(Long userId, String category) {
+        LambdaUpdateWrapper<Notification> wrapper = new LambdaUpdateWrapper<Notification>()
+                .eq(Notification::getReceiverId, userId)
+                .eq(Notification::getIsRead, false)
+                .eq(StringUtils.hasText(category), Notification::getCategory, category)
+                .set(Notification::getIsRead, true);
+        int updated = notificationMapper.update(null, wrapper);
+        log.info("[消息中心] 全部标记已读 userId={} category={} updated={}", userId, category, updated);
+    }
+
+    @Override
+    public List<NotificationVO> validAnnouncements(Long userId) {
+        List<Notification> records = notificationMapper.selectList(new LambdaQueryWrapper<Notification>()
+                .eq(Notification::getReceiverId, userId)
+                .eq(Notification::getType, NotificationConstants.TYPE_SYSTEM)
+                .and(w -> w.isNull(Notification::getExpireTime).or().gt(Notification::getExpireTime, LocalDateTime.now()))
+                .orderByDesc(Notification::getCreateTime)
+                .orderByDesc(Notification::getId)
+                .last("limit " + MAX_ANNOUNCEMENTS));
+        return toVOs(records);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public int publishAnnouncement(Long adminId, AnnouncementCreateRequest request) {
+        String title = request.getTitle() == null ? "" : request.getTitle().trim();
+        String content = request.getContent() == null ? "" : request.getContent().trim();
+        int expireDays = request.getExpireDays() == null ? 0 : Math.max(0, request.getExpireDays());
+        LocalDateTime expireTime = expireDays > 0 ? LocalDateTime.now().plusDays(expireDays) : null;
+
+        List<Long> userIds = userGateway.allUserIds();
+        if (userIds.isEmpty()) {
+            log.warn("[发布公告] 用户服务返回空列表，公告未投递 adminId={}", adminId);
+            return 0;
+        }
+        // 全量用户循环写入即可（学生项目用户量级无需消息队列），单事务保证全部送达或全部回滚
+        int delivered = 0;
+        for (int i = 0; i < userIds.size(); i += ANNOUNCEMENT_BATCH_SIZE) {
+            List<Long> batch = userIds.subList(i, Math.min(i + ANNOUNCEMENT_BATCH_SIZE, userIds.size()));
+            for (Long receiverId : batch) {
+                Notification notification = new Notification();
+                notification.setReceiverId(receiverId);
+                notification.setSenderId(adminId);
+                notification.setReceiverRole(NotificationConstants.ROLE_USER);
+                notification.setType(NotificationConstants.TYPE_SYSTEM);
+                notification.setCategory(NotificationConstants.CATEGORY_SYSTEM);
+                notification.setTitle(title);
+                notification.setContent(content);
+                notification.setIsRead(false);
+                notification.setExpireTime(expireTime);
+                notificationMapper.insert(notification);
+            }
+            delivered += batch.size();
+        }
+        log.info("[发布公告] adminId={} title={} expireDays={} delivered={}", adminId, title, expireDays, delivered);
+        return delivered;
+    }
+
+    // ---------------------------------------------------------------- 事件触发器
+
+    @Override
+    public void onCommentReply(Comment comment) {
+        try {
+            if (comment == null || comment.getRootId() == null) {
+                // 根评论不是回复任何人，不产生通知
+                return;
+            }
+            Long receiverId = comment.getReplyToUserId();
+            // 过滤「自己回复自己」，避免刷屏
+            if (receiverId == null || Objects.equals(receiverId, comment.getUserId())) {
+                return;
+            }
+            Notification notification = baseInteractNotification(comment, comment.getUserId());
+            notification.setReceiverId(receiverId);
+            notification.setType(NotificationConstants.TYPE_REPLY);
+            notification.setContent(comment.getContent());
+            notification.setBizId(comment.getId());
+            notificationMapper.insert(notification);
+            log.info("[互动通知] 回复通知 receiverId={} senderId={} commentId={}",
+                    receiverId, comment.getUserId(), comment.getId());
+        } catch (Exception e) {
+            log.warn("[互动通知] 生成回复通知失败 commentId={}：{}", comment == null ? null : comment.getId(), e.getMessage());
+        }
+    }
+
+    @Override
+    public void onCommentLiked(Comment comment, Long likerUserId) {
+        try {
+            if (comment == null || comment.getUserId() == null) {
+                return;
+            }
+            // 过滤「自己点赞自己」，避免刷屏
+            if (Objects.equals(comment.getUserId(), likerUserId)) {
+                return;
+            }
+            Notification notification = baseInteractNotification(comment, likerUserId);
+            notification.setReceiverId(comment.getUserId());
+            notification.setType(NotificationConstants.TYPE_LIKE);
+            // 点赞卡片：content 快照被点赞评论原文，bizId 指向该评论
+            notification.setContent(comment.getContent());
+            notification.setBizId(comment.getId());
+            notificationMapper.insert(notification);
+            log.info("[互动通知] 点赞通知 receiverId={} likerUserId={} commentId={}",
+                    comment.getUserId(), likerUserId, comment.getId());
+        } catch (Exception e) {
+            log.warn("[互动通知] 生成点赞通知失败 commentId={}：{}", comment == null ? null : comment.getId(), e.getMessage());
+        }
+    }
+
+    @Override
+    public void onCommentUnliked(Comment comment, Long likerUserId) {
+        try {
+            if (comment == null) {
+                return;
+            }
+            notificationMapper.delete(new LambdaQueryWrapper<Notification>()
+                    .eq(Notification::getReceiverId, comment.getUserId())
+                    .eq(Notification::getSenderId, likerUserId)
+                    .eq(Notification::getType, NotificationConstants.TYPE_LIKE)
+                    .eq(Notification::getBizId, comment.getId()));
+        } catch (Exception e) {
+            log.warn("[互动通知] 撤销点赞通知失败 commentId={}：{}", comment.getId(), e.getMessage());
+        }
+    }
+
+    @Override
+    public void removeByComments(List<Long> commentIds) {
+        try {
+            if (commentIds == null || commentIds.isEmpty()) {
+                return;
+            }
+            notificationMapper.delete(new LambdaQueryWrapper<Notification>()
+                    .in(Notification::getType, COMMENT_TYPES)
+                    .in(Notification::getBizId, commentIds));
+        } catch (Exception e) {
+            log.warn("[互动通知] 清理评论相关通知失败 size={}：{}", commentIds == null ? 0 : commentIds.size(), e.getMessage());
+        }
+    }
+
+    // ---------------------------------------------------------------- 私有方法
+
+    /** 组装互动类通知的公共字段（接收人 / 内容 / 业务ID 由调用方补充） */
+    private Notification baseInteractNotification(Comment comment, Long senderId) {
+        Notification notification = new Notification();
+        notification.setSenderId(senderId);
+        notification.setReceiverRole(NotificationConstants.ROLE_USER);
+        notification.setCategory(NotificationConstants.CATEGORY_INTERACT);
+        notification.setSongId(comment.getSongId());
+        notification.setIsRead(false);
+        return notification;
+    }
+
+    /** 实体列表转 VO 并跨服务补全发送人昵称/头像、歌曲标题（失败降级为 null） */
+    private List<NotificationVO> toVOs(List<Notification> records) {
+        if (records == null || records.isEmpty()) {
+            return new ArrayList<>();
+        }
+        List<Long> senderIds = records.stream()
+                .map(Notification::getSenderId).filter(Objects::nonNull).distinct().toList();
+        Map<Long, UserVO> users = userGateway.profileMap(senderIds);
+
+        List<Long> songIds = records.stream()
+                .map(Notification::getSongId).filter(Objects::nonNull).distinct().toList();
+        Map<Long, SongVO> songs = Map.of();
+        if (!songIds.isEmpty()) {
+            try {
+                songs = musicGateway.songs(songIds).stream()
+                        .filter(song -> song != null && song.getId() != null)
+                        .collect(Collectors.toMap(SongVO::getId, s -> s, (a, b) -> a));
+            } catch (Exception e) {
+                // 展示型信息：曲库异常时降级为空，卡片不展示歌曲名
+                log.warn("[消息中心] 补全歌曲信息失败，降级为空：{}", e.getMessage());
+            }
+        }
+
+        List<NotificationVO> result = new ArrayList<>(records.size());
+        for (Notification notification : records) {
+            NotificationVO vo = new NotificationVO();
+            vo.setId(notification.getId());
+            vo.setSenderId(notification.getSenderId());
+            vo.setType(notification.getType());
+            vo.setCategory(notification.getCategory());
+            vo.setTitle(notification.getTitle());
+            vo.setContent(notification.getContent());
+            vo.setBizId(notification.getBizId());
+            vo.setSongId(notification.getSongId());
+            vo.setIsRead(Boolean.TRUE.equals(notification.getIsRead()));
+            vo.setExpireTime(notification.getExpireTime());
+            vo.setCreateTime(notification.getCreateTime());
+
+            UserVO sender = notification.getSenderId() == null ? null : users.get(notification.getSenderId());
+            if (sender != null) {
+                vo.setSenderNickname(sender.getNickname() != null ? sender.getNickname() : sender.getUsername());
+                vo.setSenderAvatar(sender.getAvatarUrl());
+            }
+            SongVO song = notification.getSongId() == null ? null : songs.get(notification.getSongId());
+            if (song != null) {
+                vo.setSongTitle(song.getTitle());
+            }
+            result.add(vo);
+        }
+        return result;
+    }
+}

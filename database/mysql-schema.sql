@@ -187,6 +187,30 @@ CREATE TABLE `t_vip_order` (
   KEY `idx_user_time` (`user_id`,`create_time`)
 ) ENGINE=InnoDB AUTO_INCREMENT=6 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='VIP 订单表';
 /*!40101 SET character_set_client = @saved_cs_client */;
+
+-- --------------------------------------------------------
+-- 站内消息通知（消息通知中心）
+CREATE TABLE `t_notification` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `receiver_id` bigint unsigned NOT NULL COMMENT '接收人ID',
+  `sender_id` bigint unsigned DEFAULT NULL COMMENT '发送人ID（系统公告为 NULL）',
+  `receiver_role` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'USER' COMMENT '接收者角色 USER/ADMIN（预留管理员待办通知）',
+  `type` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '消息类型 reply/like/system/admin_appeal/admin_report',
+  `category` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'interact' COMMENT '分类 interact=互动 system=系统通知',
+  `title` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '消息标题（公告标题等）',
+  `content` varchar(500) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '消息内容（被回复/被点赞的评论原文快照）',
+  `biz_id` bigint unsigned DEFAULT NULL COMMENT '关联业务ID（评论ID等）',
+  `song_id` bigint unsigned DEFAULT NULL COMMENT '关联歌曲ID（用于跳转歌曲页面）',
+  `is_read` tinyint(1) NOT NULL DEFAULT '0' COMMENT '是否已读',
+  `expire_time` datetime DEFAULT NULL COMMENT '过期时间（公告有效期，NULL 表示永不过期）',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_receiver_cat_time` (`receiver_id`,`category`,`create_time`),
+  KEY `idx_receiver_read` (`receiver_id`,`is_read`),
+  KEY `idx_type_biz` (`type`,`biz_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='站内消息通知';
+
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;
 
 /*!40101 SET SQL_MODE=@OLD_SQL_MODE */;

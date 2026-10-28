@@ -108,3 +108,27 @@ CREATE TABLE IF NOT EXISTS `t_comment_like`
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4
   COLLATE = utf8mb4_unicode_ci COMMENT ='评论点赞';
+
+CREATE TABLE IF NOT EXISTS `t_notification`
+(
+    `id`            BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `receiver_id`   BIGINT UNSIGNED NOT NULL COMMENT '接收人ID',
+    `sender_id`     BIGINT UNSIGNED          DEFAULT NULL COMMENT '发送人ID（系统公告为 NULL）',
+    `receiver_role` VARCHAR(20)     NOT NULL DEFAULT 'USER' COMMENT '接收者角色 USER/ADMIN（预留管理员待办通知）',
+    `type`          VARCHAR(32)     NOT NULL COMMENT '消息类型 reply/like/system/admin_appeal/admin_report',
+    `category`      VARCHAR(20)     NOT NULL DEFAULT 'interact' COMMENT '分类 interact=互动 system=系统通知',
+    `title`         VARCHAR(100)             DEFAULT NULL COMMENT '消息标题（公告标题等）',
+    `content`       VARCHAR(500)             DEFAULT NULL COMMENT '消息内容（被回复/被点赞的评论原文快照）',
+    `biz_id`        BIGINT UNSIGNED          DEFAULT NULL COMMENT '关联业务ID（评论ID等）',
+    `song_id`       BIGINT UNSIGNED          DEFAULT NULL COMMENT '关联歌曲ID（用于跳转歌曲页面）',
+    `is_read`       TINYINT(1)      NOT NULL DEFAULT 0 COMMENT '是否已读',
+    `expire_time`   DATETIME                 DEFAULT NULL COMMENT '过期时间（公告有效期，NULL 表示永不过期）',
+    `create_time`   DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `update_time`   DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    KEY `idx_receiver_cat_time` (`receiver_id`, `category`, `create_time`),
+    KEY `idx_receiver_read` (`receiver_id`, `is_read`),
+    KEY `idx_type_biz` (`type`, `biz_id`)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_unicode_ci COMMENT ='站内消息通知';

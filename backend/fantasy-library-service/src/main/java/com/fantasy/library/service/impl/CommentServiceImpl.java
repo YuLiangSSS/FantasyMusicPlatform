@@ -15,6 +15,7 @@ import com.fantasy.library.entity.CommentLike;
 import com.fantasy.library.mapper.CommentLikeMapper;
 import com.fantasy.library.mapper.CommentMapper;
 import com.fantasy.library.service.CommentService;
+import com.fantasy.library.service.NotificationService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
@@ -63,6 +64,7 @@ public class CommentServiceImpl implements CommentService {
     private final CommentMapper commentMapper;
     private final CommentLikeMapper commentLikeMapper;
     private final MusicGateway musicGateway;
+    private final NotificationService notificationService;
 
     @Override
     public CommentPageVO page(Long userId, Long songId, int page, int size, String sort) {
@@ -178,6 +180,8 @@ public class CommentServiceImpl implements CommentService {
         commentMapper.insert(comment);
         log.info("[发表评论] userId={} songId={} commentId={} rootId={} replyToUserId={}",
                 userId, songId, comment.getId(), rootId, replyToUserId);
+        // 互动联动：回复他人评论时向被回复人生成互动消息（内部过滤自己回复自己）
+        notificationService.onCommentReply(comment);
         // 新评论：liked=false、mine=true、replies=[]
         return toVO(comment, userId, Set.of());
     }
@@ -197,6 +201,7 @@ public class CommentServiceImpl implements CommentService {
         if (exists != null) {
             commentLikeMapper.deleteById(exists.getId());
             commentMapper.decreaseLikeCount(commentId);
+            notificationService.onCommentUnliked(comment, userId);
             liked = false;
         } else {
             CommentLike like = new CommentLike();
@@ -205,6 +210,8 @@ public class CommentServiceImpl implements CommentService {
             try {
                 commentLikeMapper.insert(like);
                 commentMapper.increaseLikeCount(commentId);
+                // 互动联动：向评论作者生成点赞消息（内部过滤自己点赞自己）
+                notificationService.onCommentLiked(comment, userId);
                 liked = true;
             } catch (DuplicateKeyException e) {
                 // 并发重复点赞由 uk_comment_user 兜底，视为已点赞（幂等）
@@ -230,10 +237,11 @@ public class CommentServiceImpl implements CommentService {
             throw new BizException(CODE_NOT_OWNER, "只能删除自己发表的评论");
         }
         if (comment.getRootId() != null) {
-            // 回复：删除自身与点赞记录
+            // 回复：删除自身与点赞记录，并清理相关互动通知
             commentLikeMapper.delete(new LambdaQueryWrapper<CommentLike>()
                     .eq(CommentLike::getCommentId, commentId));
             commentMapper.deleteById(commentId);
+            notificationService.removeByComments(List.of(commentId));
             log.info("[删除评论] operator={} admin={} commentId={} 类型=回复", userId, admin, commentId);
             return;
         }
@@ -249,6 +257,9 @@ public class CommentServiceImpl implements CommentService {
                     .in(CommentLike::getCommentId, replyIds));
         }
         commentMapper.deleteById(commentId);
+        List<Long> removedIds = new ArrayList<>(replyIds);
+        removedIds.add(commentId);
+        notificationService.removeByComments(removedIds);
         log.info("[删除评论] operator={} admin={} commentId={} 类型=根评论 级联回复数={}",
                 userId, admin, commentId, replyIds.size());
     }

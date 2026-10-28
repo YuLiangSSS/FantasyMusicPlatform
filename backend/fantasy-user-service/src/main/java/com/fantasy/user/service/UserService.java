@@ -20,6 +20,8 @@ import com.fantasy.user.dto.UpdateProfileRequest;
 import com.fantasy.user.dto.VerifyCodeResult;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.util.List;
+
 public interface UserService {
 
     LoginResponse register(RegisterRequest request);
@@ -31,6 +33,12 @@ public interface UserService {
     void resetPassword(ForgotPasswordRequest request);
 
     UserVO getProfile(Long userId, boolean self);
+
+    /** 批量获取用户公开信息（消息通知卡片补全发送人昵称/头像；邮箱/手机号按非本人脱敏） */
+    List<UserVO> getProfiles(List<Long> ids, Long viewerId);
+
+    /** 全量用户ID列表（管理员公告投放目标） */
+    List<Long> allUserIds();
 
     UserVO updateProfile(Long userId, UpdateProfileRequest request);
 

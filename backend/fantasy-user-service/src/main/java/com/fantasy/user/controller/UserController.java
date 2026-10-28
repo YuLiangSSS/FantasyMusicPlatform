@@ -1,6 +1,8 @@
 package com.fantasy.user.controller;
 
+import com.fantasy.common.exception.BizException;
 import com.fantasy.common.model.UserVO;
+import com.fantasy.common.result.ErrorCode;
 import com.fantasy.common.result.Result;
 import com.fantasy.common.security.UserContext;
 import com.fantasy.user.dto.BindContactRequest;
@@ -25,6 +27,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -49,6 +52,21 @@ public class UserController {
     @GetMapping("/profile/{id}")
     public Result<UserVO> profile(@PathVariable Long id) {
         return Result.success(userService.getProfile(id, false));
+    }
+
+    /** 批量获取用户公开信息（服务间调用：消息通知卡片补全发送人昵称/头像） */
+    @PostMapping("/profile/batch")
+    public Result<List<UserVO>> profilesBatch(@RequestBody List<Long> ids) {
+        return Result.success(userService.getProfiles(ids, UserContext.getUserId()));
+    }
+
+    /** 管理员专用：全量用户ID列表（平台公告全量投放） */
+    @GetMapping("/admin/user-ids")
+    public Result<List<Long>> adminUserIds() {
+        if (!UserContext.isAdmin()) {
+            throw new BizException(ErrorCode.FORBIDDEN);
+        }
+        return Result.success(userService.allUserIds());
     }
 
     /** 修改资料：昵称 / 签名 / 头像 / 性别 / 生日 */

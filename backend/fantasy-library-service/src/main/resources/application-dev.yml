@@ -12,6 +12,8 @@ spring:
           instances:
             fantasy-music-service:
               - uri: http://127.0.0.1:8082
+            fantasy-user-service:
+              - uri: http://127.0.0.1:8081
 
 logging:
   level:

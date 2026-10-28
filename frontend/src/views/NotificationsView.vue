@@ -1,0 +1,565 @@
+<script setup>
+import { computed, onMounted, reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { notificationApi } from '@/api/notification'
+import { useNotificationStore } from '@/stores/notification'
+import { useUserStore } from '@/stores/user'
+import { useToastStore } from '@/stores/toast'
+import { relativeTime } from '@/utils/format'
+import AppIcon from '@/components/AppIcon.vue'
+import UserAvatar from '@/components/UserAvatar.vue'
+
+const router = useRouter()
+const userStore = useUserStore()
+const toast = useToastStore()
+const notificationStore = useNotificationStore()
+
+const tabs = [
+  { key: '', label: '全部' },
+  { key: 'interact', label: '互动' },
+  { key: 'system', label: '系统公告' }
+]
+
+const activeTab = ref('')
+const loading = ref(false)
+const loadingMore = ref(false)
+const list = ref([])
+const pager = reactive({ page: 1, size: 10, total: 0, pages: 0 })
+const markingAll = ref(false)
+
+const isAdmin = computed(() => userStore.user?.role === 'ADMIN')
+const showPublisher = ref(false)
+const publishing = ref(false)
+const publishForm = reactive({ title: '', content: '', expireDays: 7 })
+
+const hasMore = computed(() => pager.page < pager.pages)
+
+const typeText = { reply: '回复了你', like: '赞了你的评论' }
+
+function tabCount(key) {
+  return key === 'interact' ? notificationStore.interact : notificationStore.system
+}
+
+async function loadPage(page = 1) {
+  if (page === 1) loading.value = true
+  else loadingMore.value = true
+  try {
+    const data = await notificationApi.list({
+      category: activeTab.value || undefined,
+      page,
+      size: pager.size
+    })
+    const records = data?.records || []
+    list.value = page === 1 ? records : [...list.value, ...records]
+    pager.page = Number(data?.page) || page
+    pager.total = Number(data?.total) || 0
+    pager.pages = Number(data?.pages) || 0
+  } catch (e) {
+    toast.error(e?.message || '消息加载失败')
+  } finally {
+    loading.value = false
+    loadingMore.value = false
+  }
+}
+
+function switchTab(key) {
+  if (activeTab.value === key) return
+  activeTab.value = key
+  loadPage(1)
+}
+
+async function loadMore() {
+  await loadPage(pager.page + 1)
+}
+
+async function openItem(item) {
+  try {
+    if (!item.isRead) {
+      await notificationApi.markRead(item.id)
+      item.isRead = true
+      notificationStore.refresh()
+    }
+  } catch {
+    // 已读状态失败不阻断跳转
+  }
+  if (item.songId && item.type !== 'system') {
+    router.push(`/song/${item.songId}`)
+  }
+}
+
+async function markAllRead() {
+  if (markingAll.value) return
+  markingAll.value = true
+  try {
+    await notificationApi.markAllRead(activeTab.value ? { category: activeTab.value } : undefined)
+    list.value.forEach((item) => {
+      item.isRead = true
+    })
+    await Promise.all([notificationStore.refresh(), loadPage(1)])
+    toast.success('已全部标为已读')
+  } catch (e) {
+    toast.error(e?.message || '操作失败')
+  } finally {
+    markingAll.value = false
+  }
+}
+
+async function publishAnnouncement() {
+  if (!publishForm.title.trim() || !publishForm.content.trim()) {
+    toast.error('请填写公告标题和内容')
+    return
+  }
+  publishing.value = true
+  try {
+    const data = await notificationApi.publishAnnouncement({
+      title: publishForm.title.trim(),
+      content: publishForm.content.trim(),
+      expireDays: Number(publishForm.expireDays) || 0
+    })
+    toast.success(`公告已发布，送达 ${data?.delivered ?? 0} 位用户`)
+    publishForm.title = ''
+    publishForm.content = ''
+    showPublisher.value = false
+    activeTab.value = 'system'
+    await Promise.all([notificationStore.refresh(), loadPage(1)])
+  } catch (e) {
+    toast.error(e?.message || '公告发布失败')
+  } finally {
+    publishing.value = false
+  }
+}
+
+onMounted(() => {
+  loadPage(1)
+  notificationStore.refresh()
+})
+</script>
+
+<template>
+  <div class="page notifications-page">
+    <div class="container">
+      <header class="page-head">
+        <div class="head-text">
+          <h1 class="title">消息中心</h1>
+          <p class="subtitle">互动回复、点赞与平台公告都在这里</p>
+        </div>
+        <div class="head-actions">
+          <button
+            v-if="isAdmin"
+            class="btn btn-ghost btn-sm"
+            :class="{ active: showPublisher }"
+            @click="showPublisher = !showPublisher"
+          >
+            <AppIcon name="plus" :size="14" />
+            发布公告
+          </button>
+          <button class="btn btn-ghost btn-sm" :disabled="markingAll" @click="markAllRead">
+            <AppIcon name="check" :size="14" />
+            全部标为已读
+          </button>
+        </div>
+      </header>
+
+      <transition name="fade-up">
+        <section v-if="showPublisher && isAdmin" class="publisher glass">
+          <h2 class="publisher-title">发布平台公告</h2>
+          <input v-model="publishForm.title" class="input" maxlength="100" placeholder="公告标题（最多 100 字）" />
+          <textarea
+            v-model="publishForm.content"
+            class="input publisher-content"
+            maxlength="500"
+            rows="4"
+            placeholder="公告内容（最多 500 字）"
+          />
+          <div class="publisher-foot">
+            <label class="publisher-expire">
+              有效期
+              <select v-model.number="publishForm.expireDays" class="input expire-select">
+                <option :value="0">长期有效</option>
+                <option :value="1">1 天</option>
+                <option :value="3">3 天</option>
+                <option :value="7">7 天</option>
+                <option :value="30">30 天</option>
+              </select>
+            </label>
+            <button class="btn btn-primary btn-sm" :disabled="publishing" @click="publishAnnouncement">
+              {{ publishing ? '发布中…' : '发布' }}
+            </button>
+          </div>
+        </section>
+      </transition>
+
+      <nav class="tabs">
+        <button
+          v-for="tab in tabs"
+          :key="tab.key"
+          class="chip tab-chip"
+          :class="{ active: activeTab === tab.key }"
+          @click="switchTab(tab.key)"
+        >
+          {{ tab.label }}
+          <span v-if="tab.key && tabCount(tab.key) > 0" class="tab-badge">{{ tabCount(tab.key) }}</span>
+        </button>
+      </nav>
+
+      <section class="msg-list glass">
+        <template v-if="loading">
+          <div v-for="i in 5" :key="i" class="skeleton msg-skeleton" />
+        </template>
+        <template v-else-if="list.length">
+          <article
+            v-for="item in list"
+            :key="item.id"
+            class="msg-item"
+            :class="{ unread: !item.isRead, clickable: item.type !== 'system' && item.songId }"
+            @click="openItem(item)"
+          >
+            <div class="msg-avatar">
+              <UserAvatar
+                v-if="item.senderId"
+                :src="item.senderAvatar"
+                :name="item.senderNickname || '幻'"
+                :size="42"
+              />
+              <span v-else class="system-avatar">
+                <AppIcon name="bell" :size="20" />
+              </span>
+              <span v-if="!item.isRead" class="unread-dot" />
+            </div>
+
+            <div class="msg-body">
+              <div class="msg-row">
+                <p class="msg-title">
+                  <template v-if="item.type === 'system'">
+                    <span class="system-tag">公告</span>
+                    {{ item.title || '平台公告' }}
+                  </template>
+                  <template v-else>
+                    <strong>{{ item.senderNickname || '幻乐用户' }}</strong>
+                    {{ typeText[item.type] || '给你发来一条消息' }}
+                  </template>
+                </p>
+                <span class="msg-time">{{ relativeTime(item.createTime) }}</span>
+              </div>
+              <p v-if="item.content" class="msg-content">{{ item.content }}</p>
+              <p v-if="item.songTitle" class="msg-song">
+                <AppIcon name="music" :size="13" />
+                来自歌曲「{{ item.songTitle }}」
+              </p>
+            </div>
+
+            <AppIcon v-if="item.type !== 'system' && item.songId" name="chevron-right" :size="16" class="msg-arrow" />
+          </article>
+        </template>
+        <div v-else class="empty">
+          <AppIcon name="bell" :size="40" class="empty-icon" />
+          <p>暂无消息</p>
+          <p class="empty-hint">去歌曲论坛和大家聊聊，有人回复或点赞就会出现在这里</p>
+        </div>
+      </section>
+
+      <div v-if="!loading && hasMore" class="load-more">
+        <button class="btn btn-ghost" :disabled="loadingMore" @click="loadMore">
+          {{ loadingMore ? '加载中…' : `加载更多（${pager.total - list.length} 条未展示）` }}
+        </button>
+      </div>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.notifications-page {
+  padding-top: calc(var(--header-height) + 28px);
+  padding-bottom: calc(var(--player-height) + 40px);
+}
+
+.page-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+  flex-wrap: wrap;
+}
+
+.title {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+}
+
+.subtitle {
+  margin: 6px 0 0;
+  color: var(--text-faint);
+  font-size: 13px;
+}
+
+.head-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.head-actions .btn.active {
+  color: var(--cyan);
+  border-color: rgba(125, 211, 252, 0.4);
+}
+
+/* 管理员公告发布面板 */
+.publisher {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  margin-bottom: 18px;
+  border-radius: var(--radius);
+}
+
+.publisher-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.publisher-content {
+  resize: vertical;
+  min-height: 96px;
+  font-family: inherit;
+}
+
+.publisher-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.publisher-expire {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-dim);
+  font-size: 13px;
+}
+
+.expire-select {
+  width: auto;
+  padding: 6px 10px;
+}
+
+/* 分类 Tab */
+.tabs {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+
+.tab-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tab-badge {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 99px;
+  font-size: 10px;
+  font-weight: 800;
+  color: #fff;
+  background: linear-gradient(135deg, #f472b6, #ef4444);
+}
+
+/* 消息列表 */
+.msg-list {
+  border-radius: var(--radius);
+  padding: 6px 20px;
+  min-height: 320px;
+}
+
+.msg-skeleton {
+  height: 84px;
+  margin: 14px 0;
+  border-radius: 14px;
+}
+
+.msg-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 18px 2px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.055);
+  transition: background 0.2s var(--ease);
+}
+
+.msg-item:last-child {
+  border-bottom: none;
+}
+
+.msg-item.clickable {
+  cursor: pointer;
+}
+
+.msg-item.clickable:hover {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.msg-avatar {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.unread-dot {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #f472b6, #ef4444);
+  box-shadow: 0 0 0 2px rgba(5, 6, 13, 0.9);
+}
+
+.system-avatar {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--cyan);
+  background: rgba(125, 211, 252, 0.12);
+  border: 1px solid rgba(125, 211, 252, 0.3);
+}
+
+.msg-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.msg-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.msg-title {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.msg-title strong {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.msg-item.unread .msg-title {
+  color: var(--text);
+}
+
+.msg-time {
+  flex-shrink: 0;
+  color: var(--text-faint);
+  font-size: 12px;
+}
+
+.msg-content {
+  margin: 7px 0 0;
+  color: var(--text-dim);
+  font-size: 13px;
+  line-height: 1.65;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.msg-song {
+  margin: 8px 0 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--cyan);
+  background: rgba(125, 211, 252, 0.08);
+  border: 1px solid rgba(125, 211, 252, 0.22);
+  border-radius: 99px;
+  padding: 3px 10px;
+}
+
+.system-tag {
+  display: inline-flex;
+  align-items: center;
+  margin-right: 6px;
+  padding: 2px 8px;
+  border-radius: 99px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--violet);
+  background: rgba(167, 139, 250, 0.12);
+  border: 1px solid rgba(167, 139, 250, 0.3);
+  vertical-align: 1px;
+}
+
+.msg-arrow {
+  flex-shrink: 0;
+  margin-top: 14px;
+  color: var(--text-faint);
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 64px 0;
+  color: var(--text-dim);
+}
+
+.empty-icon {
+  color: var(--text-faint);
+}
+
+.empty p {
+  margin: 0;
+  font-size: 14px;
+}
+
+.empty-hint {
+  color: var(--text-faint);
+  font-size: 12px;
+}
+
+.load-more {
+  display: flex;
+  justify-content: center;
+  margin-top: 18px;
+}
+
+@media (max-width: 760px) {
+  .msg-list {
+    padding: 4px 14px;
+  }
+
+  .msg-row {
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .msg-arrow {
+    display: none;
+  }
+}
+</style>

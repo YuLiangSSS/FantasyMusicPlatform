@@ -39,3 +39,21 @@ export function greeting() {
   if (h < 18) return '下午好'
   return '晚上好'
 }
+
+/** 相对时间：刚刚 / N 分钟前 / N 小时前 / N 天前 / 超过一周显示日期 */
+export function relativeTime(value) {
+  if (!value) return ''
+  const date = new Date(String(value).replace(' ', 'T'))
+  if (Number.isNaN(date.getTime())) return String(value).slice(0, 16)
+  const diff = Date.now() - date.getTime()
+  if (diff < 0) return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`
+  if (diff < 60 * 1000) return '刚刚'
+  if (diff < 60 * 60 * 1000) return `${Math.floor(diff / 60000)} 分钟前`
+  if (diff < 24 * 60 * 60 * 1000) return `${Math.floor(diff / 3600000)} 小时前`
+  if (diff < 7 * 24 * 60 * 60 * 1000) return `${Math.floor(diff / 86400000)} 天前`
+  return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`
+}
+
+function two(n) {
+  return String(n).padStart(2, '0')
+}

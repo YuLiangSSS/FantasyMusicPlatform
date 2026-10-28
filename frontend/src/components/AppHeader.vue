@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import { useLibraryStore } from '@/stores/library'
 import { useVipStore } from '@/stores/vip'
+import { useNotificationStore } from '@/stores/notification'
 import { musicApi } from '@/api/music'
 import { useToastStore } from '@/stores/toast'
 import AppIcon from './AppIcon.vue'
@@ -16,6 +17,7 @@ const userStore = useUserStore()
 const libraryStore = useLibraryStore()
 const vip = useVipStore()
 const toast = useToastStore()
+const notificationStore = useNotificationStore()
 
 const vipBadgeType = computed(() => vip.badgeType)
 
@@ -31,6 +33,7 @@ const userMenuRef = ref(null)
 let suggestTimer = null
 
 const showPanel = computed(() => searchOpen.value)
+const badgeText = computed(() => (notificationStore.unread > 99 ? '99+' : String(notificationStore.unread)))
 const hasQuery = computed(() => keyword.value.trim().length > 0)
 
 function onScroll() {
@@ -103,6 +106,8 @@ function onDocumentClick(event) {
 
 async function logout() {
   menuOpen.value = false
+  notificationStore.stopPolling()
+  notificationStore.reset()
   await userStore.logout()
   libraryStore.reset()
   toast.success('已退出登录')
@@ -117,11 +122,23 @@ watch(
   { immediate: true }
 )
 
+watch(
+  () => userStore.isLoggedIn,
+  (loggedIn) => {
+    if (loggedIn) notificationStore.startPolling()
+    else {
+      notificationStore.stopPolling()
+      notificationStore.reset()
+    }
+  }
+)
+
 onMounted(() => {
   window.addEventListener('scroll', onScroll, { passive: true })
   document.addEventListener('click', onDocumentClick)
   loadHotKeywords()
   onScroll()
+  if (userStore.isLoggedIn) notificationStore.startPolling()
 })
 
 onBeforeUnmount(() => {
@@ -212,6 +229,10 @@ onBeforeUnmount(() => {
           <AppIcon name="search" :size="19" />
         </router-link>
         <template v-if="userStore.isLoggedIn">
+          <router-link to="/notifications" class="bell-entry" aria-label="消息中心" title="消息中心">
+            <AppIcon name="bell" :size="18" />
+            <span v-if="notificationStore.unread > 0" class="bell-badge">{{ badgeText }}</span>
+          </router-link>
           <div ref="userMenuRef" class="user-menu">
             <button class="user-trigger" :class="{ 'is-vip': vip.active }" @click="menuOpen = !menuOpen">
               <UserAvatar :src="userStore.avatar" :name="userStore.displayName" :size="34" />
@@ -529,6 +550,47 @@ onBeforeUnmount(() => {
   box-shadow:
     0 6px 22px -10px rgba(245, 215, 110, 0.9),
     inset 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+
+/* 顶部消息铃铛：未读时右上角红色数字角标 */
+.bell-entry {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  color: var(--text-dim);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--line);
+  transition: all 0.22s var(--ease);
+}
+
+.bell-entry:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.09);
+  transform: translateY(-1px);
+}
+
+.bell-badge {
+  position: absolute;
+  top: -4px;
+  right: -5px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 99px;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+  color: #fff;
+  background: linear-gradient(135deg, #f472b6, #ef4444);
+  border: 1.5px solid rgba(5, 6, 13, 0.9);
+  box-shadow: 0 2px 8px -2px rgba(244, 114, 182, 0.7);
 }
 
 .mobile-search {

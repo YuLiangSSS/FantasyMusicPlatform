@@ -25,6 +25,9 @@ spring:
           fantasy-music-service:
             connect-timeout: 3000
             read-timeout: 8000
+          fantasy-user-service:
+            connect-timeout: 3000
+            read-timeout: 5000
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
     url: jdbc:mysql://127.0.0.1:3307/fantasy_music?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
