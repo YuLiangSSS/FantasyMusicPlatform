@@ -357,7 +357,7 @@ onBeforeUnmount(() => {
 .header-inner {
   display: flex;
   align-items: center;
-  gap: 28px;
+  gap: 20px;
   width: 100%;
 }
 
@@ -422,14 +422,17 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 6px;
+  /* 导航整体不参与挤压，空间不足时由搜索框收缩让位，避免文字折行 */
+  flex-shrink: 0;
 }
 
 .nav-link {
   position: relative;
-  padding: 8px 14px;
+  padding: 8px 12px;
   font-size: 14px;
   color: var(--text-dim);
   border-radius: 99px;
+  white-space: nowrap;
   transition: color 0.2s, background 0.2s;
 }
 
@@ -458,6 +461,8 @@ onBeforeUnmount(() => {
   position: relative;
   margin-left: auto;
   width: 300px;
+  min-width: 150px;
+  flex-shrink: 1;
   height: 38px;
   display: flex;
   align-items: center;
@@ -818,6 +823,33 @@ onBeforeUnmount(() => {
   transform: translateY(-6px);
 }
 
+@media (max-width: 1280px) {
+  /* VIP 入口收为图标圆钮，用户名隐藏，给导航和搜索让位 */
+  .vip-entry {
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    justify-content: center;
+    border-radius: 50%;
+  }
+
+  .vip-entry-text {
+    display: none;
+  }
+
+  .user-name {
+    display: none;
+  }
+
+  .search {
+    width: 240px;
+  }
+
+  .search.focused {
+    width: 280px;
+  }
+}
+
 @media (max-width: 1080px) {
   .nav {
     display: none;
@@ -834,15 +866,6 @@ onBeforeUnmount(() => {
 
 @media (max-width: 900px) {
   .header-vip-badge {
-    display: none;
-  }
-
-  .vip-entry {
-    height: 30px;
-    padding: 0 10px;
-  }
-
-  .vip-entry-text {
     display: none;
   }
 }
@@ -878,18 +901,6 @@ onBeforeUnmount(() => {
     color: var(--text-dim);
     background: rgba(255, 255, 255, 0.05);
     border: 1px solid var(--line);
-  }
-
-  .vip-entry {
-    width: 36px;
-    height: 36px;
-    padding: 0;
-    justify-content: center;
-    border-radius: 50%;
-  }
-
-  .user-name {
-    display: none;
   }
 
   .actions :deep(.btn) {
