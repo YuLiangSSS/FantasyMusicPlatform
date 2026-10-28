@@ -1,6 +1,8 @@
 package com.fantasy.user.service;
 
 import com.fantasy.common.model.UserVO;
+import com.fantasy.common.result.PageResult;
+import com.fantasy.user.dto.AdminUserVO;
 import com.fantasy.user.dto.BindContactRequest;
 import com.fantasy.user.dto.ChangePasswordRequest;
 import com.fantasy.user.dto.EmailCodeResult;
@@ -69,4 +71,7 @@ public interface UserService {
 
     /** 邮箱 + 验证码注册 */
     LoginResponse emailRegister(EmailRegisterRequest request);
+
+    /** 管理后台分页查询用户：keyword 模糊匹配用户名/昵称，status 过滤（NORMAL/BANNED/PERMANENT_BANNED） */
+    PageResult<AdminUserVO> adminPageUsers(String keyword, String status, Integer page, Integer size);
 }

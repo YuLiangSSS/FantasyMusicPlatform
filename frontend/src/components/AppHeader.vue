@@ -306,6 +306,16 @@ onBeforeUnmount(() => {
                 <router-link to="/settings" class="menu-item" @click="menuOpen = false">
                   <AppIcon name="settings" :size="16" /> 账号设置
                 </router-link>
+                <template v-if="userStore.isAdmin">
+                  <div class="menu-divider" />
+                  <router-link to="/admin/appeals" class="menu-item admin" @click="menuOpen = false">
+                    <AppIcon name="shield" :size="16" /> 申诉管理
+                    <span v-if="adminTodo > 0" class="menu-badge">{{ adminTodo > 99 ? '99+' : adminTodo }}</span>
+                  </router-link>
+                  <router-link to="/admin/users" class="menu-item admin" @click="menuOpen = false">
+                    <AppIcon name="user" :size="16" /> 用户管理
+                  </router-link>
+                </template>
                 <div class="menu-divider" />
                 <button class="menu-item danger" @click="logout">
                   <AppIcon name="logout" :size="16" /> 退出登录
@@ -770,6 +780,25 @@ onBeforeUnmount(() => {
 
 .menu-item.danger:hover {
   color: #fca5a5;
+}
+
+.menu-item.admin {
+  color: var(--cyan);
+}
+
+.menu-badge {
+  margin-left: auto;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 99px;
+  font-size: 10px;
+  font-weight: 800;
+  color: #fff;
+  background: linear-gradient(135deg, #a78bfa, #f472b6);
 }
 
 .menu-divider {

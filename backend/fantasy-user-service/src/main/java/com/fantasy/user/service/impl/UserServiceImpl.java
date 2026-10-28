@@ -1,13 +1,17 @@
 package com.fantasy.user.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fantasy.common.constant.CommonConstants;
 import com.fantasy.common.constant.RedisKeys;
 import com.fantasy.common.exception.BizException;
 import com.fantasy.common.model.UserVO;
 import com.fantasy.common.result.ErrorCode;
+import com.fantasy.common.result.PageResult;
 import com.fantasy.common.security.JwtUser;
 import com.fantasy.common.security.JwtUtil;
+import com.fantasy.user.dto.AdminUserVO;
 import com.fantasy.user.dto.BindContactRequest;
 import com.fantasy.user.dto.ChangePasswordRequest;
 import com.fantasy.user.dto.EmailCodeResult;
@@ -636,5 +640,27 @@ public class UserServiceImpl implements UserService {
         if (exists) {
             throw BizException.of(channel == VerifyChannel.EMAIL ? ErrorCode.EMAIL_EXISTS : ErrorCode.PHONE_EXISTS);
         }
+    }
+
+    @Override
+    public PageResult<AdminUserVO> adminPageUsers(String keyword, String status, Integer page, Integer size) {
+        int p = page == null || page < 1 ? 1 : page;
+        int s = size == null || size < 1 ? 10 : Math.min(size, 50);
+        LambdaQueryWrapper<User> qw = new LambdaQueryWrapper<>();
+        if (StringUtils.hasText(keyword)) {
+            String kw = keyword.trim();
+            qw.and(w -> w.like(User::getUsername, kw).or().like(User::getNickname, kw));
+        }
+        if (StringUtils.hasText(status)) {
+            qw.eq(User::getStatus, status);
+        }
+        qw.orderByDesc(User::getCreateTime);
+        IPage<User> pg = userMapper.selectPage(new Page<>(p, s), qw);
+        List<AdminUserVO> records = pg.getRecords().stream().map(user -> {
+            AdminUserVO vo = new AdminUserVO();
+            BeanUtils.copyProperties(user, vo);
+            return vo;
+        }).toList();
+        return PageResult.of(records, pg.getTotal(), p, s);
     }
 }

@@ -15,6 +15,7 @@ const routes = [
   { path: '/notifications', name: 'notifications', component: () => import('@/views/NotificationsView.vue'), meta: { requiresAuth: true } },
   { path: '/appeal', name: 'appeal', component: () => import('@/views/AppealView.vue'), meta: { requiresAuth: true } },
   { path: '/admin/appeals', name: 'admin-appeals', component: () => import('@/views/AdminAppealsView.vue'), meta: { requiresAuth: true, requiresAdmin: true } },
+  { path: '/admin/users', name: 'admin-users', component: () => import('@/views/AdminUsersView.vue'), meta: { requiresAuth: true, requiresAdmin: true } },
   { path: '/setup', name: 'setup', component: () => import('@/views/SetupView.vue'), meta: { authLayout: true, setup: true } },
   { path: '/login', name: 'login', component: () => import('@/views/LoginView.vue'), meta: { authLayout: true } },
   { path: '/register', name: 'register', component: () => import('@/views/RegisterView.vue'), meta: { authLayout: true } },

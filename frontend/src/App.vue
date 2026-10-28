@@ -75,6 +75,15 @@ function onUnauthorized() {
   router.push({ name: 'login', query: { redirect: router.currentRoute.value.fullPath } })
 }
 
+/** 账号被封禁：踢出受限会话，仅保留申诉页（网关封禁 403 触发） */
+function onBanned(event) {
+  if (router.currentRoute.value.name === 'appeal') return
+  library.reset()
+  player.pause()
+  toast.info(event?.detail || '账号已被封禁，仅可提交申诉或退出登录')
+  router.push({ name: 'appeal' })
+}
+
 /** 原生容器：状态栏配色、启动屏收起、Android 返回键 */
 async function initNativeShell() {
   // 启动页只保留纯色背景，Vue 挂载后立即收起，直接进入首页
@@ -113,6 +122,7 @@ async function initNativeShell() {
 
 onMounted(async () => {
   window.addEventListener('fantasy:unauthorized', onUnauthorized)
+  window.addEventListener('fantasy:banned', onBanned)
   if (isNative()) {
     await initNativeShell()
   }
@@ -127,6 +137,7 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   window.removeEventListener('fantasy:unauthorized', onUnauthorized)
+  window.removeEventListener('fantasy:banned', onBanned)
 })
 </script>
 

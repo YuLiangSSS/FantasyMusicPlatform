@@ -4,6 +4,7 @@ import { appealApi } from '@/api/appeal'
 import { useToastStore } from '@/stores/toast'
 import AppIcon from '@/components/AppIcon.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
+import AdminNav from '@/components/AdminNav.vue'
 
 const toast = useToastStore()
 
@@ -169,6 +170,8 @@ onMounted(() => {
           封禁管理
         </button>
       </header>
+
+      <AdminNav />
 
       <transition name="fade-up">
         <section v-if="showBanPanel" class="ban-panel glass">

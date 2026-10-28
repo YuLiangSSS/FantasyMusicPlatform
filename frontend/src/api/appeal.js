@@ -24,6 +24,8 @@ export const appealApi = {
 
   /** 管理员分页查看申诉 */
   adminPage: (params) => http.get('/user/appeals/admin', { params }),
+  /** 管理后台分页查询用户：params { keyword?, status?, page, size } */
+  adminUsers: (params) => http.get('/user/admin/users', { params }),
   /** 待处理申诉数量 */
   pendingCount: () => http.get('/user/appeals/admin/pending-count'),
   /** 处理申诉 { approve, rejectReason } */

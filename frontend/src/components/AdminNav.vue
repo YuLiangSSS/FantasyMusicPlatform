@@ -1,0 +1,53 @@
+<script setup>
+import { useRoute } from 'vue-router'
+import AppIcon from './AppIcon.vue'
+
+const route = useRoute()
+</script>
+
+<template>
+  <nav class="admin-nav">
+    <router-link to="/admin/appeals" class="admin-link" :class="{ active: route.name === 'admin-appeals' }">
+      <AppIcon name="shield" :size="14" />
+      申诉管理
+    </router-link>
+    <router-link to="/admin/users" class="admin-link" :class="{ active: route.name === 'admin-users' }">
+      <AppIcon name="user" :size="14" />
+      用户管理
+    </router-link>
+  </nav>
+</template>
+
+<style scoped>
+.admin-nav {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 18px;
+  flex-wrap: wrap;
+}
+
+.admin-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 16px;
+  border-radius: 99px;
+  font-size: 13px;
+  color: var(--text-dim);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--line);
+  transition: all 0.2s var(--ease);
+}
+
+.admin-link:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.admin-link.active {
+  color: var(--text);
+  background: var(--accent-gradient);
+  border-color: transparent;
+  font-weight: 700;
+}
+</style>

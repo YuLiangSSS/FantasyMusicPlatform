@@ -36,14 +36,22 @@ http.interceptors.response.use(
       const err = new Error(body.message || '请求失败')
       err.code = body.code
       if (body.code === 401) handleUnauthorized()
+      if (body.code === 403 && typeof body.message === 'string' && body.message.includes('封禁') && getToken()) {
+        window.dispatchEvent(new CustomEvent('fantasy:banned', { detail: body.message }))
+      }
       return Promise.reject(err)
     }
     return body
   },
   (error) => {
     const status = error.response?.status
-    const message = error.response?.data?.message || (status === 401 ? '登录状态已失效，请重新登录' : '网络异常，请稍后再试')
+    const bodyMessage = error.response?.data?.message
+    const message = bodyMessage || (status === 401 ? '登录状态已失效，请重新登录' : '网络异常，请稍后再试')
     if (status === 401) handleUnauthorized()
+    // 网关封禁拦截：已登录用户被 403 封禁时实时踢到申诉页（body 与 HTTP 状态两种形态都覆盖）
+    if (status === 403 && typeof message === 'string' && message.includes('封禁') && getToken()) {
+      window.dispatchEvent(new CustomEvent('fantasy:banned', { detail: message }))
+    }
     const err = new Error(message)
     err.code = status
     return Promise.reject(err)
