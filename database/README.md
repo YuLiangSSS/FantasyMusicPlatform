@@ -94,6 +94,8 @@ scripts\reset-db.ps1 -Mode Vip
 
 - `vip_member` / `vip123456`：`VIP`，到期时间 = 当前时间 + 2 天
 - `internal_test` / `test123456`：`TESTER` + `VIP`，到期时间 = 当前时间 + 365 天
+- `fantasy` / `fantasy123`：如果只有注册时赠送的 3 天体验卡，会复位成 `NORMAL`（保证「普通账号」演示状态与
+  `smoke_test_vip_comment.py` 的「普通账号未开通 VIP」断言一致；手动开通过的正式 VIP 不会被改）
 - 同时幂等补齐论坛演示评论，不影响其他用户和歌单
 
 也可以手动 SQL 给任意账号续期：

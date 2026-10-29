@@ -171,6 +171,24 @@ def ensure_vip_accounts():
     return result
 
 
+def normalize_plain_demo_account():
+    """把 fantasy 复位成「普通账号」。
+
+    注册接口会给新用户送 3 天体验卡（EXPERIENCE），而 seed_demo_data.py 是用注册接口建 fantasy 的，
+    所以刚重置完的库里 fantasy 会带一个生效中的体验 VIP，导致演示状态和
+    smoke_test_vip_comment.py 的「普通账号未开通 VIP」断言不一致。这里只在它是体验卡时复位，
+    已经手动开通正式 VIP 的账号不受影响。
+    """
+    mysql_exec(
+        "UPDATE `{db}`.`t_user` SET `vip_type`='NORMAL', `vip_expire_time`=NULL "
+        "WHERE `username`='fantasy' AND `vip_type`='EXPERIENCE';".format(db=DB_NAME)
+    )
+    row = mysql_exec(
+        "SELECT `username`,`vip_type` FROM `{db}`.`t_user` WHERE `username`='fantasy';".format(db=DB_NAME)
+    )
+    print("  普通账号 fantasy 的 VIP 状态：%s" % (row or "账号不存在，跳过"))
+
+
 def seed_forum_demo(tokens):
     """以两个演示账号发布少量歌曲论坛内容（幂等：先检查是否已有本人评论）。"""
     print("\n>> 准备歌曲论坛演示数据")
@@ -251,6 +269,8 @@ def main():
 
     tokens = ensure_vip_accounts()
     verify(tokens)
+    print("\n>> 复位普通演示账号")
+    normalize_plain_demo_account()
     if not args.skip_forum_demo:
         seed_forum_demo(tokens)
 

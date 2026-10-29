@@ -418,7 +418,7 @@ MusicPlatform/
 | `scripts/reseed-catalog.ps1` | 重新导入曲库到 Redis |
 | `scripts/smoke_test.py` | 28 项接口冒烟测试 |
 | `scripts/smoke_test_vip_comment.py` | VIP / 模拟支付 / 歌曲论坛接口冒烟测试（29 项） |
-| `scripts/seed_vip_accounts.py` | 创建 VIP / 内测演示账号，并写入论坛演示乐评 |
+| `scripts/seed_vip_accounts.py` | 创建 VIP / 内测演示账号，把 `fantasy` 复位为普通账号，并写入论坛演示乐评 |
 | `scripts/seed_demo_data.py` | 生成演示账号与歌单数据 |
 | `scripts/generate_catalog.py` | 生成曲库种子 JSON |
 | `scripts/generate_covers.py` / `generate_avatars.py` / `generate_audio.py` | 生成封面、头像、试听音频 |
