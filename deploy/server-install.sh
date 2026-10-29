@@ -1,0 +1,123 @@
+#!/usr/bin/env bash
+# 幻乐 Fantasy Music — 部署包一键安装（在部署包目录内执行）
+#
+# 用法：
+#   tar xzf fantasy-deploy-kit.tar.gz
+#   cd fantasy-deploy-kit
+#   bash server-install.sh
+#
+# 适合：阿里云轻量应用服务器 1GB/2GB 内存 + 宝塔面板系统
+# 做的事：加 swap → 装 Docker → 处理 80 端口占用 → 生成 .env → 构建并启动 → 等待就绪
+set -euo pipefail
+
+log()  { printf '\n\033[36m[%s]\033[0m %s\n' "$(date +%H:%M:%S)" "$*"; }
+ok()   { printf '\033[32m  ✓\033[0m %s\n' "$*"; }
+warn() { printf '\033[33m  ! \033[0m %s\n' "$*"; }
+
+log "0/6 检查部署包完整性"
+for f in Dockerfile.backend Dockerfile.frontend docker-compose.yml nginx.conf \
+         backend/user.jar backend/music.jar backend/library.jar backend/gateway.jar web/index.html; do
+  [ -e "$f" ] || { echo "缺少文件: $f（请确认在部署包目录内执行）" >&2; exit 1; }
+done
+ok "文件齐全"
+
+log "1/6 内存与 swap"
+mem_mb=$(awk '/MemTotal/{printf "%d", $2/1024}' /proc/meminfo)
+swap_mb=$(awk '/SwapTotal/{printf "%d", $2/1024}' /proc/meminfo)
+echo "  内存 ${mem_mb} MB / swap ${swap_mb} MB"
+if [ "$mem_mb" -lt 2048 ] && [ "$swap_mb" -lt 1024 ]; then
+  warn "内存不足 2GB，创建 4GB swap（能跑，但首次启动会慢）"
+  if ! swapon --show | grep -q '/swapfile'; then
+    (fallocate -l 4G /swapfile || dd if=/dev/zero of=/swapfile bs=1M count=4096) 2>/dev/null
+    chmod 600 /swapfile
+    mkswap /swapfile >/dev/null
+    swapon /swapfile
+    grep -q '^/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+    sysctl -w vm.swappiness=60 >/dev/null
+    grep -q '^vm.swappiness' /etc/sysctl.conf || echo 'vm.swappiness=60' >> /etc/sysctl.conf
+  fi
+  ok "swap 就绪"
+else
+  ok "内存充足或已有 swap"
+fi
+
+log "2/6 Docker"
+if ! command -v docker >/dev/null 2>&1; then
+  warn "未安装，使用阿里云镜像源安装"
+  if command -v dnf >/dev/null 2>&1; then PKG=dnf; else PKG=yum; fi
+  $PKG install -y dnf-plugins-core >/dev/null 2>&1 || $PKG install -y yum-utils >/dev/null 2>&1 || true
+  $PKG config-manager --add-repo https://mirrors.aliyun.com/docker-ce/linux/centos/docker-ce.repo >/dev/null 2>&1 || true
+  $PKG install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin
+  systemctl enable --now docker
+fi
+docker compose version >/dev/null 2>&1 || { echo "docker compose v2 不可用" >&2; exit 1; }
+ok "$(docker --version)"
+ok "$(docker compose version | head -1)"
+
+log "3/6 检查 80 端口占用"
+if ss -lntp 2>/dev/null | grep -qE ':80 '; then
+  holder=$(ss -lntp 2>/dev/null | grep -E ':80 ' | head -1)
+  warn "80 端口已被占用：$holder"
+  if systemctl is-active --quiet nginx 2>/dev/null; then
+    warn "检测到系统 nginx（宝塔面板默认站点）占用 80，停止并禁用以免冲突"
+    systemctl stop nginx || true
+    systemctl disable nginx >/dev/null 2>&1 || true
+    ok "已停止系统 nginx；如需恢复：systemctl enable --now nginx"
+  else
+    warn "占用者不是系统 nginx，请先自行释放 80 端口（或改 .env 里 WEB_PORT）"
+  fi
+else
+  ok "80 端口空闲"
+fi
+
+log "4/6 生成 .env"
+if [ -f .env ]; then
+  ok ".env 已存在，跳过（如需重置请删除后重跑）"
+else
+  cp .env.example .env
+  gen() { openssl rand -base64 24 2>/dev/null | tr -d '\n' || head -c 24 /dev/urandom | base64 | tr -d '\n'; }
+  sed -i "s|^MYSQL_ROOT_PASSWORD=.*|MYSQL_ROOT_PASSWORD=$(gen)|" .env
+  sed -i "s|^MYSQL_PASSWORD=.*|MYSQL_PASSWORD=$(gen)|" .env
+  sed -i "s|^JWT_SECRET=.*|JWT_SECRET=$(gen)$(gen)|" .env
+  chmod 600 .env
+  ok ".env 已生成（含随机密码与 JWT secret）"
+fi
+
+log "5/6 构建并启动（首次 5-15 分钟，取决于拉镜像速度）"
+docker compose up -d --build
+
+log "6/6 等待服务就绪（最多 180 秒）"
+ready=0
+for i in $(seq 1 60); do
+  sleep 3
+  code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1/api/music/home || true)
+  if [ "$code" = "200" ]; then ready=1; break; fi
+done
+
+echo
+docker compose ps
+if [ "$ready" = "1" ]; then
+  ok "接口已就绪"
+  ip=$(curl -s --max-time 3 https://api.ipify.org || echo "<服务器公网IP>")
+  echo
+  echo "  访问地址: http://${ip}/"
+  echo "  演示账号: fantasy / fantasy123 （由 scripts/seed_demo_data.py 初始化，可选）"
+else
+  warn "180 秒内接口未返回 200，排查："
+  echo "    docker compose logs --tail=100 gateway"
+  echo "    docker compose logs --tail=100 user-service"
+  echo "    docker compose ps"
+fi
+
+cat <<'EOF'
+
+常用命令：
+  docker compose ps                        # 状态
+  docker compose logs -f gateway           # 网关日志
+  docker compose restart gateway           # 重启单个服务
+  docker compose down                      # 停止（保留数据卷）
+  docker compose down -v                   # ⚠️ 连数据一起删
+
+注意：本机 1GB 内存，四个 JVM + MySQL 主要靠 swap 兜底，
+     首次启动和长期运行都会比较吃力；升级到 2C4G 会明显顺畅。
+EOF

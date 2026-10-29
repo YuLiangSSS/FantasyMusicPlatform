@@ -1,0 +1,156 @@
+# 预编译部署（服务器上无需 Maven / Node / JDK 构建环境）
+# 使用前提：与 Dockerfile.backend、Dockerfile.frontend、backend/*.jar、web/、nginx.conf
+# 一起放在同一个部署包目录里，在该目录执行：
+#   cp .env.example .env   # 填密码与 JWT secret
+#   docker compose up -d --build
+#
+# 与仓库里 deploy/docker-compose.yml 的区别：
+#   - 不在服务器上编译，直接拷贝本机构建的 jar 与前端产物（1GB 内存机型必须这么做）
+#   - JVM 堆与 MySQL 参数按小内存调小
+
+name: fantasy-music
+
+x-backend-base: &backend-base
+  image: fantasy-music-backend:local
+  build:
+    context: .
+    dockerfile: Dockerfile.backend
+  restart: unless-stopped
+  env_file:
+    - .env
+  volumes:
+    - uploads:/data/uploads
+  depends_on:
+    mysql:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+  networks:
+    - data
+
+x-backend-env: &backend-env
+  TZ: Asia/Shanghai
+  SPRING_PROFILES_ACTIVE: prod
+  SPRING_CLOUD_NACOS_CONFIG_ENABLED: "false"
+  SPRING_CLOUD_NACOS_DISCOVERY_ENABLED: "false"
+  SPRING_DATASOURCE_URL: "jdbc:mysql://mysql:3306/fantasy_music?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true"
+  SPRING_DATASOURCE_USERNAME: fantasy
+  SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD:?请在 .env 中设置 MYSQL_PASSWORD}
+  SPRING_DATA_REDIS_HOST: redis
+  SPRING_DATA_REDIS_PORT: "6379"
+  FANTASY_JWT_SECRET: ${JWT_SECRET:?请在 .env 中设置 JWT_SECRET}
+  FANTASY_UPLOAD_DIR: /data/uploads
+  # 小内存：堆小 + 元空间小 + SerialGC，单进程常驻约 200-260MB
+  JAVA_OPTS: "-Xms64m -Xmx192m -XX:MaxMetaspaceSize=160m -XX:+UseSerialGC"
+
+services:
+  mysql:
+    image: mysql:8.0
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?请在 .env 中设置 MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: fantasy_music
+      TZ: Asia/Shanghai
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --default-time-zone=+08:00
+      # 以下三条是为 1GB 内存机型压占用（默认配置约 400MB，压到约 200MB）
+      - --innodb-buffer-pool-size=64M
+      - --performance-schema=OFF
+      - --max-connections=50
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./mysql-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+    networks:
+      - data
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "96mb", "--maxmemory-policy", "allkeys-lru"]
+    mem_limit: 160m
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    networks:
+      - data
+
+  user-service:
+    <<: *backend-base
+    environment:
+      <<: *backend-env
+      SERVICE: user
+      SERVER_PORT: "8081"
+
+  music-service:
+    <<: *backend-base
+    environment:
+      <<: *backend-env
+      SERVICE: music
+      SERVER_PORT: "8082"
+
+  library-service:
+    <<: *backend-base
+    environment:
+      <<: *backend-env
+      SERVICE: library
+      SERVER_PORT: "8083"
+
+  gateway:
+    <<: *backend-base
+    environment:
+      <<: *backend-env
+      SERVICE: gateway
+      SERVER_PORT: "8080"
+      JAVA_OPTS: "-Xms96m -Xmx256m -XX:MaxMetaspaceSize=192m -XX:+UseSerialGC"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      user-service:
+        condition: service_started
+      music-service:
+        condition: service_started
+      library-service:
+        condition: service_started
+    networks:
+      - data
+      - edge
+
+  web:
+    image: fantasy-music-web:local
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    restart: unless-stopped
+    mem_limit: 128m
+    ports:
+      - "${WEB_PORT:-80}:80"
+    depends_on:
+      - gateway
+    networks:
+      - edge
+
+volumes:
+  mysql-data:
+  redis-data:
+  uploads:
+
+networks:
+  edge:
+  data:
+    internal: true

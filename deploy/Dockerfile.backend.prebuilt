@@ -1,0 +1,20 @@
+# 预编译部署用后端镜像：直接拷贝本机构建好的 jar，服务器上不需要 Maven / JDK 构建环境。
+# 构建上下文 = 部署包根目录（见 docker-compose.yml）
+
+FROM eclipse-temurin:21-jre-jammy
+
+# 1GB 内存机型必须压小堆，否则会 OOM；有更多内存可通过 JAVA_OPTS 覆盖
+ENV TZ=Asia/Shanghai \
+    LANG=C.UTF-8 \
+    JAVA_OPTS="-Xms64m -Xmx192m -XX:MaxMetaspaceSize=160m -XX:+UseSerialGC" \
+    SERVICE=gateway
+
+WORKDIR /app
+RUN mkdir -p /data/uploads
+
+COPY backend/user.jar    /app/user.jar
+COPY backend/music.jar   /app/music.jar
+COPY backend/library.jar /app/library.jar
+COPY backend/gateway.jar /app/gateway.jar
+
+ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -Dfile.encoding=UTF-8 -Duser.timezone=Asia/Shanghai -jar /app/${SERVICE}.jar"]

@@ -60,3 +60,6 @@ assets/report/
 
 # ---- 部署密钥（本地/服务器各自维护，不提交）----
 deploy/.env
+
+# ---- 部署打包产物 ----
+dist-deploy/

@@ -167,3 +167,40 @@ sudo certbot --nginx -d music.example.com
 - [ ] `uploads` 卷已持久化（头像重启不丢）
 - [ ] 已配置数据库定时备份
 - [ ] 未把 `database/mysql-schema.sql`（含 DROP TABLE）导入生产库
+
+## 9. 低内存机型的预编译部署（1–2GB 内存推荐）
+
+阿里云轻量应用服务器常见 **1 核 1GB / 2 核 1GB** 配置，在服务器上编译本项目会直接 OOM
+（Maven/Node 构建本身就要 1GB 以上）。改用**本机构建、传产物**的方式：
+
+```powershell
+# ① 本机（Windows）：构建后端与前端
+cd backend; mvn -B -DskipTests package; cd ..
+cd frontend; npm run build; cd ..
+
+# ② 本机打包（产出 dist-deploy\fantasy-deploy-kit.tar.gz，约 220MB）
+powershell -ExecutionPolicy Bypass -File scripts\package-deploy-kit.ps1
+```
+
+```bash
+# ③ 把 tar.gz 传到服务器（scp 或宝塔文件管理），然后解压执行
+tar xzf fantasy-deploy-kit.tar.gz && cd fantasy-deploy-kit
+bash server-install.sh
+```
+
+`server-install.sh` 会自动完成：内存不足 2GB 时创建 4GB swap → 安装 Docker →
+处理 80 端口被宝塔 nginx 占用的情况 → 生成带随机密码的 `.env` → 构建并启动 → 等待接口就绪。
+
+这个包与 `deploy/docker-compose.yml` 的差别：
+
+| 项 | 常规部署 | 预编译部署 |
+| --- | --- | --- |
+| 服务器需要 Maven/Node/JDK | 需要（镜像内含构建阶段） | **不需要**，只跑 `eclipse-temurin:21-jre` 与 `nginx:alpine` |
+| 服务器下载量 | 约 1.2GB（maven + node 基础镜像） | 约 250MB（两个运行时镜像） |
+| JVM 堆 | 128–512MB | **64–256MB**（小内存专用） |
+| MySQL 占用 | 默认约 400MB | `innodb_buffer_pool_size=64M` + 关 `performance_schema`，约 200MB |
+| 适用 | 4GB 以上内存 | 1–2GB 内存（靠 swap 兜底） |
+
+> 1GB 机型即便这样压，四个 JVM + MySQL 仍需 1.5GB 左右，靠 swap 才能跑起来，
+> 首次启动会明显变慢。能升到 2C4G 体验会好很多。
+
