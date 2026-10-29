@@ -1,0 +1,169 @@
+# 幻乐 Fantasy Music — 服务器部署说明
+
+面向 **Linux 云服务器 + Docker** 的一次性部署。前端静态托管与后端微服务都在容器里跑，
+对外只暴露一个 HTTP 端口（默认 80）。
+
+```
+浏览器 ──▶ Nginx(web)  ──/api、/uploads──▶ gateway:8080 ──▶ user:8081
+              │                                            music:8082
+              └── 直接返回 /usr/share/nginx/html（Vue 构建产物）  library:8083
+                                                                    │
+                                                        MySQL 8 + Redis（仅内网）
+```
+
+## 1. 服务器要求
+
+| 项 | 建议 |
+| --- | --- |
+| 系统 | Ubuntu 22.04 / 24.04（或任意装得动 Docker 的发行版） |
+| 配置 | **2 核 4GB 起步**；4 个 JVM + MySQL + Redis 约 3.5–4GB，2C2G 会 OOM |
+| 磁盘 | 20GB 以上（镜像约 2.5GB + 数据） |
+| 软件 | Docker 24+、Docker Compose v2（`docker compose version` 能出版本即可） |
+| 网络 | 安全组放行 80（要 HTTPS 再加 443） |
+
+安装 Docker（Ubuntu）：
+
+```bash
+sudo apt update
+sudo apt install -y docker.io docker-compose-v2 git
+sudo systemctl enable --now docker
+sudo usermod -aG docker $USER   # 重新登录后免 sudo
+```
+
+## 2. 首次部署
+
+```bash
+# ① 拉代码
+git clone https://codehub.devcloud.cn-north-4.huaweicloud.com/52e5edaccf374e95a7c480fff2bf0173/MusicPlatform.git
+cd MusicPlatform
+
+# ② 准备密钥
+cp deploy/.env.example deploy/.env
+sed -i "s|^MYSQL_ROOT_PASSWORD=.*|MYSQL_ROOT_PASSWORD=$(openssl rand -base64 18)|" deploy/.env
+sed -i "s|^MYSQL_PASSWORD=.*|MYSQL_PASSWORD=$(openssl rand -base64 18)|" deploy/.env
+sed -i "s|^JWT_SECRET=.*|JWT_SECRET=$(openssl rand -base64 48)|" deploy/.env
+
+# ③ 构建并启动（首次会拉基础镜像 + 编译后端，10–30 分钟，取决于网速）
+docker compose -f deploy/docker-compose.yml up -d --build
+
+# ④ 看状态
+docker compose -f deploy/docker-compose.yml ps
+docker compose -f deploy/docker-compose.yml logs -f gateway
+```
+
+浏览器访问 `http://服务器公网IP/`。
+
+**数据库表不需要手动导入**：`user-service` / `library-service` 启动时会用
+`classpath:db/schema.sql` 自动建表（`spring.sql.init.mode=always`，`CREATE TABLE IF NOT EXISTS`）。
+`database/mysql-schema.sql` 是换机器/建库用的离线脚本（**内含 DROP TABLE**，别对运行中的库执行）。
+
+### 初始化演示数据（可选）
+
+```bash
+# 纯标准库脚本，服务器上只要有 python3 即可
+python3 scripts/seed_demo_data.py
+```
+
+演示账号：`fantasy / fantasy123`。
+
+## 3. 配置说明
+
+所有敏感配置都在 `deploy/.env`（已 gitignore），不写进镜像：
+
+| 变量 | 说明 |
+| --- | --- |
+| `MYSQL_ROOT_PASSWORD` | 容器首次初始化用 |
+| `MYSQL_PASSWORD` | 应用账号 `fantasy` 的密码，由 `deploy/mysql-init/01-create-db.sh` 创建 |
+| `JWT_SECRET` | 网关签发/校验 token 用，**必须换**，否则任何人都能伪造登录态 |
+| `WEB_PORT` | 对外 HTTP 端口，默认 80 |
+
+业务层其余覆盖项写在 `docker-compose.yml` 的 `x-backend-env` 里（数据库地址、Redis 地址、上传目录等），
+通过 Spring 的宽松绑定覆盖 jar 内 `application.yml` 的默认值，**不需要改代码**。
+
+## 4. 关于 Nacos
+
+默认**不用** Nacos：网关读取 `application-prod.yml` 里的静态服务地址（容器名 + 端口），
+少一个容器、省 400–700MB 内存，故障点更少。
+
+若答辩/演示需要展示服务注册与发现：
+
+```bash
+docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.nacos.yml up -d --build
+```
+
+覆盖层会加一个 `nacos/nacos-server:v2.5.4` 容器，并把各服务的 `nacos.discovery.enabled` 打开。
+注意 Nacos 启动较慢，前 30 秒网关可能返回 503，等久一点再刷新。
+
+## 5. 日常运维
+
+```bash
+cd MusicPlatform
+
+# 状态 / 日志
+docker compose -f deploy/docker-compose.yml ps
+docker compose -f deploy/docker-compose.yml logs -f gateway
+docker compose -f deploy/docker-compose.yml logs --tail=200 user-service
+
+# 更新代码后重新发布（只重建变化的镜像）
+git pull
+docker compose -f deploy/docker-compose.yml up -d --build
+
+# 停止 / 启动
+docker compose -f deploy/docker-compose.yml down          # 保留数据卷
+docker compose -f deploy/docker-compose.yml up -d
+
+# ⚠️ 千万不要随意执行 down -v，会删除 MySQL 数据卷
+```
+
+### 备份与恢复
+
+```bash
+# 备份数据库
+docker compose -f deploy/docker-compose.yml exec -T mysql \
+  sh -c 'exec mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" --single-transaction fantasy_music' \
+  > backup-$(date +%F).sql
+
+# 备份上传的头像
+docker run --rm -v fantasy-music_uploads:/data -v "$PWD":/backup alpine \
+  tar czf /backup/uploads-$(date +%F).tar.gz -C /data .
+
+# 恢复
+docker compose -f deploy/docker-compose.yml exec -T mysql \
+  sh -c 'exec mysql -uroot -p"$MYSQL_ROOT_PASSWORD" fantasy_music' < backup-2026-10-29.sql
+```
+
+## 6. 加 HTTPS（有域名时）
+
+最简单是把域名解析到服务器，然后用 Caddy 或 certbot：
+
+```bash
+sudo apt install -y certbot python3-certbot-nginx
+sudo certbot --nginx -d music.example.com
+```
+
+或者把 80 改为 Nginx 反代 + 云厂商负载均衡卸载 HTTPS。
+如果用了 CDN/负载均衡，记得让 `X-Forwarded-Proto` 透传（`deploy/nginx.conf` 已带）。
+
+## 7. 故障排查
+
+| 现象 | 原因 | 处理 |
+| --- | --- | --- |
+| `端口 80 被占用` | 宿主机已有 Nginx/Apache | `sudo systemctl stop nginx` 或把 `WEB_PORT` 改成 8081 |
+| 页面打开但接口 502 | gateway 还没起来 | `docker compose logs -f gateway`，等 30–60 秒 |
+| 接口 503 `Unable to find instance` | 没启用 Nacos 却用了 `lb://` 路由 | 确认网关 `SPRING_PROFILES_ACTIVE=prod`（默认 compose 已设置） |
+| 所有接口 401/登录失败 | `JWT_SECRET` 改过但服务未重启 | `docker compose restart gateway user-service` |
+| 头像 404 | Nginx 未代理 `/uploads/` | 确认用的是仓库里的 `deploy/nginx.conf` |
+| 中文乱码 / 时间差 8 小时 | 时区或连接参数问题 | 确认容器 `TZ=Asia/Shanghai`、JDBC URL 带 `serverTimezone=Asia/Shanghai` |
+| 容器反复重启、日志 OOM | 内存不足 | 调小 `JAVA_OPTS` 的 `-Xmx`，或升级到 4GB |
+| MySQL 表不存在且没自动建 | 应用账号权限不足 | 检查 `deploy/mysql-init/01-create-db.sh` 是否在**空数据卷**时执行过 |
+
+排查顺序：`ps` 看谁没起 → `logs 服务名` 看报错 → `curl http://127.0.0.1/api/music/home` 分辨是网关还是 Nginx 的问题。
+
+## 8. 上线前安全检查清单
+
+- [ ] `deploy/.env` 里的 `JWT_SECRET`、两个 MySQL 密码都换成了随机值
+- [ ] `deploy/.env` 没有提交到仓库（`.gitignore` 已覆盖）
+- [ ] 安全组只放行 80/443，**8080 不对公网开放**
+- [ ] `uploads` 卷已持久化（头像重启不丢）
+- [ ] 已配置数据库定时备份
+- [ ] 未把 `database/mysql-schema.sql`（含 DROP TABLE）导入生产库

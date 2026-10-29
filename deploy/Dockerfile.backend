@@ -1,0 +1,35 @@
+# 幻乐后端镜像：多阶段构建，一次编译产出 4 个可执行 jar，
+# docker-compose 里 4 个服务共用同一个镜像，靠 SERVICE 环境变量决定启动哪个 jar。
+#
+# 构建上下文是仓库根目录（见 docker-compose.yml 的 context: ..）
+
+FROM maven:3.9-eclipse-temurin-21 AS build
+WORKDIR /build
+
+COPY deploy/maven-settings.xml /build/maven-settings.xml
+
+# 先拷贝 pom 预热依赖缓存（多模块的插件在缺子模块源码时可能报错，失败不影响后续完整构建）
+COPY backend/pom.xml /build/pom.xml
+RUN mvn -B -q -s /build/maven-settings.xml -f /build/pom.xml dependency:go-offline || true
+
+COPY backend/ /build/
+RUN mvn -B -s /build/maven-settings.xml -DskipTests package
+
+FROM eclipse-temurin:21-jre-jammy
+
+ENV TZ=Asia/Shanghai \
+    LANG=C.UTF-8 \
+    JAVA_OPTS="-Xms128m -Xmx384m -XX:MaxMetaspaceSize=192m -XX:+UseSerialGC" \
+    SERVICE=gateway
+
+WORKDIR /app
+# 头像等上传文件的落地目录，compose 里挂载持久化卷
+RUN mkdir -p /data/uploads
+
+COPY --from=build /build/fantasy-user-service/target/fantasy-user-service.jar       /app/user.jar
+COPY --from=build /build/fantasy-music-service/target/fantasy-music-service.jar     /app/music.jar
+COPY --from=build /build/fantasy-library-service/target/fantasy-library-service.jar /app/library.jar
+COPY --from=build /build/fantasy-gateway/target/fantasy-gateway.jar                 /app/gateway.jar
+
+# SERVICE = user | music | library | gateway
+ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -Dfile.encoding=UTF-8 -Duser.timezone=Asia/Shanghai -jar /app/${SERVICE}.jar"]
