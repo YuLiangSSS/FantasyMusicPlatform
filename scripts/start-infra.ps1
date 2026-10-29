@@ -34,11 +34,16 @@ if (-not $nacos) {
 }
 
 Write-Host ">> 等待 MySQL 就绪 ..." -ForegroundColor Cyan
+# docker 会把「命令行传密码不安全」之类的告警写到 stderr，
+# 在 $ErrorActionPreference=Stop 下 PowerShell 5.1 会把它当成终止性错误直接中断脚本
+$prevEap = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
 for ($i = 0; $i -lt 60; $i++) {
     docker exec fantasy-mysql mysqladmin ping -uroot -pFantasy@2026 --silent 2>$null | Out-Null
     if ($LASTEXITCODE -eq 0) { break }
     Start-Sleep -Seconds 2
 }
+$ErrorActionPreference = $prevEap
 
 Write-Host ">> 等待 Nacos 就绪 ..." -ForegroundColor Cyan
 for ($i = 0; $i -lt 60; $i++) {
