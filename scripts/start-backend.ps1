@@ -14,6 +14,32 @@ $backend = Join-Path $root "backend"
 $logs = Join-Path $root "logs"
 New-Item -ItemType Directory -Force -Path $logs | Out-Null
 
+# 选择一个 21 及以上的 JDK：先看 JAVA_HOME，再看 PATH。
+# 机器上常同时装着 JDK 8/17（给别的项目用），直接调用 java 会拿到低版本，
+# 导致 UnsupportedClassVersionError（jar 是 release 21 编译的）。
+function Resolve-FantasyJava {
+    $candidates = @()
+    if ($env:JAVA_HOME) { $candidates += (Join-Path $env:JAVA_HOME "bin\java.exe") }
+    $candidates += @("java")
+    $seen = @()
+    foreach ($exe in $candidates) {
+        if ($exe -ne "java" -and -not (Test-Path $exe)) { continue }
+        $prev = $ErrorActionPreference
+        $ErrorActionPreference = "Continue"
+        try { $out = (& $exe -version 2>&1 | Out-String) } catch { $out = "" } finally { $ErrorActionPreference = $prev }
+        if ($out -match 'version "(\d+)(?:\.(\d+))?') {
+            $major = [int]$Matches[1]
+            if ($major -eq 1 -and $Matches[2]) { $major = [int]$Matches[2] }
+            $seen += "$exe = $major"
+            if ($major -ge 21) { return $exe }
+        }
+    }
+    throw ("未找到 JDK 21+，后端 jar 是 release 21 编译的。已检测到：" + ($seen -join "；") + "。请把 JAVA_HOME 指向 JDK 21。")
+}
+
+$javaExe = Resolve-FantasyJava
+Write-Host ">> 使用 Java: $javaExe" -ForegroundColor DarkCyan
+
 if ($Profile -and $Profile -notin @('dev', 'prod')) {
     throw "未知 profile：$Profile（可选 dev / prod，留空表示不激活 profile）"
 }
@@ -95,16 +121,18 @@ foreach ($svc in $selected) {
     }
     $out = Join-Path $logs ("{0}.log" -f $svc.Name)
     $err = Join-Path $logs ("{0}.err.log" -f $svc.Name)
-    $command = "java $jvmArgs -Dfile.encoding=UTF-8 -Duser.timezone=Asia/Shanghai -jar `"$jar`"$profileArg > `"$out`" 2> `"$err`""
-    $result = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
-        CommandLine      = "cmd.exe /c $command"
-        CurrentDirectory = $root
+    # 用 Start-Process 直接拉起 JVM：既能让 WMI/cmd 的引号嵌套问题消失，
+    # 又能保证用的是上面选出来的 JDK 21（绝对路径，不受 WMI 环境变量影响）。
+    $argList = @($jvmArgs -split '\s+' | Where-Object { $_ })
+    $argList += @("-Dfile.encoding=UTF-8", "-Duser.timezone=Asia/Shanghai", "-jar", $jar)
+    if ($profileArg) {
+        $argList += @($profileArg -split '\s+' | Where-Object { $_ })
     }
-    if ($result.ReturnValue -ne 0) {
-        throw "启动 $($svc.Name) 失败，返回码 $($result.ReturnValue)"
-    }
-    Set-Content -Path $pidFile -Value $result.ProcessId -Encoding ascii
-    Write-Host ">> 启动 $($svc.Name) (PID $($result.ProcessId), 端口 $($svc.Port))" -ForegroundColor Green
+    $proc = Start-Process -FilePath $javaExe -ArgumentList $argList `
+        -WorkingDirectory $root -WindowStyle Hidden `
+        -RedirectStandardOutput $out -RedirectStandardError $err -PassThru
+    Set-Content -Path $pidFile -Value $proc.Id -Encoding ascii
+    Write-Host ">> 启动 $($svc.Name) (PID $($proc.Id), 端口 $($svc.Port))" -ForegroundColor Green
     $started += $svc
     Start-Sleep -Milliseconds 500
 }
