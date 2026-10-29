@@ -11,22 +11,30 @@
 
 说明：
 - 账号通过网关的注册接口创建（密码 BCrypt 由后端生成）；
-- VIP 状态与 TESTER / ADMIN 角色通过 MySQL 直接写入（仅本地演示环境使用 docker exec fantasy-mysql）；
+- VIP 状态与 TESTER / ADMIN 角色通过 MySQL 直接写入，写入方式自动适配：
+  * 本地开发：`docker exec fantasy-mysql mysql ...`
+  * 原生部署（Linux 服务器，MySQL 由 apt 安装）：`mysql -uroot ...`
+  也可用环境变量覆盖：FANTASY_MYSQL_CMD（自定义命令前缀）、FANTASY_MYSQL_PASSWORD；
+- 网关地址可用 FANTASY_API 覆盖（默认 http://127.0.0.1:8080）；
 - 重复执行会把 VIP 账号的到期时间刷新为「当前时间 + 2 天」，方便重新演示；
 - `--with-forum-demo`（默认开启）会以两个账号发布少量歌曲乐评/楼中楼/点赞，方便展示论坛；
 - 部分演示账密会展示在登录页下方的提示条中。
 """
 import argparse
 import json
+import os
+import shlex
+import shutil
 import subprocess
 import sys
 import time
 import urllib.error
 import urllib.request
 
-BASE = "http://127.0.0.1:8080"
-MYSQL_CONTAINER = "fantasy-mysql"
-MYSQL_ROOT_PASSWORD = "Fantasy@2026"
+BASE = os.environ.get("FANTASY_API", "http://127.0.0.1:8080")
+MYSQL_CONTAINER = os.environ.get("FANTASY_MYSQL_CONTAINER", "fantasy-mysql")
+MYSQL_ROOT_PASSWORD = os.environ.get("FANTASY_MYSQL_PASSWORD", "Fantasy@2026")
+MYSQL_CMD = os.environ.get("FANTASY_MYSQL_CMD", "")
 DB_NAME = "fantasy_music"
 
 VIP_USER = {
@@ -77,11 +85,30 @@ def call(method, path, body=None, token=None, expect_ok=True):
     return payload
 
 
+def _mysql_prefix():
+    """返回 mysql 客户端命令前缀（到 -e 为止），自动适配 Docker / 原生部署。"""
+    if MYSQL_CMD:
+        return shlex.split(MYSQL_CMD) + ["-e"]
+    # 优先 Docker 容器（本地开发环境）
+    if shutil.which("docker"):
+        probe = subprocess.run(
+            ["docker", "ps", "--filter", "name=%s" % MYSQL_CONTAINER, "--format", "{{.Names}}"],
+            capture_output=True, text=True,
+        )
+        if MYSQL_CONTAINER in (probe.stdout or ""):
+            return ["docker", "exec", MYSQL_CONTAINER, "mysql",
+                    "-uroot", "-p" + MYSQL_ROOT_PASSWORD, "-N", "-e"]
+    # 回退原生 MySQL（apt 安装的服务器）
+    if shutil.which("mysql"):
+        return ["mysql", "-uroot", "-N", "-e"]
+    raise RuntimeError(
+        "找不到可用的 MySQL 客户端：本地请启动 fantasy-mysql 容器，"
+        "或在服务器上安装 mysql-client，或用 FANTASY_MYSQL_CMD 指定命令"
+    )
+
+
 def mysql_exec(sql):
-    cmd = [
-        "docker", "exec", MYSQL_CONTAINER, "mysql",
-        "-uroot", "-p" + MYSQL_ROOT_PASSWORD, "-N", "-e", sql,
-    ]
+    cmd = _mysql_prefix() + [sql]
     proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
     if proc.returncode != 0:
         raise RuntimeError("MySQL 执行失败: %s\n%s" % (sql, proc.stderr.strip()))
