@@ -1,12 +1,11 @@
 # 预编译部署（服务器上无需 Maven / Node / JDK 构建环境）
 # 使用前提：与 Dockerfile.backend、Dockerfile.frontend、backend/*.jar、web/、nginx.conf
 # 一起放在同一个部署包目录里，在该目录执行：
-#   cp .env.example .env   # 填密码与 JWT secret
+#   cp .env.example .env    # 4GiB 机型
+#   cp .env.small  .env     # 1-2GiB 机型
 #   docker compose up -d --build
 #
-# 与仓库里 deploy/docker-compose.yml 的区别：
-#   - 不在服务器上编译，直接拷贝本机构建的 jar 与前端产物（1GB 内存机型必须这么做）
-#   - JVM 堆与 MySQL 参数按小内存调小
+# 资源参数全部走 .env，不用改本文件。
 
 name: fantasy-music
 
@@ -40,8 +39,7 @@ x-backend-env: &backend-env
   SPRING_DATA_REDIS_PORT: "6379"
   FANTASY_JWT_SECRET: ${JWT_SECRET:?请在 .env 中设置 JWT_SECRET}
   FANTASY_UPLOAD_DIR: /data/uploads
-  # 小内存：堆小 + 元空间小 + SerialGC，单进程常驻约 200-260MB
-  JAVA_OPTS: "-Xms64m -Xmx192m -XX:MaxMetaspaceSize=160m -XX:+UseSerialGC"
+  JAVA_OPTS: ${JAVA_OPTS_BACKEND:--Xms128m -Xmx384m -XX:MaxMetaspaceSize=192m -XX:+UseSerialGC}
 
 services:
   mysql:
@@ -57,10 +55,9 @@ services:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_unicode_ci
       - --default-time-zone=+08:00
-      # 以下三条是为 1GB 内存机型压占用（默认配置约 400MB，压到约 200MB）
-      - --innodb-buffer-pool-size=64M
-      - --performance-schema=OFF
-      - --max-connections=50
+      - "--innodb-buffer-pool-size=${MYSQL_BUFFER_POOL:-256M}"
+      - "--performance-schema=${MYSQL_PERFORMANCE_SCHEMA:-ON}"
+      - "--max-connections=${MYSQL_MAX_CONNECTIONS:-100}"
     volumes:
       - mysql-data:/var/lib/mysql
       - ./mysql-init:/docker-entrypoint-initdb.d:ro
@@ -76,8 +73,15 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
-    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "96mb", "--maxmemory-policy", "allkeys-lru"]
-    mem_limit: 160m
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --maxmemory
+      - "${REDIS_MAXMEMORY:-256mb}"
+      - --maxmemory-policy
+      - allkeys-lru
+    mem_limit: ${REDIS_MEM_LIMIT:-320m}
     volumes:
       - redis-data:/data
     healthcheck:
@@ -115,7 +119,7 @@ services:
       <<: *backend-env
       SERVICE: gateway
       SERVER_PORT: "8080"
-      JAVA_OPTS: "-Xms96m -Xmx256m -XX:MaxMetaspaceSize=192m -XX:+UseSerialGC"
+      JAVA_OPTS: ${JAVA_OPTS_GATEWAY:--Xms192m -Xmx512m -XX:MaxMetaspaceSize=256m -XX:+UseSerialGC}
     depends_on:
       mysql:
         condition: service_healthy
@@ -137,7 +141,7 @@ services:
       context: .
       dockerfile: Dockerfile.frontend
     restart: unless-stopped
-    mem_limit: 128m
+    mem_limit: ${WEB_MEM_LIMIT:-128m}
     ports:
       - "${WEB_PORT:-80}:80"
     depends_on:

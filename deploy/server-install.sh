@@ -83,7 +83,13 @@ log "4/6 生成 .env"
 if [ -f .env ]; then
   ok ".env 已存在，跳过（如需重置请删除后重跑）"
 else
-  cp .env.example .env
+  if [ "$mem_mb" -lt 2048 ] && [ -f .env.small ]; then
+    cp .env.small .env
+    ok "内存 ${mem_mb}MB < 2GB，使用小内存参数（.env.small）"
+  else
+    cp .env.example .env
+    ok "使用标准参数（.env.example）"
+  fi
   gen() { openssl rand -base64 24 2>/dev/null | tr -d '\n' || head -c 24 /dev/urandom | base64 | tr -d '\n'; }
   sed -i "s|^MYSQL_ROOT_PASSWORD=.*|MYSQL_ROOT_PASSWORD=$(gen)|" .env
   sed -i "s|^MYSQL_PASSWORD=.*|MYSQL_PASSWORD=$(gen)|" .env

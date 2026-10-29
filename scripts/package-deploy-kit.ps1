@@ -49,6 +49,7 @@ Copy-Item 'deploy\Dockerfile.frontend.prebuilt'    (Join-Path $kit 'Dockerfile.f
 Copy-Item 'deploy\docker-compose.prebuilt.yml'     (Join-Path $kit 'docker-compose.yml') -Force
 Copy-Item 'deploy\server-install.sh'               (Join-Path $kit 'server-install.sh') -Force
 Copy-Item 'deploy\.env.example'                    (Join-Path $kit '.env.example') -Force
+Copy-Item 'deploy\.env.small'                      (Join-Path $kit '.env.small') -Force
 Copy-Item 'deploy\mysql-init'                      (Join-Path $kit 'mysql-init') -Recurse -Force
 
 @'
