@@ -55,3 +55,5 @@ docs/
 scripts/report_build/
 scripts/_tmp_render/
 assets/report/
+# ---- 本机原生运行时（免安装 JDK/Maven/Nacos/MySQL 数据目录，不随仓库推送）----
+.tools/
