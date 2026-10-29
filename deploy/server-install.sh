@@ -25,20 +25,29 @@ log "1/6 内存与 swap"
 mem_mb=$(awk '/MemTotal/{printf "%d", $2/1024}' /proc/meminfo)
 swap_mb=$(awk '/SwapTotal/{printf "%d", $2/1024}' /proc/meminfo)
 echo "  内存 ${mem_mb} MB / swap ${swap_mb} MB"
-if [ "$mem_mb" -lt 2048 ] && [ "$swap_mb" -lt 1024 ]; then
-  warn "内存不足 2GB，创建 4GB swap（能跑，但首次启动会慢）"
-  if ! swapon --show | grep -q '/swapfile'; then
-    (fallocate -l 4G /swapfile || dd if=/dev/zero of=/swapfile bs=1M count=4096) 2>/dev/null
-    chmod 600 /swapfile
-    mkswap /swapfile >/dev/null
-    swapon /swapfile
-    grep -q '^/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+if [ "$mem_mb" -lt 2048 ]; then
+  target_swap_mb=4096
+  if [ "$swap_mb" -lt "$target_swap_mb" ]; then
+    add_mb=$((target_swap_mb - swap_mb))
+    warn "内存偏小，把 swap 补到 ${target_swap_mb}MB（追加 ${add_mb}MB）"
+    extra=/swapfile.extra
+    if swapon --show | grep -q "$extra"; then
+      ok "$extra 已存在"
+    else
+      (fallocate -l "${add_mb}M" "$extra" || dd if=/dev/zero of="$extra" bs=1M count="$add_mb") 2>/dev/null
+      chmod 600 "$extra"
+      mkswap "$extra" >/dev/null
+      swapon "$extra"
+      grep -q "^$extra" /etc/fstab || echo "$extra none swap sw 0 0" >> /etc/fstab
+    fi
     sysctl -w vm.swappiness=60 >/dev/null
     grep -q '^vm.swappiness' /etc/sysctl.conf || echo 'vm.swappiness=60' >> /etc/sysctl.conf
+    ok "swap 合计 $(awk '/SwapTotal/{printf "%d", $2/1024}' /proc/meminfo) MB"
+  else
+    ok "swap 已足够（${swap_mb}MB）"
   fi
-  ok "swap 就绪"
 else
-  ok "内存充足或已有 swap"
+  ok "内存充足（${mem_mb}MB），不调整 swap"
 fi
 
 log "2/6 Docker"
