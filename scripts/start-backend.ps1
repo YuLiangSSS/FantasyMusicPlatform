@@ -14,16 +14,29 @@ $backend = Join-Path $root "backend"
 $logs = Join-Path $root "logs"
 New-Item -ItemType Directory -Force -Path $logs | Out-Null
 
-# 选择一个 21 及以上的 JDK：先看 JAVA_HOME，再看 PATH。
+# 选择一个 21 及以上的 JDK：依次看 JAVA_HOME、项目内 .tools\jdk*、PATH、~\.jdks。
 # 机器上常同时装着 JDK 8/17（给别的项目用），直接调用 java 会拿到低版本，
 # 导致 UnsupportedClassVersionError（jar 是 release 21 编译的）。
 function Resolve-FantasyJava {
     $candidates = @()
     if ($env:JAVA_HOME) { $candidates += (Join-Path $env:JAVA_HOME "bin\java.exe") }
-    $candidates += @("java")
+    # 项目自带的免安装 JDK（.tools/ 已在 .gitignore 中，换机器时不用改系统 JAVA_HOME）
+    $candidates += @(Get-ChildItem -Path (Join-Path $root ".tools") -Directory -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -like "jdk*" } | Sort-Object Name -Descending |
+        ForEach-Object { Join-Path $_.FullName "bin\java.exe" })
+    # PATH 上的 java（解析成绝对路径，后面要据此推导 JAVA_HOME）
+    $pathJava = Get-Command java -ErrorAction SilentlyContinue
+    if ($pathJava) { $candidates += $pathJava.Source }
+    # IntelliJ 下载的 JDK 缓存
+    $candidates += @(Get-ChildItem -Path (Join-Path $env:USERPROFILE ".jdks") -Directory -ErrorAction SilentlyContinue |
+        Sort-Object Name -Descending | ForEach-Object { Join-Path $_.FullName "bin\java.exe" })
+
     $seen = @()
+    $tried = @()
     foreach ($exe in $candidates) {
-        if ($exe -ne "java" -and -not (Test-Path $exe)) { continue }
+        if (-not $exe -or -not (Test-Path $exe)) { continue }
+        if ($tried -contains $exe) { continue }
+        $tried += $exe
         $prev = $ErrorActionPreference
         $ErrorActionPreference = "Continue"
         try { $out = (& $exe -version 2>&1 | Out-String) } catch { $out = "" } finally { $ErrorActionPreference = $prev }
@@ -34,10 +47,33 @@ function Resolve-FantasyJava {
             if ($major -ge 21) { return $exe }
         }
     }
-    throw ("未找到 JDK 21+，后端 jar 是 release 21 编译的。已检测到：" + ($seen -join "；") + "。请把 JAVA_HOME 指向 JDK 21。")
+    throw ("未找到 JDK 21+，后端 jar 是 release 21 编译的。已检测到：" + ($seen -join "；") +
+        "。请把 JDK 21 解压到 .tools\jdk21，或把 JAVA_HOME 指向 JDK 21。")
+}
+
+# 编译用 Maven：优先项目内 .tools\apache-maven-*，其次 MAVEN_HOME / PATH，最后退回 ~/.m2 里 mvnw 下过的发行版。
+function Resolve-FantasyMaven {
+    $candidates = @()
+    $candidates += @(Get-ChildItem -Path (Join-Path $root ".tools") -Directory -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -like "apache-maven*" } | Sort-Object Name -Descending |
+        ForEach-Object { Join-Path $_.FullName "bin\mvn.cmd" })
+    if ($env:MAVEN_HOME) { $candidates += (Join-Path $env:MAVEN_HOME "bin\mvn.cmd") }
+    $pathMvn = Get-Command mvn -ErrorAction SilentlyContinue
+    if ($pathMvn) { $candidates += $pathMvn.Source }
+    $candidates += @(Get-ChildItem -Path (Join-Path $env:USERPROFILE ".m2\wrapper\dists") -Directory -ErrorAction SilentlyContinue |
+        ForEach-Object { Get-ChildItem -Path $_.FullName -Directory -ErrorAction SilentlyContinue } |
+        ForEach-Object { Get-ChildItem -Path $_.FullName -Directory -Filter "apache-maven-*" -ErrorAction SilentlyContinue } |
+        Sort-Object Name -Descending | ForEach-Object { Join-Path $_.FullName "bin\mvn.cmd" })
+
+    foreach ($exe in $candidates) {
+        if ($exe -and (Test-Path $exe)) { return $exe }
+    }
+    throw "未找到 Maven。请把 Maven 解压到 .tools\apache-maven-3.9.x，或把 mvn 加入 PATH。"
 }
 
 $javaExe = Resolve-FantasyJava
+# 供 Maven 使用：mvn.cmd 依赖 JAVA_HOME 找 javac
+$env:JAVA_HOME = Split-Path -Parent (Split-Path -Parent $javaExe)
 Write-Host ">> 使用 Java: $javaExe" -ForegroundColor DarkCyan
 
 if ($Profile -and $Profile -notin @('dev', 'prod')) {
@@ -45,10 +81,15 @@ if ($Profile -and $Profile -notin @('dev', 'prod')) {
 }
 
 if ($Rebuild) {
-    Write-Host ">> 重新编译后端 ..." -ForegroundColor Cyan
+    $mavenExe = Resolve-FantasyMaven
+    Write-Host ">> 重新编译后端（$mavenExe）..." -ForegroundColor Cyan
     Push-Location $backend
-    & mvn -B -DskipTests package
-    Pop-Location
+    try {
+        & $mavenExe -B -DskipTests package
+        if ($LASTEXITCODE -ne 0) { throw "Maven 打包失败（exit $LASTEXITCODE）" }
+    } finally {
+        Pop-Location
+    }
 }
 
 $catalog = @(

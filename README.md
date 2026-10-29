@@ -130,6 +130,10 @@
 - JDK 21、Maven 3.9+、Node.js 18+、Docker Desktop
 - 本地 3307 / 6380 / 8848 / 8080-8083 / 5173 端口空闲
 
+> 机器上没有全局 JDK 21 / Maven 时，可以把它们直接解压到项目根的 `.tools/`（已 gitignore，不随仓库推送）：
+> `.tools\jdk*\bin\java.exe` 与 `.tools\apache-maven-*\bin\mvn.cmd` 会被 `scripts\start-backend.ps1` 自动识别，
+> 不需要改系统 `JAVA_HOME` / `PATH`。脚本的挑选顺序是：`.tools` → `JAVA_HOME`/`PATH` → `~\.jdks` → `~\.m2\wrapper\dists` 里的 Maven。
+
 ### 1. 启动基础设施
 
 ```powershell
