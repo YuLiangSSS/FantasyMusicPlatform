@@ -204,3 +204,50 @@ bash server-install.sh
 > 1GB 机型即便这样压，四个 JVM + MySQL 仍需 1.5GB 左右，靠 swap 才能跑起来，
 > 首次启动会明显变慢。能升到 2C4G 体验会好很多。
 
+## 10. 国内服务器推荐：Ubuntu 原生部署（不依赖 Docker Hub）
+
+**实测结论（阿里云 ECS 华东1，2026-10）**：国内服务器往往**完全拉不到 Docker 镜像**：
+
+| 目标 | 结果 |
+| --- | --- |
+| `registry-1.docker.io` / `auth.docker.io` | 超时 |
+| `get.docker.com`（官方安装脚本） | 超时 |
+| 国内镜像站 `docker.xuanyuan.me` | 小镜像可以（`nginx:1.27-alpine` 80MB 成功） |
+| 同上，拉 `eclipse-temurin:21-jre-jammy`（200MB） | **卡死**（1200 秒未完成） |
+| 同上，拉 `mysql:8.0`（600MB） | 连接被重置 |
+| **Ubuntu 官方源（阿里云内网镜像）** | **60MB/s** ✅ |
+
+所以国内服务器**不要走 Docker**，用 `deploy/deploy-native-ubuntu.sh` 走 apt 原生部署
+（JDK 21 + MySQL + Redis + Nginx 全部来自 Ubuntu 源，一条命令装完）：
+
+```bash
+# 前置：服务器上已有预编译部署包（见第 9 节），解压到 /root/fantasy-deploy-kit
+scp deploy/deploy-native-ubuntu.sh root@<服务器IP>:/root/
+ssh root@<服务器IP> 'bash /root/deploy-native-ubuntu.sh'
+```
+
+脚本做的事：apt 安装 `openjdk-21-jre-headless nginx mysql-server redis-server` →
+生成随机数据库密码与 JWT secret（`/opt/fantasy/fantasy.env`，权限 600）→
+建库 `fantasy_music` 与账号 `fantasy` → 写入 MySQL 小内存调优 →
+用 **systemd 模板单元 `fantasy@<svc>`** 管理 4 个 `java -jar` 进程 →
+Nginx 站点托管 `dist` 并把 `/api`、`/uploads` 反代到 `127.0.0.1:8080`。
+
+| 项 | 说明 |
+| --- | --- |
+| 应用目录 | `/opt/fantasy/{jars,web,config,uploads,logs}` |
+| 配置/密钥 | `/opt/fantasy/fantasy.env`（含数据库密码、JWT secret） |
+| 网关服务发现 | `/opt/fantasy/config/application-prod.yml` 覆盖 jar 内的容器名，改指 127.0.0.1 |
+| 监听地址 | 4 个服务只监听 `127.0.0.1`，公网仅 Nginx 的 **80** 端口可达 |
+| 内存占用 | 4 个 JVM 合计约 1.2GB，加上 MySQL/Redis 总占用约 2.4GB（4GB 机型充裕） |
+
+日常运维：
+
+```bash
+systemctl status  fantasy@gateway          # 单个服务状态
+systemctl restart fantasy@user             # 重启某个服务
+journalctl -u fantasy@user -n 100 -f       # 看日志
+systemctl restart fantasy@user fantasy@music fantasy@library fantasy@gateway
+nginx -t && systemctl reload nginx         # 改 Nginx 后重载
+```
+
+

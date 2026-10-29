@@ -53,18 +53,20 @@ fi
 log "2/6 Docker"
 if ! command -v docker >/dev/null 2>&1; then
   if command -v apt-get >/dev/null 2>&1; then
-    # Debian / Ubuntu：优先官方脚本（带 compose 插件），失败回退发行版包
+    # Debian / Ubuntu：优先发行版包（走国内 Ubuntu 源，比官方脚本稳）
     warn "未安装，使用 apt 安装（Ubuntu/Debian）"
     export DEBIAN_FRONTEND=noninteractive
     apt-get update -y
     apt-get install -y ca-certificates curl
-    if curl -fsSL --max-time 90 https://get.docker.com -o /tmp/get-docker.sh 2>/dev/null; then
-      sh /tmp/get-docker.sh || warn "官方脚本安装失败，回退发行版包"
-    fi
+    apt-get install -y docker.io || true
+    # compose v2 插件：Ubuntu 22.04+ 叫 docker-compose-v2
+    apt-get install -y docker-compose-v2 || apt-get install -y docker-compose-plugin || apt-get install -y docker-compose || true
+    # 兜底：发行版包不可用时才试官方脚本（get.docker.com 国内常不可达）
     if ! command -v docker >/dev/null 2>&1; then
-      apt-get install -y docker.io || true
-      # compose v2 插件：Ubuntu 22.04+ 叫 docker-compose-v2
-      apt-get install -y docker-compose-v2 || apt-get install -y docker-compose-plugin || apt-get install -y docker-compose || true
+      warn "发行版包不可用，尝试官方脚本"
+      if curl -fsSL --max-time 20 https://get.docker.com -o /tmp/get-docker.sh 2>/dev/null; then
+        sh /tmp/get-docker.sh || true
+      fi
     fi
     systemctl enable --now docker || true
   elif command -v dnf >/dev/null 2>&1 || command -v yum >/dev/null 2>&1; then
@@ -93,6 +95,24 @@ else
 fi
 ok "$(docker --version)"
 ok "$($COMPOSE version | head -1)"
+
+# 配置国内镜像加速：Docker Hub 在国内经常完全不可达（实测阿里云 ECS 上超时）
+if [ ! -f /etc/docker/daemon.json ]; then
+  mkdir -p /etc/docker
+  cat > /etc/docker/daemon.json <<'JSON'
+{
+  "registry-mirrors": [
+    "https://docker.1ms.run",
+    "https://docker.xuanyuan.me"
+  ]
+}
+JSON
+  systemctl restart docker || true
+  sleep 3
+  ok "已配置镜像加速（docker.1ms.run / docker.xuanyuan.me）"
+else
+  ok "已存在 /etc/docker/daemon.json，保持你的配置"
+fi
 
 log "3/6 检查 80 端口占用"
 if ss -lntp 2>/dev/null | grep -qE ':80 '; then
