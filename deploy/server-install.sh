@@ -52,16 +52,47 @@ fi
 
 log "2/6 Docker"
 if ! command -v docker >/dev/null 2>&1; then
-  warn "未安装，使用阿里云镜像源安装"
-  if command -v dnf >/dev/null 2>&1; then PKG=dnf; else PKG=yum; fi
-  $PKG install -y dnf-plugins-core >/dev/null 2>&1 || $PKG install -y yum-utils >/dev/null 2>&1 || true
-  $PKG config-manager --add-repo https://mirrors.aliyun.com/docker-ce/linux/centos/docker-ce.repo >/dev/null 2>&1 || true
-  $PKG install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin
-  systemctl enable --now docker
+  if command -v apt-get >/dev/null 2>&1; then
+    # Debian / Ubuntu：优先官方脚本（带 compose 插件），失败回退发行版包
+    warn "未安装，使用 apt 安装（Ubuntu/Debian）"
+    export DEBIAN_FRONTEND=noninteractive
+    apt-get update -y
+    apt-get install -y ca-certificates curl
+    if curl -fsSL --max-time 90 https://get.docker.com -o /tmp/get-docker.sh 2>/dev/null; then
+      sh /tmp/get-docker.sh || warn "官方脚本安装失败，回退发行版包"
+    fi
+    if ! command -v docker >/dev/null 2>&1; then
+      apt-get install -y docker.io || true
+      # compose v2 插件：Ubuntu 22.04+ 叫 docker-compose-v2
+      apt-get install -y docker-compose-v2 || apt-get install -y docker-compose-plugin || apt-get install -y docker-compose || true
+    fi
+    systemctl enable --now docker || true
+  elif command -v dnf >/dev/null 2>&1 || command -v yum >/dev/null 2>&1; then
+    # RHEL 系（阿里云 Linux / CentOS / Anolis）
+    warn "未安装，使用阿里云镜像源安装（RHEL 系）"
+    if command -v dnf >/dev/null 2>&1; then PKG=dnf; else PKG=yum; fi
+    $PKG install -y dnf-plugins-core >/dev/null 2>&1 || $PKG install -y yum-utils >/dev/null 2>&1 || true
+    $PKG config-manager --add-repo https://mirrors.aliyun.com/docker-ce/linux/centos/docker-ce.repo >/dev/null 2>&1 || true
+    $PKG install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin
+    systemctl enable --now docker
+  else
+    echo "不支持的系统：既没有 apt-get 也没有 dnf/yum，请手动安装 Docker 后重跑" >&2
+    exit 1
+  fi
 fi
-docker compose version >/dev/null 2>&1 || { echo "docker compose v2 不可用" >&2; exit 1; }
+
+# compose 可能是 v2 插件（docker compose）或独立的 v1（docker-compose），统一成可用命令
+if docker compose version >/dev/null 2>&1; then
+  COMPOSE="docker compose"
+elif command -v docker-compose >/dev/null 2>&1; then
+  COMPOSE="docker-compose"
+  warn "只有 compose v1，将以 docker-compose 兼容模式运行"
+else
+  echo "docker compose 不可用：请安装 docker-compose-plugin（apt: docker-compose-v2）" >&2
+  exit 1
+fi
 ok "$(docker --version)"
-ok "$(docker compose version | head -1)"
+ok "$($COMPOSE version | head -1)"
 
 log "3/6 检查 80 端口占用"
 if ss -lntp 2>/dev/null | grep -qE ':80 '; then
@@ -99,18 +130,18 @@ else
 fi
 
 log "5/6 构建并启动（首次 5-15 分钟，取决于拉镜像速度）"
-docker compose up -d --build
+$COMPOSE up -d --build
 
-log "6/6 等待服务就绪（最多 180 秒）"
+log "6/6 等待服务就绪（最多 300 秒）"
 ready=0
-for i in $(seq 1 60); do
+for i in $(seq 1 100); do
   sleep 3
   code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1/api/music/home || true)
   if [ "$code" = "200" ]; then ready=1; break; fi
 done
 
 echo
-docker compose ps
+$COMPOSE ps
 if [ "$ready" = "1" ]; then
   ok "接口已就绪"
   ip=$(curl -s --max-time 3 https://api.ipify.org || echo "<服务器公网IP>")
@@ -118,10 +149,10 @@ if [ "$ready" = "1" ]; then
   echo "  访问地址: http://${ip}/"
   echo "  演示账号: fantasy / fantasy123 （由 scripts/seed_demo_data.py 初始化，可选）"
 else
-  warn "180 秒内接口未返回 200，排查："
-  echo "    docker compose logs --tail=100 gateway"
-  echo "    docker compose logs --tail=100 user-service"
-  echo "    docker compose ps"
+  warn "300 秒内接口未返回 200，排查："
+  echo "    $COMPOSE logs --tail=100 gateway"
+  echo "    $COMPOSE logs --tail=100 user-service"
+  echo "    $COMPOSE ps"
 fi
 
 cat <<'EOF'
