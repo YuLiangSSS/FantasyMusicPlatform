@@ -255,6 +255,50 @@ npm run mobile:apk
 或者直接双击 **`frontend/android/一键打包APK.bat`**：脚本会自动检测 JDK 21 与 Android SDK，依次完成「前端构建 → cap sync → Gradle 签名打包 → 复制到 mobile/dist」，无需打开 IDEA。
 只想重新编译原生代码时可运行 `build-apk.ps1 -SkipWeb`。
 
+### 7. 部署到服务器
+
+一键部署脚本与预编译部署包见 **`deploy/README.md`**（含 Docker 与 Ubuntu 原生两套方案、
+国内服务器拉不到 Docker 镜像时的替代做法、备份与故障排查）。
+
+### 8. 代码更新后如何同步到服务器
+
+改完代码不用重新部署整套，两种方式任选：
+
+**① 改完同步一次（推荐）**
+
+```powershell
+# 前后端都改
+powershell -ExecutionPolicy Bypass -File scripts\push-update.ps1 -Server <服务器IP> -Key <密钥.pem>
+# 只改前端（快，1-2 分钟）
+scripts\push-update.ps1 -Server <IP> -Key <pem> -SkipBuild
+# 只改后端（不构建上传前端）
+scripts\push-update.ps1 -Server <IP> -Key <pem> -NoWeb
+```
+
+脚本会：编译 → 打包 → 上传 → **逐个比对 sha256** → **只覆盖变化的文件** →
+**只重启受影响的服务** → 轮询接口到 200。只改前端时后端一个进程都不重启。
+
+**② 开发期自动同步（watch 模式）**
+
+```powershell
+# 只监听前端：保存后 4-7 秒线上生效
+powershell -ExecutionPolicy Bypass -File scripts\watch-update.ps1 -Server <IP> -Key <pem>
+# 同时监听后端：只重启改动的那一个服务，20-40 秒生效
+scripts\watch-update.ps1 -Server <IP> -Key <pem> -WithBackend
+```
+
+> 想真正零延迟的热更新只有本机开发时才有（`npm run dev` 的 HMR）；
+> 服务器跑的是生产构建产物，后端 Java 最小生效粒度就是重启进程。
+
+**两类改动脚本不会替你处理：**
+
+- **表结构**：服务只执行 `CREATE TABLE IF NOT EXISTS`，给已有表加字段必须手动
+  `ALTER TABLE`，同时同步 `db/schema.sql` 与 `database/mysql-schema.sql`；
+- **配置 / Nginx**：改 `/opt/fantasy/fantasy.env`、`application-prod.yml` 或站点配置后，
+  需要手动 `systemctl restart` 或 `nginx -t && systemctl reload nginx`。
+
+
+
 ---
 
 ## 四、目录结构
@@ -358,5 +402,8 @@ MusicPlatform/
 | `scripts/generate_catalog.py` | 生成曲库种子 JSON |
 | `scripts/generate_covers.py` / `generate_avatars.py` / `generate_audio.py` | 生成封面、头像、试听音频 |
 | `scripts/update_excel_vip_forum_import.py` | 同步本轮功能到需求 Excel（已解决 + 整行标红 + 补录 Story/Task） |
+| `scripts/package-deploy-kit.ps1` | 本机打包「预编译部署包」（jar + dist + 部署文件，约 219MB） |
+| `scripts/push-update.ps1` | 改完代码一条命令增量同步到服务器（只覆盖变化文件、只重启受影响服务） |
+| `scripts/watch-update.ps1` | 开发期 watch 模式：保存即自动构建并同步（前端 4-7 秒线上生效） |
 | `frontend/scripts/ui_screenshot.mjs` | Playwright 截图巡检（需 `npm i --no-save playwright-core`） |
 | `frontend/scripts/e2e_new_features.mjs` | Playwright 新功能端到端验收（桌面 + 手机，含截图） |
