@@ -4,12 +4,13 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.core.env.Environment;
-import org.springframework.core.env.Profiles;
-import org.springframework.util.StringUtils;
 
 /**
  * JWT 自动装配（网关与各业务服务共用）
+ *
+ * <p>签名密钥的来源只有两条：生产用环境变量 {@code FANTASY_JWT_SECRET}，本地开发由
+ * {@link DevSecretBootstrap} 在 Environment 里补齐 {@code .tools/dev-jwt-secret.txt} 的内容。
+ * 这里只把配置交给 {@link JwtUtil} 校验，缺密钥时由 JwtUtil 抛错（fail-fast）。</p>
  */
 @Slf4j
 @Configuration
@@ -17,18 +18,7 @@ import org.springframework.util.StringUtils;
 public class JwtAutoConfiguration {
 
     @Bean
-    public JwtUtil jwtUtil(JwtProperties properties, Environment environment) {
-        String secret = properties.getSecret();
-        // 非生产环境允许从 .tools/dev-jwt-secret.txt 兜底，这样在 IDEA 里直接 Run main 类也能启动；
-        // 生产（prod profile）永远只认环境变量，缺了就 fail-fast
-        if (!StringUtils.hasText(secret) && !environment.acceptsProfiles(Profiles.of("prod"))) {
-            String local = LocalDevSecrets.jwtSecret();
-            if (local != null) {
-                log.info("[鉴权] 未配置 FANTASY_JWT_SECRET，使用 .tools/dev-jwt-secret.txt 作为本地开发密钥");
-                secret = local;
-            }
-        }
-        properties.setSecret(secret);
+    public JwtUtil jwtUtil(JwtProperties properties) {
         return new JwtUtil(properties);
     }
 }
