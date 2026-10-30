@@ -25,6 +25,19 @@ $ErrorActionPreference = "Continue"
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 
+# SSH 公共参数：主机密钥记录放在项目内（不带进版本库），
+# 这样机器重装 / 公网 IP 被回收时不会触发吓人的 MITM 警告，也便于定位问题。
+$knownHosts = Join-Path $root ".tools\local\ssh\known_hosts"
+New-Item -ItemType Directory -Force -Path (Split-Path $knownHosts) | Out-Null
+$sshCommon = @('-o', 'StrictHostKeyChecking=accept-new', '-o', "UserKnownHostsFile=$knownHosts", '-o', 'ConnectTimeout=15', '-o', 'BatchMode=yes')
+
+function Write-AuthHint {
+    Write-Host "  ! 认证失败。常见原因：" -ForegroundColor Yellow
+    Write-Host "    1) 服务器被重装/更换：authorized_keys 里没有这把公钥了" -ForegroundColor DarkGray
+    Write-Host "    2) 公网 IP 被回收分给了别人（控制台确认实例与 IP 是否还是你的）" -ForegroundColor DarkGray
+    Write-Host "    3) 密钥路径不对：$Key" -ForegroundColor DarkGray
+}
+
 if (-not (Test-Path $Key)) { throw "找不到密钥：$Key" }
 
 function Write-Info($msg) { Write-Host ("[{0}] {1}" -f (Get-Date -Format 'HH:mm:ss'), $msg) -ForegroundColor Cyan }
@@ -124,9 +137,9 @@ function Send-Payload([string[]]$jarNames, [bool]$withWeb, [string]$reason) {
     Pop-Location
 
     $t0 = Get-Date
-    & scp -i $Key -o StrictHostKeyChecking=no $tar "root@${Server}:/root/fantasy-update.tar.gz"
-    if ($LASTEXITCODE -ne 0) { Write-Warn2 "上传失败"; return }
-    & ssh -i $Key -o StrictHostKeyChecking=no "root@$Server" 'bash /root/update-server.sh /root/fantasy-update.tar.gz' |
+    & scp -i $Key @sshCommon $tar "root@${Server}:/root/fantasy-update.tar.gz"
+    if ($LASTEXITCODE -ne 0) { Write-AuthHint; Write-Warn2 "上传失败（详见上方提示）"; return }
+    & ssh -i $Key @sshCommon "root@$Server" 'bash /root/update-server.sh /root/fantasy-update.tar.gz' |
         Select-String -Pattern '✓|未变化|变更|接口已恢复|后端无|active' | ForEach-Object { Write-Host "    $($_.Line.Trim())" -ForegroundColor DarkGray }
     $sec = [math]::Round(((Get-Date) - $t0).TotalSeconds, 1)
     Write-Ok "$reason → 已同步（${sec}s）"

@@ -33,6 +33,19 @@ $ErrorActionPreference = "Continue"
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 
+# SSH 公共参数：主机密钥记录放在项目内（不带进版本库），
+# 这样机器重装 / 公网 IP 被回收时不会触发吓人的 MITM 警告，也便于定位问题。
+$knownHosts = Join-Path $root ".tools\local\ssh\known_hosts"
+New-Item -ItemType Directory -Force -Path (Split-Path $knownHosts) | Out-Null
+$sshCommon = @('-o', 'StrictHostKeyChecking=accept-new', '-o', "UserKnownHostsFile=$knownHosts", '-o', 'ConnectTimeout=15', '-o', 'BatchMode=yes')
+
+function Write-AuthHint {
+    Write-Host "  ! 认证失败。常见原因：" -ForegroundColor Yellow
+    Write-Host "    1) 服务器被重装/更换：authorized_keys 里没有这把公钥了" -ForegroundColor DarkGray
+    Write-Host "    2) 公网 IP 被回收分给了别人（控制台确认实例与 IP 是否还是你的）" -ForegroundColor DarkGray
+    Write-Host "    3) 密钥路径不对：$Key" -ForegroundColor DarkGray
+}
+
 function Step($n, $msg) { Write-Host "`n>> $n $msg" -ForegroundColor Cyan }
 
 # ---------- 0. 环境检查 ----------
@@ -170,17 +183,17 @@ Write-Host "   更新包：$tarPath（$sizeMb MB）" -ForegroundColor DarkCyan
 
 # ---------- 3. 上传 ----------
 Step "4/6" "上传到服务器 $Server"
-& scp -i $Key -o StrictHostKeyChecking=no $tarPath "root@${Server}:/root/fantasy-update.tar.gz"
-if ($LASTEXITCODE -ne 0) { throw "上传失败" }
-& scp -i $Key -o StrictHostKeyChecking=no "$root\deploy\update-server.sh" "root@${Server}:/root/update-server.sh"
-if ($LASTEXITCODE -ne 0) { throw "上传更新脚本失败" }
+& scp -i $Key @sshCommon $tarPath "root@${Server}:/root/fantasy-update.tar.gz"
+if ($LASTEXITCODE -ne 0) { Write-AuthHint; throw "上传失败" }
+& scp -i $Key @sshCommon "$root\deploy\update-server.sh" "root@${Server}:/root/update-server.sh"
+if ($LASTEXITCODE -ne 0) { Write-AuthHint; throw "上传更新脚本失败" }
 
 # ---------- 4. 远程应用 ----------
 Step "5/6" "服务器端应用更新"
 $mode = if ($Force) { "force" } else { "" }
-& ssh -i $Key -o StrictHostKeyChecking=no -o ServerAliveInterval=30 "root@$Server" `
+& ssh -i $Key @sshCommon -o ServerAliveInterval=30 "root@$Server" `
     "bash /root/update-server.sh /root/fantasy-update.tar.gz $mode"
-if ($LASTEXITCODE -ne 0) { throw "服务器端更新失败，请查看上面的输出" }
+if ($LASTEXITCODE -ne 0) { Write-AuthHint; throw "服务器端更新失败，请查看上面的输出" }
 
 # ---------- 5. 记录本次发版信息 ----------
 Step "6/6" "记录发版信息到服务器 /opt/fantasy/VERSION"
@@ -193,7 +206,7 @@ $versionText = @(
     "deployed_by=$env:USERNAME"
 ) -join "`n"
 $b64 = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($versionText))
-& ssh -i $Key -o StrictHostKeyChecking=no "root@$Server" "echo '$b64' | base64 -d > /opt/fantasy/VERSION"
+& ssh -i $Key @sshCommon "root@$Server" "echo '$b64' | base64 -d > /opt/fantasy/VERSION"
 if ($LASTEXITCODE -eq 0) {
     Write-Host "   commit=$gitCommit  branch=$gitBranch  time=$stamp" -ForegroundColor DarkCyan
 } else {
