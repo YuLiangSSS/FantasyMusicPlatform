@@ -16,7 +16,7 @@ param(
     [string]$CacheRoot = 'E:\_install_cache',
     [string]$LogDir    = 'C:\Users\Admin\Desktop\MusicPlatform\logs',
     [string]$NacosRoot = 'E:\nacos',
-    [int]$LockMinutes  = 240
+    [int]$LockMinutes  = 15
 )
 
 $ErrorActionPreference = 'Continue'
@@ -100,6 +100,17 @@ try {
     $phase2 = Join-Path $PSScriptRoot 'setup-e-drive-phase2.ps1'
     & $phase2 -CacheRoot $CacheRoot -LogDir $LogDir
     Log ("phase2 exit={0}" -f $LASTEXITCODE)
+
+    # ------------------------------------------------------------ 3. 项目本地部署（一次性）
+    $deployMarker = Join-Path $CacheRoot '.project-deploy.done'
+    if (-not (Test-Path $deployMarker)) {
+        $deployScript = Join-Path $PSScriptRoot 'deploy-project-local.ps1'
+        if (Test-Path $deployScript) {
+            Log '项目本地部署未完成，执行 deploy-project-local.ps1 ...'
+            & $deployScript
+            Log ("deploy exit={0}" -f $LASTEXITCODE)
+        }
+    }
 
     Log '================ 自动安装编排结束 ================'
 } finally {
