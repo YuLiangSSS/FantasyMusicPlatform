@@ -188,6 +188,30 @@ dev-lite 只启动 MySQL / Redis 容器，后端以 `dev` profile 运行：关�
 首次启动时，`fantasy-music-service` 会把 `classpath:data/catalog.json` 中的曲库写入 Redis（69 首歌曲、19 位音乐人、21 张专辑）。
 修改曲库后重新导入：`scripts\reseed-catalog.ps1`。
 
+#### 在 IDEA 里直接运行（调试用）
+
+仓库自带 4 个共享运行配置（`.run/` 目录，IDEA 打开项目后右上角下拉框直接可见）：
+`user-service (dev)`、`music-service (dev)`、`library-service (dev)`、`gateway (dev)`。
+它们已经带好 `--spring.profiles.active=dev` 与「关闭 Nacos」参数，工作目录指向对应模块。
+
+启动前只需要保证基础设施在跑（**这是最常见的报错原因**）：
+
+```powershell
+docker start fantasy-mysql fantasy-redis    # 或 powershell -File scripts\start-infra.ps1
+```
+
+密钥不用手工配：非 `prod` 环境下，代码会自动读取 `.tools\dev-jwt-secret.txt` 与
+`.tools\dev-internal-key.txt`（由 `scripts\start-dev.ps1` 首次运行生成，四个服务共用同一份），
+日志里会打印「使用 .tools/... 作为本地开发密钥」。若这两个文件被删掉，先跑一次
+`scripts\start-dev.ps1` 让它们重新生成即可。
+
+如果不用 `.run` 里的配置、而是自己新建 Application 配置，记得把 Program arguments 填成
+`--spring.profiles.active=dev --spring.cloud.nacos.config.enabled=false --spring.cloud.nacos.discovery.enabled=false`，
+否则会去连 127.0.0.1:8848 的 Nacos（没启动时会刷一堆连接告警）。
+
+启动顺序建议 `user → music → library → gateway`；如果脚本起过的服务还在跑，IDEA 会报
+`Port 8080~8083 was already in use`，先执行 `scripts\stop-backend.ps1`。
+
 ### 4. 启动前端
 
 ```powershell

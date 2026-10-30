@@ -2,16 +2,20 @@ package com.fantasy.commonweb.filter;
 
 import com.fantasy.common.constant.CommonConstants;
 import com.fantasy.common.security.IdentitySigner;
+import com.fantasy.common.security.LocalDevSecrets;
 import com.fantasy.common.security.UserContext;
 import jakarta.annotation.PostConstruct;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -29,7 +33,10 @@ import java.io.IOException;
 @Slf4j
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 10)
+@RequiredArgsConstructor
 public class UserContextFilter extends OncePerRequestFilter {
+
+    private final Environment environment;
 
     /** 与网关共享的身份签名密钥 */
     @Value("${fantasy.internal.key:}")
@@ -37,9 +44,19 @@ public class UserContextFilter extends OncePerRequestFilter {
 
     @PostConstruct
     void checkInternalKey() {
+        // 非生产环境（例如 IDEA 里直接 Run main 类）允许复用 .tools/dev-internal-key.txt，
+        // 否则本地开发就得手工配环境变量；生产环境仍然只认环境变量
+        if (!IdentitySigner.isUsable(internalKey) && !environment.acceptsProfiles(Profiles.of("prod"))) {
+            String local = LocalDevSecrets.internalKey();
+            if (local != null) {
+                log.info("[鉴权] 未配置 FANTASY_INTERNAL_KEY，使用 .tools/dev-internal-key.txt 作为本地开发密钥");
+                internalKey = local;
+            }
+        }
         if (!IdentitySigner.isUsable(internalKey)) {
             throw new IllegalStateException("fantasy.internal.key 未配置或仍是随仓库公开的示例值，服务无法校验网关身份头。"
-                    + "请注入环境变量 FANTASY_INTERNAL_KEY（>=16 位随机串）；本地开发用 scripts\\start-dev.ps1 启动会自动生成");
+                    + "请注入环境变量 FANTASY_INTERNAL_KEY（>=16 位随机串），"
+                    + "或先跑一次 scripts\\start-dev.ps1 生成 .tools/dev-internal-key.txt");
         }
     }
 
