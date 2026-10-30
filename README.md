@@ -189,6 +189,7 @@ dev-lite 只启动 MySQL / Redis 容器，后端以 `dev` profile 运行：关�
 首次启动时，`fantasy-music-service` 会把 `classpath:data/catalog.json` 中的曲库写入 Redis（69 首歌曲、19 位音乐人、21 张专辑）。
 修改曲库后重新导入：`scripts\reseed-catalog.ps1`。
 
+<<<<<<< HEAD
 #### 在 IntelliJ IDEA 里直接 Run
 
 四个服务也可以直接在 IDEA 里点「Run」（或 Debug）启动，**不需要手动配环境变量**：
@@ -203,6 +204,31 @@ dev-lite 只启动 MySQL / Redis 容器，后端以 `dev` profile 运行：关�
 - 已经配过值（环境变量 / VM options / yml）时不会被覆盖；配了但不可用（过短、仍是历史示例值）依旧启动失败。
 - 注意 IDEA 里同样需要 MySQL `3307` / Redis `6380` 在跑：先 `scripts\start-infra.ps1`（或直接用
   `scripts\start-dev.ps1` 起完整 dev-lite，它内部就是启动容器再 `java -jar`）。
+=======
+#### 在 IDEA 里直接运行（调试用）
+
+仓库自带 4 个共享运行配置（`.run/` 目录，IDEA 打开项目后右上角下拉框直接可见）：
+`user-service (dev)`、`music-service (dev)`、`library-service (dev)`、`gateway (dev)`。
+它们已经带好 `--spring.profiles.active=dev` 与「关闭 Nacos」参数，工作目录指向对应模块。
+
+启动前只需要保证基础设施在跑（**这是最常见的报错原因**）：
+
+```powershell
+docker start fantasy-mysql fantasy-redis    # 或 powershell -File scripts\start-infra.ps1
+```
+
+密钥不用手工配：非 `prod` 环境下，代码会自动读取 `.tools\dev-jwt-secret.txt` 与
+`.tools\dev-internal-key.txt`（由 `scripts\start-dev.ps1` 首次运行生成，四个服务共用同一份），
+日志里会打印「使用 .tools/... 作为本地开发密钥」。若这两个文件被删掉，先跑一次
+`scripts\start-dev.ps1` 让它们重新生成即可。
+
+如果不用 `.run` 里的配置、而是自己新建 Application 配置，记得把 Program arguments 填成
+`--spring.profiles.active=dev --spring.cloud.nacos.config.enabled=false --spring.cloud.nacos.discovery.enabled=false`，
+否则会去连 127.0.0.1:8848 的 Nacos（没启动时会刷一堆连接告警）。
+
+启动顺序建议 `user → music → library → gateway`；如果脚本起过的服务还在跑，IDEA 会报
+`Port 8080~8083 was already in use`，先执行 `scripts\stop-backend.ps1`。
+>>>>>>> origin/master
 
 ### 4. 启动前端
 
@@ -278,7 +304,17 @@ npm run mobile:apk
 ```
 
 或者直接双击 **`frontend/android/一键打包APK.bat`**：脚本会自动检测 JDK 21 与 Android SDK，依次完成「前端构建 → cap sync → Gradle 签名打包 → 复制到 mobile/dist」，无需打开 IDEA。
-只想重新编译原生代码时可运行 `build-apk.ps1 -SkipWeb`。
+只想重新编译原生代码时可运行 `build-apk.ps1 -SkipWeb`（前提是之前已经 `cap sync` 过，否则会提示先完整跑一次）。
+
+> **在 Android Studio / IDEA 里直接打开 `frontend/android` 工程前**，必须先执行一次：
+> ```powershell
+> cd frontend
+> npm run mobile:sync      # = vite build + cap sync android
+> ```
+> 因为 `android/app/capacitor.build.gradle` 会 apply `capacitor-cordova-android-plugins/cordova.variables.gradle`，
+> 而这个目录是 `cap sync` 生成的（被 `frontend/android/.gitignore` 忽略，不在仓库里）。
+> 没有先 sync 就点 Gradle Sync，会报
+> `Could not read script '.../capacitor-cordova-android-plugins/cordova.variables.gradle' as it does not exist`。
 
 ### 7. 部署到服务器
 
