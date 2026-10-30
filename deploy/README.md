@@ -250,4 +250,36 @@ systemctl restart fantasy@user fantasy@music fantasy@library fantasy@gateway
 nginx -t && systemctl reload nginx         # 改 Nginx 后重载
 ```
 
+## 11. 同步更新到已部署的服务器
+
+改完代码后**不需要重新部署整套**，用增量更新：本机一条命令完成「构建 → 打包 → 上传 → 覆盖 → 只重启受影响的服务 → 验证」。
+
+```powershell
+# 前后端都改了（默认）
+powershell -ExecutionPolicy Bypass -File scripts\push-update.ps1 -Server 223.4.154.181 -Key <密钥.pem>
+
+# 只改前端：跳过后端编译
+scripts\push-update.ps1 -Server <IP> -Key <pem> -SkipBuild
+
+# 只改后端：跳过前端构建与上传
+scripts\push-update.ps1 -Server <IP> -Key <pem> -NoWeb
+
+# 强制覆盖并重启全部服务（怀疑文件没更新时用）
+scripts\push-update.ps1 -Server <IP> -Key <pem> -Force
+```
+
+服务器端逻辑（`deploy/update-server.sh`）：
+
+| 步骤 | 行为 |
+| --- | --- |
+| jar 比对 | 逐个算 sha256，**只覆盖变化的** jar，并记下要重启的服务 |
+| 前端比对 | 目录整体哈希，变化才替换（静态文件，**无需重启**任何服务） |
+| 重启 | 按 `user → music → library → gateway` 顺序，**只重启有变化的** |
+| 自检 | 轮询 `/api/music/home` 到 200，并打印服务状态与接口状态 |
+
+> **改表结构不会自动生效**：服务只执行 `CREATE TABLE IF NOT EXISTS`，
+> 给已有表加字段必须手动 `ALTER TABLE` 并同步 `db/schema.sql`。
+
+
+
 
