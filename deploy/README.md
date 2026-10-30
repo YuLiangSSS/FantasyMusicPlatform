@@ -159,6 +159,7 @@ sudo certbot --nginx -d music.example.com
 | --- | --- | --- |
 | `端口 80 被占用` | 宿主机已有 Nginx/Apache | `sudo systemctl stop nginx` 或把 `WEB_PORT` 改成 8081 |
 | 页面打开但接口 502 | gateway 还没起来 | `docker compose logs -f gateway`，等 30–60 秒 |
+| 更新后网页能开、所有接口 502，服务状态是 `activating`/反复重启 | `fantasy.env` 缺少代码新增的必填密钥（如 `FANTASY_INTERNAL_KEY`） | 新脚本会自动补齐；手动：往 `fantasy.env` 追加该密钥后 `systemctl restart fantasy@{user,music,library,gateway}`，用 `journalctl -u fantasy@gateway -n 50` 确认 |
 | 接口 503 `Unable to find instance` | 没启用 Nacos 却用了 `lb://` 路由 | 确认网关 `SPRING_PROFILES_ACTIVE=prod`（默认 compose 已设置） |
 | 所有接口 401/登录失败 | `JWT_SECRET` 改过但服务未重启 | `docker compose restart gateway user-service` |
 | 头像 404 | Nginx 未代理 `/uploads/` | 确认用的是仓库里的 `deploy/nginx.conf` |
@@ -265,7 +266,7 @@ nginx -t && systemctl reload nginx         # 改 Nginx 后重载
 
 ```powershell
 # 前后端都改了（默认）
-powershell -ExecutionPolicy Bypass -File scripts\push-update.ps1 -Server 223.4.154.181 -Key <密钥.pem>
+powershell -ExecutionPolicy Bypass -File scripts\push-update.ps1 -Server 47.114.216.58 -Key <密钥.pem>
 
 # 只改前端：跳过后端编译
 scripts\push-update.ps1 -Server <IP> -Key <pem> -SkipBuild
@@ -281,10 +282,23 @@ scripts\push-update.ps1 -Server <IP> -Key <pem> -Force
 
 | 步骤 | 行为 |
 | --- | --- |
+| 环境预检 | 检查 `/opt/fantasy/fantasy.env`：`FANTASY_JWT_SECRET`（≥32 字符）、`FANTASY_INTERNAL_KEY`（≥16 字符）缺失或过短时**自动生成补齐**；密钥一旦变动就重启全部四个服务 |
 | jar 比对 | 逐个算 sha256，**只覆盖变化的** jar，并记下要重启的服务 |
 | 前端比对 | 目录整体哈希，变化才替换（静态文件，**无需重启**任何服务） |
 | 重启 | 按 `user → music → library → gateway` 顺序，**只重启有变化的** |
-| 自检 | 轮询 `/api/music/home` 到 200，并打印服务状态与接口状态 |
+| 自检 | 轮询 `/api/music/home` 到 200，逐个服务核对「进程在跑 + 端口在听」，失败时直接抓 `journalctl` 里的报错行 |
+
+> **为什么加预检（真实事故）**：代码里后来新增了必填密钥 `fantasy.internal.key`，
+> 但服务器上的 `fantasy.env` 是更早生成的、只有 `FANTASY_JWT_SECRET`。
+> 更新更新脚本覆盖 jar 后，四个服务全部因为「密钥未配置」启动失败并从 systemd 反复重启，
+> 表现是**网页能打开、所有接口 502**（Nginx 找不到 8080 后背的服务）。
+> 现在 `update-server.sh` 会在动任何文件之前把缺失的密钥补齐并告警，不会再出现这种「环境漂移」事故。
+> 手动补救（老版本脚本部署过、已经踩坑时）：
+>
+> ```bash
+> sudo bash -c 'printf "FANTASY_INTERNAL_KEY=%s\n" "$(openssl rand -hex 32)" >> /opt/fantasy/fantasy.env; chmod 600 /opt/fantasy/fantasy.env'
+> sudo systemctl restart fantasy@user fantasy@music fantasy@library fantasy@gateway
+> ```
 
 > **改表结构不会自动生效**：服务只执行 `CREATE TABLE IF NOT EXISTS`，
 > 给已有表加字段必须手动 `ALTER TABLE` 并同步 `db/schema.sql`。

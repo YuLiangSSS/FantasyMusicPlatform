@@ -5,22 +5,28 @@
 #   bash update-server.sh /root/fantasy-update.tar.gz          # 只应用变化的部分
 #   bash update-server.sh /root/fantasy-update.tar.gz force    # 强制覆盖并重启全部
 #
-# 流程（重要：先比对、再停服务、然后才覆盖文件）：
+# 流程（重要：先预检、再比对、再停服务、然后才覆盖文件）：
+#   0. 环境预检：检查 /opt/fantasy/fantasy.env，缺密钥（FANTASY_JWT_SECRET /
+#      FANTASY_INTERNAL_KEY）就自动生成补齐 —— 代码新增的必填密钥不会因为旧 env 文件
+#      缺失而把服务打成崩溃循环
 #   1. 解压到临时目录
 #   2. 逐个 jar 比对 sha256，得出需要更新的服务列表（此阶段不动任何文件）
 #   3. 前端目录整体哈希比对，判断是否需要替换
 #   4. 先停掉受影响的 service —— 避免覆盖运行中的 jar 导致旧进程抛
 #      NoClassDefFoundError（热替换 jar 时 JVM 会从新包里加载残留类）
 #   5. 覆盖 jar / 替换前端
-#   6. 按 user → music → library → gateway 顺序启动，轮询接口到 200
+#   6. 按 user → music → library → gateway 顺序启动并轮询接口到 200
+#   7. 逐个服务核对「进程在跑 + 端口在听」，崩溃时直接把报错行抓出来
 #
 # 前提：已用 deploy/deploy-native-ubuntu.sh 部署过（/opt/fantasy + systemd 单元）
 set -uo pipefail
 
 APP=/opt/fantasy
+ENV_FILE="$APP/fantasy.env"
 PAYLOAD="${1:-/root/fantasy-update.tar.gz}"
 MODE="${2:-}"
 SERVICES=(user music library gateway)
+declare -A PORTS=([user]=8081 [music]=8082 [library]=8083 [gateway]=8080)
 
 ok()   { printf '\033[32m  ✓\033[0m %s\n' "$*"; }
 warn() { printf '\033[33m  ! \033[0m %s\n' "$*"; }
@@ -32,11 +38,50 @@ log()  { printf '\n\033[36m[%s]\033[0m %s\n' "$(date +%H:%M:%S)" "$*"; }
 STAGE=$(mktemp -d /tmp/fantasy-update.XXXXXX) || exit 1
 trap 'rm -rf "$STAGE"' EXIT
 
-log "1/6 解压更新包"
+# ---------------------------------------------------------------------------
+# 1/7 环境预检
+# ---------------------------------------------------------------------------
+log "1/7 环境预检（缺密钥会自动补齐；此阶段还没动任何服务）"
+if [ ! -f "$ENV_FILE" ]; then
+  echo "找不到 $ENV_FILE，请先执行 deploy/deploy-native-ubuntu.sh 生成" >&2
+  exit 1
+fi
+chmod 600 "$ENV_FILE" 2>/dev/null || true
+
+SECRETS_ROTATED=0
+ensure_secret() {
+  local name=$1 min=$2 bytes=$3 cur value
+  cur=$(grep -m1 "^${name}=" "$ENV_FILE" | cut -d= -f2-)
+  if [ "${#cur}" -ge "$min" ]; then
+    ok "$name 已配置（${#cur} 字符）"
+    return 0
+  fi
+  value=$(openssl rand -hex "$bytes" 2>/dev/null \
+    || head -c "$bytes" /dev/urandom | od -An -tx1 | tr -d ' \n')
+  if grep -q "^${name}=" "$ENV_FILE"; then
+    sed -i "s|^${name}=.*|${name}=${value}|" "$ENV_FILE"
+    warn "$name 存在但不满足 ${min} 字符要求，已重新生成（相关服务会全部重启）"
+  else
+    printf '%s=%s\n' "$name" "$value" >> "$ENV_FILE"
+    warn "$name 缺失，已自动生成并写入 $ENV_FILE（请记录到密码管理器）"
+  fi
+  SECRETS_ROTATED=1
+}
+ensure_secret FANTASY_JWT_SECRET 32 48
+ensure_secret FANTASY_INTERNAL_KEY 16 32
+
+if ! grep -q '^SPRING_PROFILES_ACTIVE=prod' "$ENV_FILE"; then
+  warn "SPRING_PROFILES_ACTIVE 不是 prod：服务会以默认/本地配置启动，生产环境请改成 prod"
+fi
+if [ "$SECRETS_ROTATED" = "1" ]; then
+  warn "密钥有变动：本次会重启全部四个服务（否则旧 token 与身份头签名对不上）"
+fi
+
+log "2/7 解压更新包"
 tar xzf "$PAYLOAD" -C "$STAGE" || { echo "解压失败" >&2; exit 1; }
 ok "解压完成：$(du -sh "$STAGE" | awk '{print $1}')"
 
-log "2/6 比对后端 jar（此阶段不改文件）"
+log "3/7 比对后端 jar（此阶段不改文件）"
 CHANGED=()
 for svc in "${SERVICES[@]}"; do
   src="$STAGE/jars/$svc.jar"
@@ -51,8 +96,12 @@ for svc in "${SERVICES[@]}"; do
     echo "    $svc.jar 未变化"
   fi
 done
+if [ "$SECRETS_ROTATED" = "1" ]; then
+  CHANGED=("${SERVICES[@]}")
+  warn "因为密钥变化，全部服务都会重启"
+fi
 
-log "3/6 比对前端静态文件"
+log "4/7 比对前端静态文件"
 WEB_CHANGED=0
 hash_dir() {
   ( cd "$1" 2>/dev/null && find . -type f -print0 | sort -z | xargs -0 sha256sum 2>/dev/null | sha256sum | awk '{print $1}' )
@@ -68,7 +117,7 @@ else
   echo "    更新包里没有 web/，跳过"
 fi
 
-log "4/6 停止受影响的服务（避免覆盖运行中的 jar）"
+log "5/7 停止受影响的服务（避免覆盖运行中的 jar）"
 if [ ${#CHANGED[@]} -gt 0 ]; then
   for svc in "${SERVICES[@]}"; do
     for c in "${CHANGED[@]}"; do
@@ -83,7 +132,7 @@ else
   echo "    无需停止任何服务"
 fi
 
-log "5/6 覆盖文件"
+log "6/7 覆盖文件"
 for svc in "${CHANGED[@]}"; do
   cp -f "$STAGE/jars/$svc.jar" "$APP/jars/$svc.jar"
   ok "已写入 $svc.jar（$(du -h "$APP/jars/$svc.jar" | awk '{print $1}')）"
@@ -95,7 +144,7 @@ if [ "$WEB_CHANGED" = "1" ]; then
   ok "已替换前端文件（$(find "$APP/web" -type f | wc -l) 个）"
 fi
 
-log "6/6 启动服务并等待就绪"
+log "7/7 启动服务并等待就绪"
 if [ ${#CHANGED[@]} -gt 0 ]; then
   for svc in "${SERVICES[@]}"; do
     for c in "${CHANGED[@]}"; do
@@ -115,7 +164,14 @@ if [ ${#CHANGED[@]} -gt 0 ]; then
   if [ "$READY" = "1" ]; then
     ok "接口已恢复（$((i*3)) 秒）"
   else
-    warn "接口 120 秒内未恢复，检查：journalctl -u fantasy@<服务名> -n 100"
+    warn "接口 120 秒内未恢复（注意：2C4G 上四个服务一起启动可能要 60~90 秒，先确认不是启动慢）"
+    for svc in "${CHANGED[@]}"; do
+      if [ "$(systemctl is-active "fantasy@$svc")" != "active" ]; then
+        warn "fantasy@$svc 没在运行，最近错误："
+        journalctl -u "fantasy@$svc" -n 60 --no-pager \
+          | grep -E 'Caused by|ERROR|IllegalStateException|Exception' | tail -5 | sed 's/^/      /'
+      fi
+    done
   fi
 else
   echo "    后端未变化，无需重启"
@@ -125,8 +181,16 @@ echo
 echo "===== 结果 ====="
 printf "后端变更: %s\n" "$([ ${#CHANGED[@]} -eq 0 ] && echo '无' || echo "${CHANGED[*]}")"
 printf "前端变更: %s\n" "$([ "$WEB_CHANGED" = "1" ] && echo '是' || echo '否')"
-echo "----- 服务状态 -----"
-for svc in "${SERVICES[@]}"; do printf "  fantasy@%-8s %s\n" "$svc" "$(systemctl is-active "fantasy@$svc")"; done
+echo "----- 服务状态（进程 + 端口）-----"
+for svc in "${SERVICES[@]}"; do
+  state=$(systemctl is-active "fantasy@$svc")
+  if ss -ltn 2>/dev/null | grep -q ":${PORTS[$svc]} "; then
+    port=":${PORTS[$svc]} 在听"
+  else
+    port=":${PORTS[$svc]} 未监听"
+  fi
+  printf "  fantasy@%-8s %-12s %s\n" "$svc" "$state" "$port"
+done
 printf "  %-17s %s\n" "nginx" "$(systemctl is-active nginx)"
 echo "----- 接口自检 -----"
 for u in /api/music/home /api/meta/config; do
