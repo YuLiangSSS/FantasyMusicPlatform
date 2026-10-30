@@ -22,7 +22,10 @@ param(
     [switch]$Force
 )
 
-$ErrorActionPreference = "Stop"
+# 注意：原生命令（javac -version、mvn、npm、scp、ssh）都会往 stderr 写内容，
+# 在 Stop 模式下 PowerShell 会把 stderr 当成致命错误直接中断脚本，
+# 因此这里用 Continue，成败一律靠调用后的 $LASTEXITCODE 显式判断。
+$ErrorActionPreference = "Continue"
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 
@@ -31,13 +34,34 @@ function Step($n, $msg) { Write-Host "`n>> $n $msg" -ForegroundColor Cyan }
 # ---------- 0. 环境检查 ----------
 if (-not (Test-Path $Key)) { throw "找不到密钥文件：$Key" }
 
-# JDK 21（Maven 编译需要）
-if (-not $env:JAVA_HOME -or -not (Test-Path (Join-Path $env:JAVA_HOME "bin\javac.exe"))) {
-    foreach ($cand in @('C:\Program Files\Java\jdk-21', 'D:\IntelliJ IDEA Community Edition 2025.2.6.3\jbr')) {
-        if (Test-Path (Join-Path $cand "bin\javac.exe")) { $env:JAVA_HOME = $cand; break }
+# JDK 21（Maven 编译需要）：不能只看 JAVA_HOME 有没有 javac——
+# 机器上常见 JAVA_HOME 指向 JDK 8/17（给别的项目用），那会让 Maven 用错运行时，
+# 报 UnsupportedClassVersionError（class file version 61.0 > 52.0）。必须校验主版本 ≥ 21。
+function Resolve-Jdk21 {
+    $cands = @()
+    if ($env:JAVA_HOME) { $cands += $env:JAVA_HOME }
+    $cands += @('C:\Program Files\Java\jdk-21', 'D:\IntelliJ IDEA Community Edition 2025.2.6.3\jbr')
+    $cands += @(Get-ChildItem 'C:\Program Files\Java\jdk-21*', 'D:\IntelliJ IDEA*\jbr', 'C:\Program Files\Java\jdk-2*' `
+            -Directory -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName)
+    foreach ($dir in $cands) {
+        if (-not $dir) { continue }
+        $javac = Join-Path $dir "bin\javac.exe"
+        if (-not (Test-Path $javac)) { continue }
+        # javac -version 往 stderr 输出；用 cmd 包一层，避免 PowerShell 生成错误记录干扰解析
+        $out = (& cmd.exe /c "`"$javac`" -version 2>&1" | Out-String).Trim()
+        if ($out -match 'javac\s+(\d+)') {
+            if ([int]$Matches[1] -ge 21) { return $dir }
+        }
     }
+    return $null
 }
-if (-not $env:JAVA_HOME) { throw "未找到 JDK 21，请先设置 JAVA_HOME" }
+
+$jdk = Resolve-Jdk21
+if (-not $jdk) {
+    throw "未找到 JDK 21（当前 JAVA_HOME=$env:JAVA_HOME）。请安装 JDK 21 或把它放到 C:\Program Files\Java\jdk-21"
+}
+$env:JAVA_HOME = $jdk
+Write-Host "   使用 JDK: $jdk" -ForegroundColor DarkCyan
 
 $mvn = if (Test-Path "$root\.tools\bin\apache-maven-3.9.16\bin\mvn.cmd") {
     "$root\.tools\bin\apache-maven-3.9.16\bin\mvn.cmd"
