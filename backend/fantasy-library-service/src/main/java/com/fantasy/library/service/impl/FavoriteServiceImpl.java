@@ -12,11 +12,14 @@ import com.fantasy.library.mapper.FavoriteMapper;
 import com.fantasy.library.mapper.PlayHistoryMapper;
 import com.fantasy.library.service.FavoriteService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class FavoriteServiceImpl implements FavoriteService {
@@ -34,11 +37,16 @@ public class FavoriteServiceImpl implements FavoriteService {
             return new FavoriteState(false, countBySong(songId));
         }
         musicGateway.song(songId);
-        Favorite favorite = new Favorite();
-        favorite.setUserId(userId);
-        favorite.setSongId(songId);
-        favoriteMapper.insert(favorite);
-        recordBehavior(userId, songId);
+        // 并发双击/超时重试时两个请求都会走到这里，由 uk_user_song 兜底：冲突即视为已收藏（幂等）
+        try {
+            Favorite favorite = new Favorite();
+            favorite.setUserId(userId);
+            favorite.setSongId(songId);
+            favoriteMapper.insert(favorite);
+            recordBehavior(userId, songId);
+        } catch (DuplicateKeyException e) {
+            log.warn("[收藏] 并发重复收藏，按已收藏处理 userId={} songId={}", userId, songId);
+        }
         return new FavoriteState(true, countBySong(songId));
     }
 
@@ -48,11 +56,16 @@ public class FavoriteServiceImpl implements FavoriteService {
         Favorite exists = find(userId, songId);
         if (exists == null) {
             musicGateway.song(songId);
-            Favorite favorite = new Favorite();
-            favorite.setUserId(userId);
-            favorite.setSongId(songId);
-            favoriteMapper.insert(favorite);
-            recordBehavior(userId, songId);
+            try {
+                Favorite favorite = new Favorite();
+                favorite.setUserId(userId);
+                favorite.setSongId(songId);
+                favoriteMapper.insert(favorite);
+                recordBehavior(userId, songId);
+            } catch (DuplicateKeyException e) {
+                // 幂等：另一位并发请求已经插入了同一条收藏，不重复记行为流水
+                log.warn("[收藏] 并发重复收藏，按已收藏处理 userId={} songId={}", userId, songId);
+            }
         }
         return new FavoriteState(true, countBySong(songId));
     }

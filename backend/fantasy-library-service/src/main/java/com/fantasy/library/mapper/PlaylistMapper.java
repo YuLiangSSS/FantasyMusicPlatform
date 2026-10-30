@@ -3,7 +3,17 @@ package com.fantasy.library.mapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.fantasy.library.entity.Playlist;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Update;
 
 @Mapper
 public interface PlaylistMapper extends BaseMapper<Playlist> {
+
+    /**
+     * 原子调整歌单歌曲数（下限 0）。
+     * <p>必须用「数据库列自增」而不是「先查再写回」：并发加/删歌时两个请求会读到同一个 song_count，
+     * 后写者覆盖前者，计数与 t_playlist_song 明细从此长期不一致且没有重算入口。</p>
+     */
+    @Update("UPDATE t_playlist SET song_count = GREATEST(song_count + #{delta}, 0) WHERE id = #{id}")
+    int adjustSongCount(@Param("id") Long id, @Param("delta") int delta);
 }

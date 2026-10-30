@@ -139,7 +139,7 @@ public class VipServiceImpl implements VipService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public VipPayResultVO payOrder(Long userId, Long orderId) {
-        User user = requireUser(userId);
+        requireUser(userId);
         VipOrder order = vipOrderMapper.selectById(orderId);
         if (order == null) {
             throw new BizException(CODE_ORDER_NOT_FOUND, "订单不存在");
@@ -166,20 +166,21 @@ public class VipServiceImpl implements VipService {
             throw new BizException(CODE_ORDER_ALREADY_PAID, "订单已支付，请勿重复支付");
         }
 
-        // VIP 到期时间 = max(now, 原有效期(仅原会员且未过期时)) + days
-        LocalDateTime newExpireTime = extendExpire(user, order.getDays(), now);
-        updateVip(userId, newExpireTime);
-        user.setVipType(VIP_TYPE_VIP);
-        user.setVipExpireTime(newExpireTime);
+        // VIP 到期时间 = max(now, 原有效期(仅原会员且未过期时)) + days，
+        // 用一条原子 UPDATE 完成：并发支付两笔订单时不会互相覆盖掉对方的天数
+        if (userMapper.extendVip(userId, order.getDays()) == 0) {
+            throw BizException.of(ErrorCode.USER_NOT_FOUND);
+        }
+        User latest = requireUser(userId);
         log.info("[VIP 模拟支付成功] userId={} orderNo={} days={} vipExpireTime={}",
-                userId, order.getOrderNo(), order.getDays(), newExpireTime);
+                userId, order.getOrderNo(), order.getDays(), latest.getVipExpireTime());
 
         VipPayResultVO result = new VipPayResultVO();
         result.setOrderId(order.getId());
         result.setOrderNo(order.getOrderNo());
         result.setStatus(ORDER_STATUS_PAID);
         result.setPayTime(now);
-        result.setVip(toStatusVO(user));
+        result.setVip(toStatusVO(latest));
         return result;
     }
 
@@ -197,16 +198,16 @@ public class VipServiceImpl implements VipService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public VipStatusVO testerRenew(Long userId, Integer days) {
-        User user = requireTester(userId, "仅内测账号可使用 VIP 续费测试功能");
+        requireTester(userId, "仅内测账号可使用 VIP 续费测试功能");
         if (days == null || days < MIN_TEST_RENEW_DAYS || days > MAX_TEST_RENEW_DAYS) {
             throw new BizException(CODE_RENEW_DAYS_INVALID, "续费天数需在 1-3650 之间");
         }
-        LocalDateTime newExpireTime = extendExpire(user, days, LocalDateTime.now());
-        updateVip(userId, newExpireTime);
-        user.setVipType(VIP_TYPE_VIP);
-        user.setVipExpireTime(newExpireTime);
-        log.info("[内测 VIP 免费续费] userId={} days={} vipExpireTime={}", userId, days, newExpireTime);
-        return toStatusVO(user);
+        if (userMapper.extendVip(userId, days) == 0) {
+            throw BizException.of(ErrorCode.USER_NOT_FOUND);
+        }
+        User latest = requireUser(userId);
+        log.info("[内测 VIP 免费续费] userId={} days={} vipExpireTime={}", userId, days, latest.getVipExpireTime());
+        return toStatusVO(latest);
     }
 
     @Override
@@ -261,14 +262,6 @@ public class VipServiceImpl implements VipService {
     }
 
     /** 新的到期时间 = max(now, 原有效期（原会员且未过期时）) + days */
-    private LocalDateTime extendExpire(User user, int days, LocalDateTime now) {
-        LocalDateTime current = user.getVipExpireTime();
-        boolean currentValid = current != null
-                && !VIP_TYPE_NORMAL.equals(user.getVipType())
-                && current.isAfter(now);
-        return (currentValid ? current : now).plusDays(days);
-    }
-
     /** 组装 VIP 状态：active / expired / 剩余或过期天数 / 展示文案 */
     private VipStatusVO toStatusVO(User user) {
         String vipType = StringUtils.hasText(user.getVipType()) ? user.getVipType() : VIP_TYPE_NORMAL;

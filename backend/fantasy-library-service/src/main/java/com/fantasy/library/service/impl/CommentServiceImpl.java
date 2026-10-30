@@ -199,9 +199,13 @@ public class CommentServiceImpl implements CommentService {
                 .last("limit 1"));
         boolean liked;
         if (exists != null) {
-            commentLikeMapper.deleteById(exists.getId());
-            commentMapper.decreaseLikeCount(commentId);
-            notificationService.onCommentUnliked(comment, userId);
+            // 只有真正删掉了点赞行才递减计数：并发取消时另一个线程可能已经删除，
+            // deleteById 返回 0 却继续 -1 会让 like_count 比明细少且不可逆
+            int removed = commentLikeMapper.deleteById(exists.getId());
+            if (removed > 0) {
+                commentMapper.decreaseLikeCount(commentId);
+                notificationService.onCommentUnliked(comment, userId);
+            }
             liked = false;
         } else {
             CommentLike like = new CommentLike();

@@ -160,10 +160,8 @@ public class PlaylistServiceImpl implements PlaylistService {
             return 0;
         }
         toInsert.forEach(playlistSongMapper::insert);
-        Playlist update = new Playlist();
-        update.setId(playlistId);
-        update.setSongCount(currentCount + toInsert.size());
-        playlistMapper.updateById(update);
+        // 原子自增：并发加歌时不会把别人的 +N 覆盖掉
+        playlistMapper.adjustSongCount(playlistId, toInsert.size());
         return toInsert.size();
     }
 
@@ -175,11 +173,8 @@ public class PlaylistServiceImpl implements PlaylistService {
                 .eq(PlaylistSong::getPlaylistId, playlistId)
                 .eq(PlaylistSong::getSongId, songId));
         if (deleted > 0) {
-            Playlist playlist = playlistMapper.selectById(playlistId);
-            Playlist update = new Playlist();
-            update.setId(playlistId);
-            update.setSongCount(Math.max((playlist.getSongCount() == null ? 0 : playlist.getSongCount()) - deleted, 0));
-            playlistMapper.updateById(update);
+            // 原子自减（SQL 里用 GREATEST 兜住 0），避免并发删除时读-改-写互相覆盖
+            playlistMapper.adjustSongCount(playlistId, -deleted);
         }
     }
 
