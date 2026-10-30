@@ -106,6 +106,10 @@ powershell -ExecutionPolicy Bypass -File scripts\init-nacos-config.ps1
 powershell -ExecutionPolicy Bypass -File scripts\start-backend.ps1
 ```
 
+在 IDEA 里直接 Run 四个 `*Application` 也可以：`fantasy-common` 的 `DevSecretBootstrap`（`META-INF/spring.factories`）
+会在源码工程内自动补齐缺失的 `FANTASY_JWT_SECRET` / `FANTASY_INTERNAL_KEY`（写入 gitignore 的 `.tools\dev-*.txt`），
+只对能找到 `backend/pom.xml` 的工作目录生效、`prod` profile 跳过；不要把它改成「任何位置都自动生成」，生产必须继续严格失败。
+
 ### 前端
 
 ```powershell

@@ -84,6 +84,10 @@ python3 scripts/seed_demo_data.py
 > 这两个密钥都没有默认值：`application.yml` 只保留 `${FANTASY_JWT_SECRET:}` / `${FANTASY_INTERNAL_KEY:}` 占位，
 > 为空或过短时 `JwtUtil`、`AuthGlobalFilter`、`UserContextFilter` 会在启动阶段直接抛错。
 > `server-install.sh` / `server-setup.sh` / `deploy-native-ubuntu.sh` 都会自动生成随机值写入 `.env`（或 `/opt/fantasy/fantasy.env`）。
+>
+> 本地开发的自动生成（`DevSecretBootstrap`，写 `.tools\dev-*.txt`）只在**源码工程内**生效——它要求从工作目录向上能找到
+> `backend/pom.xml`，且 `prod` profile 下一律跳过。服务器上以 jar 方式运行（`/opt/fantasy`），永远命中不了这个条件，
+> 所以少配密钥仍然会启动失败。
 
 ## 4. 关于 Nacos
 

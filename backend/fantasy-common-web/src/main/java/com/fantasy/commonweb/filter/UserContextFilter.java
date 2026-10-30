@@ -39,7 +39,8 @@ public class UserContextFilter extends OncePerRequestFilter {
     void checkInternalKey() {
         if (!IdentitySigner.isUsable(internalKey)) {
             throw new IllegalStateException("fantasy.internal.key 未配置或仍是随仓库公开的示例值，服务无法校验网关身份头。"
-                    + "请注入环境变量 FANTASY_INTERNAL_KEY（>=16 位随机串）；本地开发用 scripts\\start-dev.ps1 启动会自动生成");
+                    + "请注入环境变量 FANTASY_INTERNAL_KEY（>=16 位随机串）；"
+                    + "本地开发在源码工程里直接 Run（或 scripts\\start-dev.ps1）会自动生成 .tools\\dev-internal-key.txt");
         }
     }
 

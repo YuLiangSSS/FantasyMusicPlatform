@@ -32,7 +32,8 @@ public class JwtUtil {
         String secret = properties.getSecret();
         if (secret == null || secret.isBlank()) {
             throw new IllegalStateException("未配置签名密钥 fantasy.jwt.secret：请注入环境变量 FANTASY_JWT_SECRET"
-                    + "（或 -Dfantasy.jwt.secret=...），长度不少于 32 字节；本地开发用 scripts\\start-dev.ps1 启动会自动生成");
+                    + "（或 -Dfantasy.jwt.secret=...），长度不少于 32 字节；"
+                    + "本地开发在源码工程里直接 Run（或 scripts\\start-dev.ps1）会自动生成 .tools\\dev-jwt-secret.txt");
         }
         if (LEGACY_DEFAULT_SECRET.equals(secret)) {
             throw new IllegalStateException("fantasy.jwt.secret 仍是随仓库公开的历史示例密钥，任何人都能伪造登录态。"

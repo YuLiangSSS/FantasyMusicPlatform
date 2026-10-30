@@ -137,7 +137,8 @@
 > **密钥不再有默认值**：`fantasy.jwt.secret`（JWT 签名）与 `fantasy.internal.key`（网关给 `X-User-*` 身份头签名）
 > 必须由环境变量 `FANTASY_JWT_SECRET` / `FANTASY_INTERNAL_KEY` 注入；缺失、过短或仍是随仓库公开的历史示例值时**启动直接失败**。
 > 本地不用手动设置：`scripts\start-dev.ps1` 首次运行会生成随机值并持久化到 `.tools\dev-jwt-secret.txt` /
-> `.tools\dev-internal-key.txt`（均已 gitignore），四个服务共用同一组；服务器部署见 `deploy/README.md`。
+> `.tools\dev-internal-key.txt`（均已 gitignore），四个服务共用同一组；在 IDEA 里直接 Run 也会自动生成同一组文件
+> （见下面「在 IntelliJ IDEA 里直接 Run」）；服务器部署见 `deploy/README.md`。
 
 ### 1. 启动基础设施
 
@@ -187,6 +188,21 @@ dev-lite 只启动 MySQL / Redis 容器，后端以 `dev` profile 运行：关�
 
 首次启动时，`fantasy-music-service` 会把 `classpath:data/catalog.json` 中的曲库写入 Redis（69 首歌曲、19 位音乐人、21 张专辑）。
 修改曲库后重新导入：`scripts\reseed-catalog.ps1`。
+
+#### 在 IntelliJ IDEA 里直接 Run
+
+四个服务也可以直接在 IDEA 里点「Run」（或 Debug）启动，**不需要手动配环境变量**：
+
+- 直接运行 `UserServiceApplication` / `MusicServiceApplication` / `LibraryServiceApplication` / `GatewayApplication`；
+- 首次启动时 `DevSecretBootstrap`（在 `fantasy-common`，通过 `META-INF/spring.factories` 注册）发现没配
+  `FANTASY_JWT_SECRET` / `FANTASY_INTERNAL_KEY`，会在源码根目录生成 `.tools\dev-jwt-secret.txt` /
+  `.tools\dev-internal-key.txt` 并注入，四个服务共用同一组（与 `scripts\start-dev.ps1` 共用同样的文件，
+  所以命令行启动和 IDE 启动签出的登录态互相通用）；
+- 自动注入只对「本地源码工程」生效：向上能找到 `backend/pom.xml` 才启用，`prod` profile 一律跳过，
+  服务器上的 jar（`/opt/fantasy`）仍然严格失败；想关掉用 `-Dfantasy.dev-secrets.enabled=false`；
+- 已经配过值（环境变量 / VM options / yml）时不会被覆盖；配了但不可用（过短、仍是历史示例值）依旧启动失败。
+- 注意 IDEA 里同样需要 MySQL `3307` / Redis `6380` 在跑：先 `scripts\start-infra.ps1`（或直接用
+  `scripts\start-dev.ps1` 起完整 dev-lite，它内部就是启动容器再 `java -jar`）。
 
 ### 4. 启动前端
 
