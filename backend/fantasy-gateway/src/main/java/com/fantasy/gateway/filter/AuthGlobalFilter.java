@@ -4,7 +4,6 @@ import com.fantasy.common.constant.CommonConstants;
 import com.fantasy.common.constant.RedisKeys;
 import com.fantasy.common.result.Result;
 import com.fantasy.common.security.IdentitySigner;
-import com.fantasy.common.security.LocalDevSecrets;
 import com.fantasy.common.security.JwtProperties;
 import com.fantasy.common.security.JwtUser;
 import com.fantasy.common.security.JwtUtil;
@@ -16,8 +15,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.cloud.gateway.filter.GlobalFilter;
 import org.springframework.core.Ordered;
-import org.springframework.core.env.Environment;
-import org.springframework.core.env.Profiles;
 import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.http.HttpMethod;
@@ -51,7 +48,6 @@ public class AuthGlobalFilter implements GlobalFilter, Ordered {
     private final JwtUtil jwtUtil;
     private final JwtProperties jwtProperties;
     private final ReactiveStringRedisTemplate redisTemplate;
-    private final Environment environment;
 
     /** 与下游服务共享的身份签名密钥（fantasy.internal.key） */
     @Value("${fantasy.internal.key:}")
@@ -59,19 +55,10 @@ public class AuthGlobalFilter implements GlobalFilter, Ordered {
 
     @PostConstruct
     void checkInternalKey() {
-        // 非生产环境（例如 IDEA 里直接 Run main 类）允许复用 .tools/dev-internal-key.txt，
-        // 保证网关与三个业务服务拿到同一份密钥；生产环境仍然只认环境变量
-        if (!IdentitySigner.isUsable(internalKey) && !environment.acceptsProfiles(Profiles.of("prod"))) {
-            String local = LocalDevSecrets.internalKey();
-            if (local != null) {
-                log.info("[鉴权] 未配置 FANTASY_INTERNAL_KEY，使用 .tools/dev-internal-key.txt 作为本地开发密钥");
-                internalKey = local;
-            }
-        }
         if (!IdentitySigner.isUsable(internalKey)) {
             throw new IllegalStateException("fantasy.internal.key 未配置或仍是随仓库公开的示例值，网关无法签发可信身份头。"
-                    + "请注入环境变量 FANTASY_INTERNAL_KEY（>=16 位随机串），"
-                    + "或先跑一次 scripts\\start-dev.ps1 生成 .tools/dev-internal-key.txt");
+                    + "请注入环境变量 FANTASY_INTERNAL_KEY（>=16 位随机串）；"
+                    + "本地开发在源码工程里直接 Run（或 scripts\\start-dev.ps1）会自动生成 .tools\\dev-internal-key.txt");
         }
     }
 

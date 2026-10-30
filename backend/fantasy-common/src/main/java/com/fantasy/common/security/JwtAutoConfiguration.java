@@ -1,34 +1,23 @@
 package com.fantasy.common.security;
 
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.core.env.Environment;
-import org.springframework.core.env.Profiles;
-import org.springframework.util.StringUtils;
 
 /**
- * JWT 自动装配（网关与各业务服务共用）
+ * JWT 自动装配（网关与各业务服务共用）。
+ *
+ * <p>这里刻意不做「缺密钥就自动生成」：本地开发用的密钥由 {@link DevSecretBootstrap}
+ * （{@code EnvironmentPostProcessor}，只对源码工程内直接 Run 生效）在更早的阶段补齐，
+ * 命令行启动由 {@code scripts\start-dev.ps1} 用 {@code -D} 传入。
+ * 到了这个 Bean 里还没有密钥，就说明是真正的配置缺失，交给 {@link JwtUtil} 启动失败。</p>
  */
-@Slf4j
 @Configuration
 @EnableConfigurationProperties(JwtProperties.class)
 public class JwtAutoConfiguration {
 
     @Bean
-    public JwtUtil jwtUtil(JwtProperties properties, Environment environment) {
-        String secret = properties.getSecret();
-        // 非生产环境允许从 .tools/dev-jwt-secret.txt 兜底，这样在 IDEA 里直接 Run main 类也能启动；
-        // 生产（prod profile）永远只认环境变量，缺了就 fail-fast
-        if (!StringUtils.hasText(secret) && !environment.acceptsProfiles(Profiles.of("prod"))) {
-            String local = LocalDevSecrets.jwtSecret();
-            if (local != null) {
-                log.info("[鉴权] 未配置 FANTASY_JWT_SECRET，使用 .tools/dev-jwt-secret.txt 作为本地开发密钥");
-                secret = local;
-            }
-        }
-        properties.setSecret(secret);
+    public JwtUtil jwtUtil(JwtProperties properties) {
         return new JwtUtil(properties);
     }
 }
