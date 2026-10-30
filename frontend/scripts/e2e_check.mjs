@@ -6,13 +6,11 @@
  *   cd frontend && npm i --no-save playwright-core
  *   node scripts/e2e_check.mjs
  */
-import { chromium } from 'playwright-core'
+import { launchBrowser } from './_browser.mjs'
 
-const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe'
 const BASE = 'http://127.0.0.1:5173'
 
-const browser = await chromium.launch({
-  executablePath: CHROME,
+const browser = await launchBrowser({
   headless: true,
   args: ['--autoplay-policy=no-user-gesture-required']
 })

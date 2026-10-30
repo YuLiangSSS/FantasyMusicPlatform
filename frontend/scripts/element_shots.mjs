@@ -1,7 +1,6 @@
-import { chromium } from 'playwright-core'
+import { launchBrowser } from './_browser.mjs'
 
-const browser = await chromium.launch({
-  executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe',
+const browser = await launchBrowser({
   headless: true
 })
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1.2 })

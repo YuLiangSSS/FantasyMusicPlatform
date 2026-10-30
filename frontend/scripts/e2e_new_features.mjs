@@ -9,11 +9,10 @@
  * 用法：cd frontend && node scripts/e2e_new_features.mjs
  * 截图输出：shots/new-features/
  */
-import { chromium } from 'playwright-core'
+import { launchBrowser } from './_browser.mjs'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
-const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe'
 const BASE = 'http://127.0.0.1:5173'
 const OUT = resolve(process.cwd(), '../shots/new-features')
 const LOCAL_AUDIO = resolve(process.cwd(), 'public/audio/local-1.mp3')
@@ -25,8 +24,7 @@ const ACCOUNTS = {
   normal: { username: 'fantasy', password: 'fantasy123' }
 }
 
-const browser = await chromium.launch({
-  executablePath: CHROME,
+const browser = await launchBrowser({
   headless: true,
   args: ['--autoplay-policy=no-user-gesture-required', '--force-color-profile=srgb', '--font-render-hinting=none']
 })

@@ -7,17 +7,15 @@
  *
  * 需要本地已启动：后端网关 8080、前端 5173
  */
-import { chromium } from 'playwright-core'
+import { launchBrowser } from './_browser.mjs'
 import { mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 
-const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe'
 const BASE = 'http://127.0.0.1:5173'
 const OUT = resolve(process.cwd(), '../shots')
 mkdirSync(OUT, { recursive: true })
 
-const browser = await chromium.launch({
-  executablePath: CHROME,
+const browser = await launchBrowser({
   headless: true,
   args: ['--force-color-profile=srgb', '--font-render-hinting=none']
 })
