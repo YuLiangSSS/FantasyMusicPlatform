@@ -280,6 +280,39 @@ scripts\push-update.ps1 -Server <IP> -Key <pem> -Force
 > **改表结构不会自动生效**：服务只执行 `CREATE TABLE IF NOT EXISTS`，
 > 给已有表加字段必须手动 `ALTER TABLE` 并同步 `db/schema.sql`。
 
+## 12. 开发期「准实时」同步（watch 模式）
+
+改一行就想在线上立刻看到？开一个文件监听进程，保存即自动构建并同步到服务器：
+
+```powershell
+# 只同步前端（改完 4-7 秒线上生效，不重启任何后端服务）
+powershell -ExecutionPolicy Bypass -File scripts\watch-update.ps1 -Server <IP> -Key <pem>
+
+# 同时监听后端（只重启改动的那个服务，约 20-40 秒生效）
+scripts\watch-update.ps1 -Server <IP> -Key <pem> -WithBackend
+```
+
+实测耗时（阿里云 ECS，本机上行约 9MB/s）：
+
+| 改动类型 | 自动完成的事 | 线上生效 |
+| --- | --- | --- |
+| 前端 `src/` / `public/` / `index.html` | `vite build` → 上传 29MB → 替换静态文件 | **4–7 秒** |
+| 某个后端服务 `src/` | `mvn package` → 上传该 jar → 只重启该服务 | **20–40 秒** |
+| `fantasy-common*` | 视为全部服务受影响，重启 4 个 | **40–60 秒** |
+
+实现要点（踩过的坑都在里面）：
+
+- **轮询哈希**而非文件事件：编辑器的原子保存 / IDE 临时文件不会漏判；
+- **写入去抖**：连续保存会被合并成一次构建；
+- **产物去重**：构建结果与上次上传的一致（例如只改了注释）就跳过 29MB 上传；
+- **大文件用「大小 + mtime」**：`public/audio` 有 27MB 音频，全文哈希太浪费；
+- **先停服务再覆盖 jar**：否则旧 JVM 会从新包加载残留类抛 `NoClassDefFoundError`。
+
+> 想要**真正零延迟**的热更新，只有在本机开发时才有（`npm run dev` 的 HMR）。
+> 服务器上跑的是生产构建产物，后端 Java 的最小生效粒度就是「重启进程」。
+
+
+
 
 
 
