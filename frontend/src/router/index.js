@@ -1,5 +1,5 @@
 import { createRouter, createWebHashHistory, createWebHistory } from 'vue-router'
-import { getApiBase, isNative } from '@/utils/platform'
+import { getApiBase, isApiBaseLocked, isNative } from '@/utils/platform'
 
 const routes = [
   { path: '/', name: 'home', component: () => import('@/views/HomeView.vue') },
@@ -33,6 +33,10 @@ const router = createRouter({
 })
 
 router.beforeEach((to) => {
+  // 服务器地址被锁定的 release 包：内置地址已生效，不再提供首次配置页
+  if (isApiBaseLocked() && to.name === 'setup') {
+    return { name: 'home' }
+  }
   if (isNative() && !getApiBase() && to.name !== 'setup') {
     return { name: 'setup' }
   }

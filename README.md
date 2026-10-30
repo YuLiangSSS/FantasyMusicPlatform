@@ -276,15 +276,24 @@ scripts\export-db.ps1              # 重置前备份 MySQL（结构 + 数据）
 APK 生成在 `mobile/dist/幻乐-FantasyMusic-v1.0.0.apk`（自签名，包名 `com.fantasy.music`）。
 安装包不纳入版本库，修改代码后双击 `frontend/android/一键打包APK.bat` 即可重新生成。
 
+> **服务器地址已内置进 APK 并锁定，装完直接登录**：`frontend/.env.mobile` 里的
+> `VITE_DEFAULT_API_BASE`（当前 `http://47.114.216.58`）会被打进包内，同时 `VITE_LOCK_API_BASE=true`
+> 会隐藏「修改服务器地址」入口、忽略用户在手机上改过的地址。分发给同学/老师的包装完就能用，
+> 看不到也改不了 IP。**服务器地址变了要改 `.env.mobile` 重新打包**，不是让用户在 App 里手改。
+
 ```text
-① 手机与电脑连同一 Wi-Fi（推荐电脑连手机热点，避免校园网 AP 隔离）
-② 电脑执行 scripts\lan-info.ps1 获取 IPv4 地址
-③ 首次使用以管理员身份执行 scripts\open-firewall.ps1 放行 8080
-④ 把 APK 传到手机安装 → 打开 App → 填写 http://<电脑IP>:8080 → 测试连接 → 保存
-⑤ 登录 fantasy / fantasy123
+① 服务器已在运行（云上 http://47.114.216.58，或本机 scripts\start-dev.ps1 + http://<电脑IP>:8080）
+② 需要改地址就编辑 frontend/.env.mobile 的 VITE_DEFAULT_API_BASE
+③ 双击 frontend/android/一键打包APK.bat 重新打包 → 传到手机安装
+④ 打开 App 直接登录 fantasy / fantasy123（不再需要填地址）
 ```
 
-原理：APK 内置全套前端与音频，只有接口请求走局域网到电脑的网关，因此换 IP 只需在 App 内改地址。
+原理：APK 内置全套前端与音频，接口请求直达打包时内置的服务器地址，因此换服务器 = 重新打包一次。
+
+仍然想在局域网里手填地址调试（例如手机连电脑热点、临时指向本机 8080），把 `frontend/.env.mobile` 里的
+`VITE_LOCK_API_BASE` 改成 `false`（或删掉这一行）后再打包，App 就会恢复「首次启动填地址 + 个人中心可改」的调试行为；
+发给同学的包保持 `true`。Web 版不受这两个变量影响（始终走同源 `/api` 代理）。
+
 详细步骤与常见问题见本机 `docs/移动端安装与局域网访问说明.md`（该目录仅保留在本地，不随仓库推送）。
 
 重新打包（修改前端后）：

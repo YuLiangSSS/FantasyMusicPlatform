@@ -1,7 +1,7 @@
 <script setup>
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { getApiBase, isNative, setApiBase, testServer } from '@/utils/platform'
+import { getApiBase, isApiBaseLocked, isNative, setApiBase, testServer } from '@/utils/platform'
 import { refreshApiBase } from '@/api/http'
 import { useToastStore } from '@/stores/toast'
 import AppIcon from '@/components/AppIcon.vue'
@@ -60,6 +60,11 @@ async function save() {
 }
 
 onMounted(() => {
+  // release 版 APK 内置了服务器地址并锁定，不再走首次配置流程
+  if (isApiBaseLocked()) {
+    router.replace('/')
+    return
+  }
   if (isNative() && getApiBase()) {
     doTest(true)
   }

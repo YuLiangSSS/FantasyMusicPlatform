@@ -7,7 +7,7 @@ import { useLibraryStore } from '@/stores/library'
 import { useVipStore } from '@/stores/vip'
 import { useToastStore } from '@/stores/toast'
 import { formatDate } from '@/utils/format'
-import { getApiBase, isNative } from '@/utils/platform'
+import { getApiBase, isApiBaseLocked, isNative } from '@/utils/platform'
 import AppIcon from '@/components/AppIcon.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
 import VipBadge from '@/components/VipBadge.vue'
@@ -34,6 +34,8 @@ const stats = computed(() => library.stats)
 const joinedAt = computed(() => formatDate(userStore.user?.createTime))
 const isNativeApp = isNative()
 const apiBase = getApiBase()
+// release 版 APK 内置并锁定服务器地址，这里不给修改入口
+const serverLocked = isApiBaseLocked()
 
 /* ---------------------------------------------------------------- VIP 会员 */
 const vipBadgeType = computed(() => vip.badgeType)
@@ -126,6 +128,7 @@ function maskEmail(email) {
 }
 
 function changeServer() {
+  if (serverLocked) return
   userStore.clear()
   library.reset()
   vip.reset()
@@ -392,7 +395,7 @@ onMounted(async () => {
             <header class="form-head">
               <div>
                 <h3>移动端设置</h3>
-                <p>App 通过局域网访问电脑上的幻乐服务</p>
+                <p>{{ serverLocked ? '服务器地址已随 App 内置，无需配置' : 'App 通过局域网访问电脑上的幻乐服务' }}</p>
               </div>
               <AppIcon name="disc" :size="18" class="form-icon" />
             </header>
@@ -401,9 +404,12 @@ onMounted(async () => {
                 <span class="faint">当前服务器</span>
                 <strong>{{ apiBase || '未配置' }}</strong>
               </div>
-              <button class="btn btn-ghost btn-sm" @click="changeServer">修改服务器地址</button>
+              <button v-if="!serverLocked" class="btn btn-ghost btn-sm" @click="changeServer">修改服务器地址</button>
             </div>
-            <p class="server-hint">修改服务器后需要重新登录（登录状态与服务器绑定）。</p>
+            <p class="server-hint">
+              <template v-if="serverLocked">地址由管理员在打包时指定，不能修改；如需更换请联系管理员重新发布 App。</template>
+              <template v-else>修改服务器后需要重新登录（登录状态与服务器绑定）。</template>
+            </p>
           </section>
 
           <!-- 内测：VIP 续费测试（仅 TESTER 可见） -->
