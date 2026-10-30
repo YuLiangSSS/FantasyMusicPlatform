@@ -221,8 +221,11 @@ public class PlaylistServiceImpl implements PlaylistService {
         if (playlistFirstSong.isEmpty()) {
             return;
         }
-        Map<Long, SongVO> songMap = musicGateway.songs(new ArrayList<>(playlistFirstSong.values())).stream()
-                .collect(Collectors.toMap(SongVO::getId, Function.identity()));
+        // 注意：多个歌单的「首曲」可能是同一首歌（例如两个歌单都放了 songId=1），
+        // 直接 toMap 会抛 IllegalStateException: Duplicate key，这里先去重并带合并函数兜底
+        List<Long> firstSongIdList = playlistFirstSong.values().stream().distinct().toList();
+        Map<Long, SongVO> songMap = musicGateway.songs(new ArrayList<>(firstSongIdList)).stream()
+                .collect(Collectors.toMap(SongVO::getId, Function.identity(), (a, b) -> a));
         for (PlaylistVO vo : vos) {
             Long songId = playlistFirstSong.get(vo.getId());
             SongVO song = songId == null ? null : songMap.get(songId);
