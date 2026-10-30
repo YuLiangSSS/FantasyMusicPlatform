@@ -65,6 +65,11 @@ export default defineConfig({
   server: {
     host: '0.0.0.0',
     port: 5173,
+    // Vite 6 会校验 Host 头（只放行 localhost / IP）。用 Cloudflare 隧道、ngrok 这类
+    // 临时域名给不在同一局域网的同学看时，宿主名是 xxx.trycloudflare.com，
+    // 不放行会被拦成「Blocked request. This host is not allowed」。开发服务器本来就只
+    // 给本机演示用，这里放开；生产部署走 Nginx，不经过这里。
+    allowedHosts: true,
     proxy: {
       '/api': {
         target: 'http://127.0.0.1:8080',
