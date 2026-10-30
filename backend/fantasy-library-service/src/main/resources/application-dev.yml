@@ -1,4 +1,7 @@
 # dev-lite：不依赖 Nacos，用本地静态实例代替服务发现（scripts/start-dev.ps1 会自动带上该 profile）
+server:
+  # 业务服务只监听本机：直连 8083 会绕过网关鉴权
+  address: 127.0.0.1
 spring:
   cloud:
     nacos:

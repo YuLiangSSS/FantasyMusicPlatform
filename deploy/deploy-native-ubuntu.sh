@@ -29,6 +29,7 @@ if [ ! -f "$APP/fantasy.env" ]; then
   GEN() { openssl rand -base64 24 2>/dev/null | tr -d '\n' || head -c 24 /dev/urandom | base64 | tr -d '\n'; }
   DB_PW=$(GEN)
   JWT=$(GEN)$(GEN)
+  INTERNAL=$(GEN)$(GEN)
   cat > "$APP/fantasy.env" <<EOF
 SPRING_PROFILES_ACTIVE=prod
 SPRING_CLOUD_NACOS_CONFIG_ENABLED=false
@@ -39,11 +40,12 @@ SPRING_DATASOURCE_PASSWORD=$DB_PW
 SPRING_DATA_REDIS_HOST=127.0.0.1
 SPRING_DATA_REDIS_PORT=6379
 FANTASY_JWT_SECRET=$JWT
+FANTASY_INTERNAL_KEY=$INTERNAL
 FANTASY_UPLOAD_DIR=$APP/uploads
 SERVER_ADDRESS=127.0.0.1
 EOF
   chmod 600 "$APP/fantasy.env"
-  ok "已生成 $APP/fantasy.env（含随机数据库密码与 JWT secret）"
+  ok "已生成 $APP/fantasy.env（含随机数据库密码、JWT secret 与内部调用密钥）"
 else
   ok "复用已有 $APP/fantasy.env"
 fi

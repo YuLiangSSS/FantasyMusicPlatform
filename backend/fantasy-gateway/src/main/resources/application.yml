@@ -56,8 +56,11 @@ management:
 
 fantasy:
   jwt:
-    secret: fantasy-music-platform-secret-key-2026-please-change-me
+    secret: ${FANTASY_JWT_SECRET:}
     expire-hours: 168
+  internal:
+    # 与业务服务共享的身份签名密钥：网关用它给 X-User-* 头签名，下游服务用它验签，禁止使用仓库里的示例值
+    key: ${FANTASY_INTERNAL_KEY:}
 
 logging:
   level:

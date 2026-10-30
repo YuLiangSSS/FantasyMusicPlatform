@@ -37,7 +37,10 @@ management:
 
 fantasy:
   jwt:
-    secret: fantasy-music-platform-secret-key-2026-please-change-me
+    secret: ${FANTASY_JWT_SECRET:}
+  internal:
+    # 校验网关身份头签名用（曲库服务不直接调用内部通知接口，但共用同一个过滤器）
+    key: ${FANTASY_INTERNAL_KEY:}
   music:
     # 启动时若 Redis 中没有曲库数据则自动导入种子数据
     seed-enabled: true

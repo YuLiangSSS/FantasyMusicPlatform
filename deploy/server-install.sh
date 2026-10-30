@@ -145,8 +145,9 @@ else
   sed -i "s|^MYSQL_ROOT_PASSWORD=.*|MYSQL_ROOT_PASSWORD=$(gen)|" .env
   sed -i "s|^MYSQL_PASSWORD=.*|MYSQL_PASSWORD=$(gen)|" .env
   sed -i "s|^JWT_SECRET=.*|JWT_SECRET=$(gen)$(gen)|" .env
+  sed -i "s|^INTERNAL_KEY=.*|INTERNAL_KEY=$(gen)$(gen)|" .env
   chmod 600 .env
-  ok ".env 已生成（含随机密码与 JWT secret）"
+  ok ".env 已生成（含随机密码、JWT secret 与内部调用密钥）"
 fi
 
 log "5/6 构建并启动（首次 5-15 分钟，取决于拉镜像速度）"

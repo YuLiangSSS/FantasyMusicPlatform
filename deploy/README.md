@@ -75,10 +75,15 @@ python3 scripts/seed_demo_data.py
 | `MYSQL_ROOT_PASSWORD` | 容器首次初始化用 |
 | `MYSQL_PASSWORD` | 应用账号 `fantasy` 的密码，由 `deploy/mysql-init/01-create-db.sh` 创建 |
 | `JWT_SECRET` | 网关签发/校验 token 用，**必须换**，否则任何人都能伪造登录态 |
+| `INTERNAL_KEY` | 服务间身份头签名密钥（`X-User-*` 的 HMAC），**必须换**；网关签名、业务服务验签，缺失直接启动失败 |
 | `WEB_PORT` | 对外 HTTP 端口，默认 80 |
 
 业务层其余覆盖项写在 `docker-compose.yml` 的 `x-backend-env` 里（数据库地址、Redis 地址、上传目录等），
 通过 Spring 的宽松绑定覆盖 jar 内 `application.yml` 的默认值，**不需要改代码**。
+
+> 这两个密钥都没有默认值：`application.yml` 只保留 `${FANTASY_JWT_SECRET:}` / `${FANTASY_INTERNAL_KEY:}` 占位，
+> 为空或过短时 `JwtUtil`、`AuthGlobalFilter`、`UserContextFilter` 会在启动阶段直接抛错。
+> `server-install.sh` / `server-setup.sh` / `deploy-native-ubuntu.sh` 都会自动生成随机值写入 `.env`（或 `/opt/fantasy/fantasy.env`）。
 
 ## 4. 关于 Nacos
 

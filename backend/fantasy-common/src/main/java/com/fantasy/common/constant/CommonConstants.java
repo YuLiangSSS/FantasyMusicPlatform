@@ -12,6 +12,9 @@ public final class CommonConstants {
     public static final String HEADER_USER_ID = "X-User-Id";
     public static final String HEADER_USERNAME = "X-Username";
     public static final String HEADER_ROLE = "X-User-Role";
+    /** 身份头签名的时间戳与 HMAC 值：下游只接受签名有效的身份头，直连业务端口无法冒充 */
+    public static final String HEADER_USER_TS = "X-User-Ts";
+    public static final String HEADER_USER_SIGN = "X-User-Sign";
 
     /** 服务间内部调用校验头（跨服务写入消息通知等，禁止外部伪造） */
     public static final String HEADER_INTERNAL_KEY = "X-Internal-Key";

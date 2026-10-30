@@ -80,6 +80,7 @@ cat <<'EOF'
      sed -i "s|^MYSQL_ROOT_PASSWORD=.*|MYSQL_ROOT_PASSWORD=$(openssl rand -base64 18)|" deploy/.env
      sed -i "s|^MYSQL_PASSWORD=.*|MYSQL_PASSWORD=$(openssl rand -base64 18)|" deploy/.env
      sed -i "s|^JWT_SECRET=.*|JWT_SECRET=$(openssl rand -base64 48)|" deploy/.env
+    sed -i "s|^INTERNAL_KEY=.*|INTERNAL_KEY=$(openssl rand -base64 48)|" deploy/.env
 
   4) 低内存机器先调小 JVM 堆（1GB/2GB 内存必做）
      sed -i 's|-Xmx384m|-Xmx256m|g; s|-Xmx512m|-Xmx320m|g; s|-Xms128m|-Xms64m|g; s|-Xms192m|-Xms96m|g' deploy/docker-compose.yml

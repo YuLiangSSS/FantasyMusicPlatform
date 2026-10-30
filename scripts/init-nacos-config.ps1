@@ -21,14 +21,17 @@ Write-Host ">> 发布 Nacos 配置 ..." -ForegroundColor Cyan
 
 $common = @'
 # 幻乐 Fantasy Music - 公共配置（Nacos 配置中心）
+# 注意：密钥一律从环境变量注入（start-backend.ps1 也会用 -D 覆盖），不要把真实密钥写进配置中心的可读文本
 fantasy:
   platform:
     name: 幻乐 Fantasy Music
     version: 1.0.0
     banner: 幻乐 · Nacos 配置中心已接管（微服务配置统一管理）
   jwt:
-    secret: fantasy-music-platform-secret-key-2026-please-change-me
+    secret: ${FANTASY_JWT_SECRET:}
     expire-hours: 168
+  internal:
+    key: ${FANTASY_INTERNAL_KEY:}
   upload:
     dir: ./uploads
     url-prefix: /uploads
@@ -43,6 +46,8 @@ logging:
 fantasy:
   gateway:
     request-log: false
+  internal:
+    key: ${FANTASY_INTERNAL_KEY:}
 '@
 
 $user = @'

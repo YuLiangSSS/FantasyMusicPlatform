@@ -59,11 +59,11 @@ management:
 
 fantasy:
   jwt:
-    secret: fantasy-music-platform-secret-key-2026-please-change-me
+    secret: ${FANTASY_JWT_SECRET:}
     expire-hours: 168
   internal:
     # 跨服务调用消息中心（生成 admin 待办/申诉结果通知）的内部密钥，须与 library-service 一致
-    key: fantasy-internal-key-2026-please-change-me
+    key: ${FANTASY_INTERNAL_KEY:}
   upload:
     dir: ./uploads
     url-prefix: /uploads

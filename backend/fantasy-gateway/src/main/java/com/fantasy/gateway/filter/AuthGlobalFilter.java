@@ -3,12 +3,15 @@ package com.fantasy.gateway.filter;
 import com.fantasy.common.constant.CommonConstants;
 import com.fantasy.common.constant.RedisKeys;
 import com.fantasy.common.result.Result;
+import com.fantasy.common.security.IdentitySigner;
 import com.fantasy.common.security.JwtProperties;
 import com.fantasy.common.security.JwtUser;
 import com.fantasy.common.security.JwtUtil;
 import com.fantasy.common.util.JsonUtils;
+import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.cloud.gateway.filter.GlobalFilter;
 import org.springframework.core.Ordered;
@@ -42,6 +45,18 @@ public class AuthGlobalFilter implements GlobalFilter, Ordered {
     private final JwtUtil jwtUtil;
     private final JwtProperties jwtProperties;
     private final ReactiveStringRedisTemplate redisTemplate;
+
+    /** 与下游服务共享的身份签名密钥（fantasy.internal.key） */
+    @Value("${fantasy.internal.key:}")
+    private String internalKey;
+
+    @PostConstruct
+    void checkInternalKey() {
+        if (!IdentitySigner.isUsable(internalKey)) {
+            throw new IllegalStateException("fantasy.internal.key 未配置或仍是随仓库公开的示例值，网关无法签发可信身份头。"
+                    + "请注入环境变量 FANTASY_INTERNAL_KEY（>=16 位随机串）；本地开发用 scripts\\start-dev.ps1 启动会自动生成");
+        }
+    }
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
@@ -81,6 +96,13 @@ public class AuthGlobalFilter implements GlobalFilter, Ordered {
                         .header(CommonConstants.HEADER_USER_ID, String.valueOf(user.getUserId()))
                         .header(CommonConstants.HEADER_USERNAME, safe(user.getUsername()))
                         .header(CommonConstants.HEADER_ROLE, safe(user.getRole()))
+                        .headers(headers -> {
+                            // 身份头必须带签名：下游只认网关签过的 X-User-*，直连业务端口伪造无效
+                            long timestamp = IdentitySigner.nowSeconds();
+                            headers.set(CommonConstants.HEADER_USER_TS, String.valueOf(timestamp));
+                            headers.set(CommonConstants.HEADER_USER_SIGN, IdentitySigner.sign(internalKey,
+                                    user.getUserId(), safe(user.getUsername()), safe(user.getRole()), timestamp));
+                        })
                         .build();
                 return chain.filter(exchange.mutate().request(mutated).build());
             });
@@ -126,6 +148,9 @@ public class AuthGlobalFilter implements GlobalFilter, Ordered {
                     headers.remove(CommonConstants.HEADER_USER_ID);
                     headers.remove(CommonConstants.HEADER_USERNAME);
                     headers.remove(CommonConstants.HEADER_ROLE);
+                    // 身份头签名必须由网关重新签发，客户端自带的签名一律丢弃
+                    headers.remove(CommonConstants.HEADER_USER_TS);
+                    headers.remove(CommonConstants.HEADER_USER_SIGN);
                     // 剥离客户端伪造的内部接口密钥头，防止外部越权调用消息中心内部接口
                     headers.remove(CommonConstants.HEADER_INTERNAL_KEY);
                 })

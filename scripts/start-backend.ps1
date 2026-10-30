@@ -76,6 +76,35 @@ $javaExe = Resolve-FantasyJava
 $env:JAVA_HOME = Split-Path -Parent (Split-Path -Parent $javaExe)
 Write-Host ">> 使用 Java: $javaExe" -ForegroundColor DarkCyan
 
+# 本地密钥：优先环境变量，其次 .tools 下持久化的随机值（首次运行自动生成）。
+# 仓库里曾经写死的示例密钥已随代码公开，任何人拿到都能伪造登录态和网关身份头，
+# 所以后端现在缺失密钥会直接启动失败（见 JwtUtil / UserContextFilter / AuthGlobalFilter）。
+function Resolve-FantasySecret([string]$EnvName, [string]$FileName, [int]$MinLength) {
+    $fromEnv = [Environment]::GetEnvironmentVariable($EnvName)
+    if ($fromEnv -and $fromEnv.Trim().Length -ge $MinLength) {
+        return @{ Value = $fromEnv.Trim(); Source = "环境变量 $EnvName" }
+    }
+    $path = Join-Path $root (Join-Path ".tools" $FileName)
+    if (Test-Path $path) {
+        $saved = (Get-Content $path -Raw).Trim()
+        if ($saved.Length -ge $MinLength) {
+            return @{ Value = $saved; Source = ".tools\$FileName" }
+        }
+    }
+    $bytes = New-Object byte[] 48
+    $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
+    $value = [Convert]::ToBase64String($bytes)
+    New-Item -ItemType Directory -Force -Path (Join-Path $root ".tools") | Out-Null
+    [System.IO.File]::WriteAllText($path, $value, (New-Object System.Text.UTF8Encoding($false)))
+    return @{ Value = $value; Source = ".tools\$FileName（首次生成）" }
+}
+
+$jwtSecret = Resolve-FantasySecret "FANTASY_JWT_SECRET" "dev-jwt-secret.txt" 32
+$internalKey = Resolve-FantasySecret "FANTASY_INTERNAL_KEY" "dev-internal-key.txt" 16
+Write-Host ("   JWT 密钥来源：{0}（{1} 字符）" -f $jwtSecret.Source, $jwtSecret.Value.Length) -ForegroundColor DarkGray
+Write-Host ("   内部调用密钥来源：{0}（{1} 字符）" -f $internalKey.Source, $internalKey.Value.Length) -ForegroundColor DarkGray
+
 if ($Profile -and $Profile -notin @('dev', 'prod')) {
     throw "未知 profile：$Profile（可选 dev / prod，留空表示不激活 profile）"
 }
@@ -165,6 +194,8 @@ foreach ($svc in $selected) {
     # 用 Start-Process 直接拉起 JVM：既能让 WMI/cmd 的引号嵌套问题消失，
     # 又能保证用的是上面选出来的 JDK 21（绝对路径，不受 WMI 环境变量影响）。
     $argList = @($jvmArgs -split '\s+' | Where-Object { $_ })
+    # 系统属性优先级高于 application.yml / Nacos 配置，四个服务必须用同一组密钥，否则 token 与身份头都对不上
+    $argList += @("-Dfantasy.jwt.secret=$($jwtSecret.Value)", "-Dfantasy.internal.key=$($internalKey.Value)")
     $argList += @("-Dfile.encoding=UTF-8", "-Duser.timezone=Asia/Shanghai", "-jar", $jar)
     if ($profileArg) {
         $argList += @($profileArg -split '\s+' | Where-Object { $_ })

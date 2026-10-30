@@ -10,8 +10,14 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties(prefix = "fantasy.jwt")
 public class JwtProperties {
 
-    /** 签名密钥，长度需 >= 32 字节 */
-    private String secret = "fantasy-music-platform-secret-key-2026-please-change-me";
+    /**
+     * 签名密钥，长度需 >= 32 字节。
+     * <p>刻意不提供默认值：历史示例密钥已随仓库公开，任何拿到代码的人都能用它伪造管理员 token，
+     * 所以必须通过环境变量 {@code FANTASY_JWT_SECRET} 或 {@code -Dfantasy.jwt.secret=...} 注入，
+     * 缺失或仍是示例值时启动直接失败（见 {@link JwtUtil}）。本地 dev 由
+     * {@code scripts\start-dev.ps1} 自动生成并持久化到 {@code .tools/dev-jwt-secret.txt}。</p>
+     */
+    private String secret;
 
     /** 过期时间（小时） */
     private long expireHours = 168;

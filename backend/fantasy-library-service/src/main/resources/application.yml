@@ -64,10 +64,10 @@ management:
 
 fantasy:
   jwt:
-    secret: fantasy-music-platform-secret-key-2026-please-change-me
+    secret: ${FANTASY_JWT_SECRET:}
   internal:
     # 跨服务内部接口密钥（申诉模块调用），须与 user-service 一致；网关剥离外部伪造头
-    key: fantasy-internal-key-2026-please-change-me
+    key: ${FANTASY_INTERNAL_KEY:}
   library:
     max-playlists: 50
     max-songs-per-playlist: 500

@@ -39,6 +39,7 @@ x-backend-env: &backend-env
   SPRING_DATA_REDIS_HOST: redis
   SPRING_DATA_REDIS_PORT: "6379"
   FANTASY_JWT_SECRET: ${JWT_SECRET:?请在 deploy/.env 中设置 JWT_SECRET}
+  FANTASY_INTERNAL_KEY: ${INTERNAL_KEY:?请在 deploy/.env 中设置 INTERNAL_KEY（服务间身份头签名密钥）}
   FANTASY_UPLOAD_DIR: /data/uploads
   JAVA_OPTS: "-Xms128m -Xmx384m -XX:MaxMetaspaceSize=192m -XX:+UseSerialGC"
 

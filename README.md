@@ -134,6 +134,11 @@
 > `.tools\jdk*\bin\java.exe` 与 `.tools\apache-maven-*\bin\mvn.cmd` 会被 `scripts\start-backend.ps1` 自动识别，
 > 不需要改系统 `JAVA_HOME` / `PATH`。脚本的挑选顺序是：`.tools` → `JAVA_HOME`/`PATH` → `~\.jdks` → `~\.m2\wrapper\dists` 里的 Maven。
 
+> **密钥不再有默认值**：`fantasy.jwt.secret`（JWT 签名）与 `fantasy.internal.key`（网关给 `X-User-*` 身份头签名）
+> 必须由环境变量 `FANTASY_JWT_SECRET` / `FANTASY_INTERNAL_KEY` 注入；缺失、过短或仍是随仓库公开的历史示例值时**启动直接失败**。
+> 本地不用手动设置：`scripts\start-dev.ps1` 首次运行会生成随机值并持久化到 `.tools\dev-jwt-secret.txt` /
+> `.tools\dev-internal-key.txt`（均已 gitignore），四个服务共用同一组；服务器部署见 `deploy/README.md`。
+
 ### 1. 启动基础设施
 
 ```powershell

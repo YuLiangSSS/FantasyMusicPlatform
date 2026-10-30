@@ -21,14 +21,26 @@ public class JwtUtil {
     public static final String CLAIM_USERNAME = "username";
     public static final String CLAIM_ROLE = "role";
 
+    /** 历史示例密钥（已随仓库公开，只用于拒绝，不再作为可用默认值） */
+    public static final String LEGACY_DEFAULT_SECRET = "fantasy-music-platform-secret-key-2026-please-change-me";
+
     private final SecretKey key;
     private final long expireMillis;
     private final String prefix;
 
     public JwtUtil(JwtProperties properties) {
-        byte[] bytes = properties.getSecret().getBytes(StandardCharsets.UTF_8);
+        String secret = properties.getSecret();
+        if (secret == null || secret.isBlank()) {
+            throw new IllegalStateException("未配置签名密钥 fantasy.jwt.secret：请注入环境变量 FANTASY_JWT_SECRET"
+                    + "（或 -Dfantasy.jwt.secret=...），长度不少于 32 字节；本地开发用 scripts\\start-dev.ps1 启动会自动生成");
+        }
+        if (LEGACY_DEFAULT_SECRET.equals(secret)) {
+            throw new IllegalStateException("fantasy.jwt.secret 仍是随仓库公开的历史示例密钥，任何人都能伪造登录态。"
+                    + "请轮换为随机密钥：scripts\\start-dev.ps1 会自动生成，生产环境请设置 FANTASY_JWT_SECRET");
+        }
+        byte[] bytes = secret.getBytes(StandardCharsets.UTF_8);
         if (bytes.length < 32) {
-            throw new IllegalStateException("fantasy.jwt.secret 长度必须不少于 32 字节");
+            throw new IllegalStateException("fantasy.jwt.secret 长度必须不少于 32 字节（当前 " + bytes.length + " 字节）");
         }
         this.key = Keys.hmacShaKeyFor(bytes);
         this.expireMillis = properties.getExpireHours() * 60L * 60L * 1000L;
