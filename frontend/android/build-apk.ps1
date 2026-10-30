@@ -239,6 +239,16 @@ try {
         Write-Info '已跳过前端构建与 cap sync（-SkipWeb）'
     }
 
+    # capacitor-cordova-android-plugins 是 cap sync 生成的（android/.gitignore 里忽略），
+    # 但 app/capacitor.build.gradle 会 apply 它；缺了就会报
+    # "Could not read script ... cordova.variables.gradle as it does not exist"
+    $cordovaVars = Join-Path $AndroidDir 'capacitor-cordova-android-plugins\cordova.variables.gradle'
+    if (-not (Test-Path $cordovaVars)) {
+        $hint = '缺少 ' + $cordovaVars + '：这是 capacitor 生成的脚手架。请先不带 -SkipWeb 跑一次本脚本' +
+                '（会自动执行 cap sync android），或手工执行 cd frontend; npm run mobile:sync'
+        throw $hint
+    }
+
     Write-Step 'Gradle 编译并签名（首次运行可能需要下载依赖，请耐心等待）'
     Push-Location $AndroidDir
     try {

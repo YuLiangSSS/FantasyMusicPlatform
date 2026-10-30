@@ -286,7 +286,17 @@ npm run mobile:apk
 ```
 
 或者直接双击 **`frontend/android/一键打包APK.bat`**：脚本会自动检测 JDK 21 与 Android SDK，依次完成「前端构建 → cap sync → Gradle 签名打包 → 复制到 mobile/dist」，无需打开 IDEA。
-只想重新编译原生代码时可运行 `build-apk.ps1 -SkipWeb`。
+只想重新编译原生代码时可运行 `build-apk.ps1 -SkipWeb`（前提是之前已经 `cap sync` 过，否则会提示先完整跑一次）。
+
+> **在 Android Studio / IDEA 里直接打开 `frontend/android` 工程前**，必须先执行一次：
+> ```powershell
+> cd frontend
+> npm run mobile:sync      # = vite build + cap sync android
+> ```
+> 因为 `android/app/capacitor.build.gradle` 会 apply `capacitor-cordova-android-plugins/cordova.variables.gradle`，
+> 而这个目录是 `cap sync` 生成的（被 `frontend/android/.gitignore` 忽略，不在仓库里）。
+> 没有先 sync 就点 Gradle Sync，会报
+> `Could not read script '.../capacitor-cordova-android-plugins/cordova.variables.gradle' as it does not exist`。
 
 ### 7. 部署到服务器
 
