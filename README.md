@@ -278,6 +278,23 @@ scripts\push-update.ps1 -Server <IP> -Key <pem> -NoWeb
 脚本会：编译 → 打包 → 上传 → **逐个比对 sha256** → **只覆盖变化的文件** →
 **只重启受影响的服务** → 轮询接口到 200。只改前端时后端一个进程都不重启。
 
+**发版前的 Git 检查（防止把半成品推上生产）**
+
+- 工作区有未提交改动 → **直接拒绝**，并列出改动文件；确认无误可加 `-AllowDirty` 强制发版
+- 当前分支落后上游 → **直接拒绝**，要求先 `git pull`，避免用旧代码覆盖别人的修复
+- 当前分支领先上游 → 只提示（这些提交还没推送到远端）
+- 跳过全部检查：`-SkipGitCheck`
+
+发版成功后会把版本信息写入服务器 `/opt/fantasy/VERSION`：
+
+```
+commit=937d51b
+branch=master
+dirty=False
+deployed_at=2026-10-30 12:50:37
+deployed_by=26049
+```
+
 **② 开发期自动同步（watch 模式）**
 
 ```powershell
