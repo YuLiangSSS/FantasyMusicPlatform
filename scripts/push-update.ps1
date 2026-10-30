@@ -19,7 +19,11 @@ param(
     [Parameter(Mandatory = $true)][string]$Key,
     [switch]$SkipBuild,
     [switch]$NoWeb,
-    [switch]$Force
+    [switch]$Force,
+    # 发版前检查：工作区有未提交改动时默认拒绝（用这个开关绕过）
+    [switch]$AllowDirty,
+    # 跳过所有 Git 检查（例如在临时目录里发版）
+    [switch]$SkipGitCheck
 )
 
 # 注意：原生命令（javac -version、mvn、npm、scp、ssh）都会往 stderr 写内容，
@@ -33,6 +37,46 @@ function Step($n, $msg) { Write-Host "`n>> $n $msg" -ForegroundColor Cyan }
 
 # ---------- 0. 环境检查 ----------
 if (-not (Test-Path $Key)) { throw "找不到密钥文件：$Key" }
+
+# ---------- 0.1 发版前 Git 检查 ----------
+# 目的：保证「线上跑的产物」能对应到仓库里的某个明确提交，
+# 避免把别人未合并的改动、或自己没提交的半成品推上生产。
+$gitCommit = "unknown"
+$gitBranch = "unknown"
+$gitDirty = $false
+if (-not $SkipGitCheck -and (Test-Path (Join-Path $root ".git"))) {
+    $gitCommit = (& git -C $root rev-parse --short HEAD 2>&1 | Out-String).Trim()
+    $gitBranch = (& git -C $root rev-parse --abbrev-ref HEAD 2>&1 | Out-String).Trim()
+    $porcelain = (& git -C $root status --porcelain 2>&1 | Out-String).Trim()
+    $gitDirty = [bool]$porcelain
+
+    Write-Host "   分支: $gitBranch   提交: $gitCommit" -ForegroundColor DarkCyan
+
+    if ($gitDirty) {
+        Write-Host "   工作区存在未提交改动：" -ForegroundColor Yellow
+        $porcelain -split "`n" | Select-Object -First 10 | ForEach-Object { Write-Host "     $_" -ForegroundColor DarkGray }
+        if (-not $AllowDirty) {
+            throw "工作区不干净，拒绝发版（避免把半成品推上生产）。提交后再试，或加 -AllowDirty 强制发版。"
+        }
+        Write-Host "   -> 已指定 -AllowDirty，继续发版（线上将与仓库提交不一致）" -ForegroundColor Yellow
+    }
+
+    # 与上游比较：落后就要求先 pull，避免用旧代码覆盖别人的修复
+    $upstream = (& git -C $root rev-parse --abbrev-ref '@{u}' 2>&1 | Out-String).Trim()
+    if ($LASTEXITCODE -eq 0 -and $upstream -and $upstream -notmatch 'fatal') {
+        $behind = (& git -C $root rev-list --count "HEAD..@{u}" 2>&1 | Out-String).Trim()
+        if ($behind -match '^\d+$' -and [int]$behind -gt 0) {
+            throw "当前分支落后 $upstream $behind 个提交，请先 git pull 再发版（否则会用旧代码覆盖别人的修复）。"
+        }
+        $ahead = (& git -C $root rev-list --count "@{u}..HEAD" 2>&1 | Out-String).Trim()
+        if ($ahead -match '^\d+$' -and [int]$ahead -gt 0) {
+            Write-Host "   注意：本地领先上游 $ahead 个提交（这些提交还没推送到远端）" -ForegroundColor Yellow
+        }
+    }
+} else {
+    Write-Host "   跳过 Git 检查" -ForegroundColor DarkYellow
+}
+
 
 # JDK 21（Maven 编译需要）：不能只看 JAVA_HOME 有没有 javac——
 # 机器上常见 JAVA_HOME 指向 JDK 8/17（给别的项目用），那会让 Maven 用错运行时，
@@ -69,29 +113,29 @@ $mvn = if (Test-Path "$root\.tools\bin\apache-maven-3.9.16\bin\mvn.cmd") {
 
 # ---------- 1. 构建 ----------
 if (-not $SkipBuild) {
-    Step "1/5" "编译后端（mvn -DskipTests package）"
+    Step "1/6" "编译后端（mvn -DskipTests package）"
     Push-Location "$root\backend"
     & $mvn -B -DskipTests package
     $code = $LASTEXITCODE
     Pop-Location
     if ($code -ne 0) { throw "后端编译失败" }
 } else {
-    Step "1/5" "跳过后端编译（-SkipBuild）"
+    Step "1/6" "跳过后端编译（-SkipBuild）"
 }
 
 if (-not $NoWeb) {
-    Step "2/5" "构建前端（npm run build）"
+    Step "2/6" "构建前端（npm run build）"
     Push-Location "$root\frontend"
     & npm.cmd run build
     $code = $LASTEXITCODE
     Pop-Location
     if ($code -ne 0) { throw "前端构建失败" }
 } else {
-    Step "2/5" "跳过前端构建（-NoWeb）"
+    Step "2/6" "跳过前端构建（-NoWeb）"
 }
 
 # ---------- 2. 打包变更物 ----------
-Step "3/5" "打包更新内容"
+Step "3/6" "打包更新内容"
 $stage = Join-Path $root "dist-deploy\update"
 if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory -Force -Path "$stage\jars" | Out-Null
@@ -125,17 +169,36 @@ $sizeMb = [math]::Round((Get-Item $tarPath).Length / 1MB, 1)
 Write-Host "   更新包：$tarPath（$sizeMb MB）" -ForegroundColor DarkCyan
 
 # ---------- 3. 上传 ----------
-Step "4/5" "上传到服务器 $Server"
+Step "4/6" "上传到服务器 $Server"
 & scp -i $Key -o StrictHostKeyChecking=no $tarPath "root@${Server}:/root/fantasy-update.tar.gz"
 if ($LASTEXITCODE -ne 0) { throw "上传失败" }
 & scp -i $Key -o StrictHostKeyChecking=no "$root\deploy\update-server.sh" "root@${Server}:/root/update-server.sh"
 if ($LASTEXITCODE -ne 0) { throw "上传更新脚本失败" }
 
 # ---------- 4. 远程应用 ----------
-Step "5/5" "服务器端应用更新"
+Step "5/6" "服务器端应用更新"
 $mode = if ($Force) { "force" } else { "" }
 & ssh -i $Key -o StrictHostKeyChecking=no -o ServerAliveInterval=30 "root@$Server" `
     "bash /root/update-server.sh /root/fantasy-update.tar.gz $mode"
 if ($LASTEXITCODE -ne 0) { throw "服务器端更新失败，请查看上面的输出" }
 
+# ---------- 5. 记录本次发版信息 ----------
+Step "6/6" "记录发版信息到服务器 /opt/fantasy/VERSION"
+$stamp = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')
+$versionText = @(
+    "commit=$gitCommit"
+    "branch=$gitBranch"
+    "dirty=$gitDirty"
+    "deployed_at=$stamp"
+    "deployed_by=$env:USERNAME"
+) -join "`n"
+$b64 = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($versionText))
+& ssh -i $Key -o StrictHostKeyChecking=no "root@$Server" "echo '$b64' | base64 -d > /opt/fantasy/VERSION"
+if ($LASTEXITCODE -eq 0) {
+    Write-Host "   commit=$gitCommit  branch=$gitBranch  time=$stamp" -ForegroundColor DarkCyan
+} else {
+    Write-Host "   写入 VERSION 失败（不影响本次部署）" -ForegroundColor Yellow
+}
+
 Write-Host "`n>> 完成。访问：http://$Server/" -ForegroundColor Green
+Write-Host "   线上版本：$gitBranch @ $gitCommit$(if ($gitDirty) { '（工作区有未提交改动）' } else { '' })" -ForegroundColor DarkCyan
