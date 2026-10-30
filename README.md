@@ -161,6 +161,17 @@ powershell -ExecutionPolicy Bypass -File scripts\start-infra.ps1
 
 > `my-redis` 是用户自用实例，本项目不占用；如需把旧数据迁移到新实例，可执行 `python scripts/migrate_redis.py --delete-source`。
 
+**日常启动只需要保证 Docker 在跑**：
+
+- 本项目用的是**容器**里的 Redis（`fantasy-redis`，宿主机 6380）和 MySQL（`fantasy-mysql`，宿主机 3307），
+  **不是** Windows 原生 Redis 服务（那个监听 6379，属于 `my-redis`/自用实例，本项目不连它）；
+- 两个容器都已设置 `--restart unless-stopped`，Docker Desktop 也开了开机自启，
+  所以开机后等 Docker Desktop 起来（托盘图标无进度条），容器会自己恢复，**一般不需要手动 `docker start`**；
+- 如果 `docker ps` 里看不到它们（比如手动 `docker stop` 过、或 Docker 重启时被中断），
+  执行 `docker start fantasy-mysql fantasy-redis`，或直接用下面的一键脚本，它内部就会做这件事；
+- 想在 IDEA 里点「Run」跑服务时，**先确认这两个容器是 Up**，否则会报
+  `Communications link failure` / `Unable to connect to Redis`。
+
 ### 2. 发布 Nacos 配置
 
 ```powershell
