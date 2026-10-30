@@ -543,3 +543,27 @@ textarea.input {
     font-size: 20px;
   }
 }
+
+/* ---------------------------------------------------------------- 触屏兜底
+   下面这些操作按钮在桌面端靠 :hover 显隐。触屏设备没有 hover，于是变成
+   「看不见但点得着」——手机上点封面右上角会误触收藏、也找不到播放入口。
+   这里在 (hover: none) 下统一常显；桌面端的 hover 交互不受影响。 */
+@media (hover: none) {
+  .card-heart,
+  .card-play,
+  .card-time,
+  .pl-play,
+  .banner-play,
+  .artist-play,
+  .album-play {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* SongRow 的操作列在 <=640px 本来就 display:none，只有平板尺寸才需要常显 */
+@media (hover: none) and (min-width: 641px) {
+  .row-ops {
+    opacity: 1;
+  }
+}

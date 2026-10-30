@@ -192,12 +192,26 @@ const previewPercent = computed(() => (isPreviewing.value ? preview.progress * 1
   color: #07080f;
   background: linear-gradient(115deg, #a5e5ff, #d8caff);
   box-shadow: 0 12px 26px -10px rgba(167, 139, 250, 0.9);
-  opacity: 0;
-  transform: translateY(8px) scale(0.9);
+  /* 触屏没有 hover：默认直接显示，否则手机上「看不见但点得着」 */
+  opacity: 1;
+  transform: translateY(0) scale(1);
   transition: all 0.3s var(--ease);
 }
 
-.song-card:hover .card-play,
+/* 只有真正支持 hover 的设备才做「hover 才显示」的桌面交互 */
+@media (hover: hover) and (pointer: fine) {
+  .card-play {
+    opacity: 0;
+    transform: translateY(8px) scale(0.9);
+  }
+
+  .song-card:hover .card-play,
+  .song-card:focus-within .card-play {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 .card-play.playing {
   opacity: 1;
   transform: translateY(0) scale(1);
@@ -213,12 +227,18 @@ const previewPercent = computed(() => (isPreviewing.value ? preview.progress * 1
   color: rgba(255, 255, 255, 0.85);
   background: rgba(6, 8, 16, 0.6);
   backdrop-filter: blur(8px);
-  opacity: 0;
+  opacity: 1;
   transition: opacity 0.25s;
 }
 
-.song-card:hover .card-time {
-  opacity: 1;
+@media (hover: hover) and (pointer: fine) {
+  .card-time {
+    opacity: 0;
+  }
+
+  .song-card:hover .card-time {
+    opacity: 1;
+  }
 }
 
 .card-heart {
@@ -233,8 +253,18 @@ const previewPercent = computed(() => (isPreviewing.value ? preview.progress * 1
   color: rgba(255, 255, 255, 0.85);
   background: rgba(6, 8, 16, 0.5);
   backdrop-filter: blur(8px);
-  opacity: 0;
+  opacity: 1;
   transition: opacity 0.25s, color 0.2s, transform 0.2s;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .card-heart {
+    opacity: 0;
+  }
+
+  .song-card:hover .card-heart {
+    opacity: 1;
+  }
 }
 
 .card-heart:hover {
@@ -243,10 +273,6 @@ const previewPercent = computed(() => (isPreviewing.value ? preview.progress * 1
 
 .card-heart.liked {
   color: #fb7185;
-}
-
-.song-card:hover .card-heart {
-  opacity: 1;
 }
 
 .card-info {

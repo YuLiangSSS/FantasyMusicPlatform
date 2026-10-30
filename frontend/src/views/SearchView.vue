@@ -36,20 +36,29 @@ const hasKeyword = computed(() => keyword.value.trim().length > 0)
 const totalSongs = computed(() => result.value.total || 0)
 const showEmpty = computed(() => !loading.value && hasKeyword.value && !result.value.songs.length && !result.value.artists.length && !result.value.albums.length)
 
+/**
+ * 搜索请求序号：弱网下先发后到的旧响应会覆盖新关键词的结果，
+ * 每次请求自增序号，回来时只认最后一次（与 SongForumView 的做法一致）。
+ */
+let searchSeq = 0
+
 async function runSearch(reset = true) {
   if (!hasKeyword.value) {
     result.value = { songs: [], artists: [], albums: [], total: 0 }
     return
   }
+  const seq = ++searchSeq
+  const keywordAtRequest = keyword.value.trim()
   loading.value = true
   if (reset) page.value = 1
   try {
     const data = await musicApi.search({
-      keyword: keyword.value.trim(),
+      keyword: keywordAtRequest,
       type: type.value,
       page: page.value,
       size
     })
+    if (seq !== searchSeq) return
     if (reset) {
       result.value = data
     } else {
@@ -61,9 +70,10 @@ async function runSearch(reset = true) {
       }
     }
   } catch (e) {
+    if (seq !== searchSeq) return
     toast.error(e.message || '搜索失败')
   } finally {
-    loading.value = false
+    if (seq === searchSeq) loading.value = false
   }
 }
 
