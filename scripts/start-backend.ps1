@@ -1,4 +1,4 @@
-﻿# 启动幻乐后端微服务
+# 启动幻乐后端微服务
 # 默认启动全部 4 个服务（需要 Nacos 已就绪，见 start-infra.ps1）
 # 开发时可指定服务与 dev profile（不依赖 Nacos）：-Services user,library -Profile dev
 param(
@@ -170,12 +170,15 @@ $jvmArgs = if ($Profile -eq 'dev') {
 }
 # dev 模式把 Nacos 开关放在命令行：配置导入发生在 profile 文件之前，
 # 只有命令行参数能让 spring.config.import 里的 optional:nacos: 直接跳过（不连 Nacos，也不读本地快照）。
+# 不指定 profile 时（完整 Nacos 模式）必须显式把 default profile 置空：
+# 各服务 application.yml 里写了 spring.profiles.default=dev（方便 IDEA 里直接 Run / 裸 jar 启动），
+# 不置空的话完整模式会静默退化成 dev-lite，服务不会注册到 Nacos。
 $profileArg = if ($Profile -eq 'dev') {
     " --spring.profiles.active=dev --spring.cloud.nacos.config.enabled=false --spring.cloud.nacos.discovery.enabled=false"
 } elseif ($Profile) {
     " --spring.profiles.active=$Profile"
 } else {
-    ""
+    " --spring.profiles.default="
 }
 
 $started = @()

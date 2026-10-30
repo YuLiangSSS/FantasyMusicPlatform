@@ -2,6 +2,10 @@ server:
   port: 8083
 
 spring:
+  profiles:
+    # 本地默认走 dev（关闭 Nacos、只监听 127.0.0.1）：IDEA 里直接 Run 或裸 java -jar 都能起来；
+    # 生产部署脚本都显式设置 SPRING_PROFILES_ACTIVE=prod；完整 Nacos 模式由 start-backend.ps1 传 --spring.profiles.default= 关闭这个默认值
+    default: dev
   application:
     name: fantasy-library-service
   config:
