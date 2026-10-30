@@ -142,23 +142,26 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public void resetPassword(ForgotPasswordRequest request) {
         String account = request.getAccount().trim();
+        String email = normalizeEmail(request.getEmail());
         User user = userMapper.selectOne(new LambdaQueryWrapper<User>()
                 .and(w -> w.eq(User::getUsername, account).or().eq(User::getEmail, account))
                 .last("limit 1"));
-        if (user == null) {
-            throw BizException.of(ErrorCode.USER_NOT_FOUND);
+        // 统一用同一条提示，避免把接口变成「账号是否存在」的枚举器
+        if (user == null || !StringUtils.hasText(user.getEmail())
+                || !user.getEmail().equalsIgnoreCase(email)) {
+            throw new BizException(ErrorCode.EMAIL_NOT_MATCH.getCode(), "账号与绑定邮箱不匹配");
         }
-        if (!StringUtils.hasText(user.getEmail())
-                || !user.getEmail().equalsIgnoreCase(request.getEmail().trim())) {
-            throw BizException.of(ErrorCode.EMAIL_NOT_MATCH);
-        }
+        // 关键校验：必须持有发送到绑定邮箱的验证码，否则任何人都能凭「账号 + 邮箱」重置密码
+        emailCodeService.verify(email, request.getCode().trim());
+
         User update = new User();
         update.setId(user.getId());
         update.setPassword(passwordEncoder.encode(request.getNewPassword()));
         userMapper.updateById(update);
-        log.info("[找回密码] userId={}", user.getId());
+        log.info("[找回密码] userId={} 邮箱验证码校验通过，密码已重置", user.getId());
     }
 
     @Override
@@ -314,7 +317,8 @@ public class UserServiceImpl implements UserService {
             // 已注册邮箱在登录场景下也要先校验账号状态
             checkAccountStatus(existing);
         }
-        return emailCodeService.send(email, "REGISTER".equals(scene) ? "注册" : "登录");
+        String sceneLabel = "REGISTER".equals(scene) ? "注册" : ("RESET".equals(scene) ? "找回密码" : "登录");
+        return emailCodeService.send(email, sceneLabel);
     }
 
     @Override

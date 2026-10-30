@@ -17,7 +17,7 @@ public class SendEmailCodeRequest {
     @Size(max = 100, message = "邮箱过长")
     private String email;
 
-    /** LOGIN 登录 / REGISTER 注册，默认 LOGIN */
-    @Pattern(regexp = "^(LOGIN|REGISTER)$", message = "场景参数不正确")
+    /** LOGIN 登录 / REGISTER 注册 / RESET 找回密码，默认 LOGIN */
+    @Pattern(regexp = "^(LOGIN|REGISTER|RESET)$", message = "场景参数不正确")
     private String scene = "LOGIN";
 }

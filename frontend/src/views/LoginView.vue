@@ -23,7 +23,7 @@ const error = ref('')
 const showPassword = ref(false)
 
 const form = ref({ account: '', password: '' })
-const forgot = ref({ account: '', email: '', newPassword: '', confirm: '' })
+const forgot = ref({ account: '', newPassword: '', confirm: '' })
 
 const {
   phone: smsPhone,
@@ -44,6 +44,17 @@ const {
   error: emailError,
   send: sendEmailCode
 } = useEmailCode('LOGIN')
+
+// 找回密码同样走邮箱验证码：没有验证码就不能改密（否则知道账号+邮箱即可接管账号）
+const {
+  email: forgotEmail,
+  code: forgotCode,
+  sending: forgotSending,
+  countdown: forgotCountdown,
+  hint: forgotHint,
+  error: forgotCodeError,
+  send: sendForgotCode
+} = useEmailCode('RESET')
 
 function afterLogin() {
   library.loadAll(true)
@@ -139,8 +150,13 @@ function submitByMode() {
 
 async function submitForgot() {
   error.value = ''
-  if (!forgot.value.account.trim() || !forgot.value.email.trim()) {
+  forgotCodeError.value = ''
+  if (!forgot.value.account.trim() || !forgotEmail.value.trim()) {
     error.value = '请填写账号和绑定邮箱'
+    return
+  }
+  if (!/^\d{6}$/.test(forgotCode.value.trim())) {
+    error.value = '请输入发送到绑定邮箱的 6 位验证码'
     return
   }
   if (forgot.value.newPassword.length < 6) {
@@ -155,11 +171,15 @@ async function submitForgot() {
   try {
     await authApi.forgotPassword({
       account: forgot.value.account.trim(),
-      email: forgot.value.email.trim(),
+      email: forgotEmail.value.trim(),
+      code: forgotCode.value.trim(),
       newPassword: forgot.value.newPassword
     })
     toast.success('密码已重置，请使用新密码登录')
     form.value.account = forgot.value.account.trim()
+    forgot.value.newPassword = ''
+    forgot.value.confirm = ''
+    forgotCode.value = ''
     mode.value = 'login'
   } catch (e) {
     error.value = e.message || '重置失败'
@@ -172,7 +192,7 @@ async function submitForgot() {
 <template>
   <AuthShell
     :title="mode === 'login' ? '欢迎回到幻乐' : '找回密码'"
-    :subtitle="mode === 'login' ? '登录后即可收藏歌曲、创建歌单，开启你的星海之旅' : '通过账号与绑定邮箱校验身份后重置密码'"
+    :subtitle="mode === 'login' ? '登录后即可收藏歌曲、创建歌单，开启你的星海之旅' : '向绑定邮箱发送验证码，验证通过后重置密码'"
     :badge="mode === 'login' ? 'SIGN IN' : 'RESET PASSWORD'"
   >
     <transition name="swap" mode="out-in">
@@ -343,8 +363,41 @@ async function submitForgot() {
         </div>
         <div class="field">
           <label class="field-label">绑定邮箱</label>
-          <input v-model="forgot.email" class="input" placeholder="用于校验身份的邮箱" />
+          <div class="code-row">
+            <input
+              v-model="forgotEmail"
+              class="input"
+              type="email"
+              placeholder="用于接收验证码的邮箱"
+              autocomplete="email"
+            />
+            <button
+              type="button"
+              class="btn btn-ghost btn-sm code-btn"
+              :disabled="forgotSending || forgotCountdown > 0"
+              @click="sendForgotCode"
+            >
+              {{ forgotCountdown > 0 ? `${forgotCountdown}s 后重发` : forgotSending ? '发送中…' : '发送验证码' }}
+            </button>
+          </div>
         </div>
+        <div class="field">
+          <label class="field-label">邮箱验证码</label>
+          <input
+            v-model="forgotCode"
+            class="input"
+            maxlength="6"
+            inputmode="numeric"
+            placeholder="6 位数字"
+            autocomplete="one-time-code"
+          />
+        </div>
+
+        <p v-if="forgotHint" class="sms-hint">
+          <AppIcon name="send" :size="13" />
+          {{ forgotHint }}
+        </p>
+        <p v-if="forgotCodeError" class="auth-error">{{ forgotCodeError }}</p>
         <div class="field">
           <label class="field-label">新密码</label>
           <input v-model="forgot.newPassword" class="input" type="password" placeholder="至少 6 位" />
