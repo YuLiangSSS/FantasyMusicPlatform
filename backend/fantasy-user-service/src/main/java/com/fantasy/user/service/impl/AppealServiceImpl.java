@@ -273,7 +273,7 @@ public class AppealServiceImpl implements AppealService {
             userUpdate.setBanEndTime(null);
             userMapper.updateById(userUpdate);
             // 清理 Redis 封禁缓存
-            redisTemplate.opsForSet().remove(RedisKeys.BANNED_USER_IDS, String.valueOf(target.getId()));
+            redisTemplate.opsForZSet().remove(RedisKeys.BANNED_USERS, String.valueOf(target.getId()));
             redisTemplate.delete(RedisKeys.banInfo(target.getId()));
         } else {
             update.setStatus("REJECTED");
@@ -340,8 +340,12 @@ public class AppealServiceImpl implements AppealService {
         }
         userMapper.updateById(update);
 
-        // 写入 Redis 封禁集合与封禁详情
-        redisTemplate.opsForSet().add(RedisKeys.BANNED_USER_IDS, String.valueOf(userId));
+        // 写入 Redis 封禁缓存：ZSET score = 解封时间戳（永久封禁 = 远期哨兵值），
+        // 网关按「score 是否已过当前时间」判断，临时封禁到期后不需要任何定时任务自动生效
+        long banScore = permanent
+                ? RedisKeys.PERMANENT_BAN_SCORE
+                : banEnd.atZone(java.time.ZoneId.systemDefault()).toEpochSecond();
+        redisTemplate.opsForZSet().add(RedisKeys.BANNED_USERS, String.valueOf(userId), banScore);
         Map<String, String> banInfo = new LinkedHashMap<>();
         banInfo.put("reason", request.getReason() == null ? "" : request.getReason().trim());
         banInfo.put("days", String.valueOf(days));
@@ -376,7 +380,7 @@ public class AppealServiceImpl implements AppealService {
         update.setStatus(CommonConstants.STATUS_NORMAL);
         update.setBanEndTime(null);
         userMapper.updateById(update);
-        redisTemplate.opsForSet().remove(RedisKeys.BANNED_USER_IDS, String.valueOf(userId));
+        redisTemplate.opsForZSet().remove(RedisKeys.BANNED_USERS, String.valueOf(userId));
         redisTemplate.delete(RedisKeys.banInfo(userId));
     }
 

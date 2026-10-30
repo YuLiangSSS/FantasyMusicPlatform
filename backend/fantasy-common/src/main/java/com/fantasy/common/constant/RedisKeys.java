@@ -104,8 +104,15 @@ public final class RedisKeys {
         return PREFIX + "library:recommend:guess:" + userId;
     }
 
-    /** 被封禁用户ID集合（网关据此拦截非申诉接口；封禁时写入，解封/申诉通过时移除） */
-    public static final String BANNED_USER_IDS = PREFIX + "user:banned:ids";
+    /**
+     * 被封禁用户（ZSET：member=userId，score=解封时间戳秒）。
+     * <p>网关每次请求按 score 与当前时间比较判断是否仍封禁，所以「临时封禁到期」不需要任何定时任务，
+     * 也不会出现集合成员永不过期导致用户被永久 403 的问题；永久封禁写入 {@link #PERMANENT_BAN_SCORE}。</p>
+     */
+    public static final String BANNED_USERS = PREFIX + "user:banned";
+
+    /** 永久封禁的 score（2100-01-01 00:00:00 UTC） */
+    public static final long PERMANENT_BAN_SCORE = 4102444800L;
 
     /** 单个用户的封禁详情（reason / banTime / days / expireTime），供封禁提示页展示 */
     public static String banInfo(Long userId) {

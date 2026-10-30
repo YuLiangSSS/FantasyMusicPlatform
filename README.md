@@ -384,6 +384,8 @@ MusicPlatform/
 | `fantasy:music:home:banners` | List | 首页轮播 |
 | `fantasy:music:hot:keywords` | ZSet | 热门搜索词 |
 | `fantasy:auth:blacklist:{jti}` | String(TTL) | 登出后的 JWT 黑名单 |
+| `fantasy:user:banned` | ZSet | 封禁用户（member=userId，score=解封时间戳秒；永久封禁=远期哨兵值），网关按 score 判断，到期自动放行 |
+| `fantasy:user:ban:info:{userId}` | Hash(TTL) | 封禁详情（原因 / 天数 / 起止时间），供封禁提示页展示 |
 | `fantasy:library:recommend:guess:{userId}` | String(JSON, TTL 1h) | 「猜你喜欢」推荐池（流派召回结果） |
 | `fantasy:user:verify:code:{channel}:{target}` | String(TTL 5min) | 换绑手机号 / 邮箱验证码 |
 | `fantasy:auth:sms:code:{phone}` | String(TTL 5min) | 短信登录 / 注册验证码 |

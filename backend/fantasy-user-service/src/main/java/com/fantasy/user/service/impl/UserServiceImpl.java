@@ -448,6 +448,9 @@ public class UserServiceImpl implements UserService {
                 update.setStatus(CommonConstants.STATUS_NORMAL);
                 update.setBanEndTime(null);
                 userMapper.updateById(update);
+                // 同步清理 Redis 封禁缓存（ZSET 里 score 已过期时网关本就会放行，这里顺手清掉脏数据）
+                redisTemplate.opsForZSet().remove(RedisKeys.BANNED_USERS, String.valueOf(user.getId()));
+                redisTemplate.delete(RedisKeys.banInfo(user.getId()));
                 return;
             }
             // 尚在封禁期内：放行登录，前端跳转申诉页

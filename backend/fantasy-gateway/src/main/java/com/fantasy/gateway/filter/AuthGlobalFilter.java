@@ -42,6 +42,9 @@ import java.nio.charset.StandardCharsets;
 @RequiredArgsConstructor
 public class AuthGlobalFilter implements GlobalFilter, Ordered {
 
+    /** 黑名单/封禁状态查询失败时的内部标记：不对外暴露，只用于走 503 分支 */
+    private static final String AUTH_UNAVAILABLE = "__auth_unavailable__";
+
     private final JwtUtil jwtUtil;
     private final JwtProperties jwtProperties;
     private final ReactiveStringRedisTemplate redisTemplate;
@@ -62,7 +65,15 @@ public class AuthGlobalFilter implements GlobalFilter, Ordered {
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
         ServerHttpRequest request = exchange.getRequest();
         HttpMethod method = request.getMethod();
-        String path = request.getURI().getPath();
+
+        // 路径先做安全检查再匹配白名单：白名单是前缀匹配，`/api/auth/../user/me` 这类路径
+        // 会让「过滤器看到的前缀」和「实际被路由的资源」不一致，必须先拒绝掉
+        String rawPath = request.getURI().getRawPath();
+        if (isMalformedPath(rawPath)) {
+            log.warn("[鉴权] 拒绝可疑路径 uri={}", rawPath);
+            return badRequest(exchange, "非法请求路径");
+        }
+        String path = normalizePath(request);
 
         // 先剥离客户端伪造的身份头
         ServerHttpRequest clean = stripIdentityHeaders(request);
@@ -77,17 +88,33 @@ public class AuthGlobalFilter implements GlobalFilter, Ordered {
             return unauthorized(exchange, "登录状态已失效，请重新登录");
         }
 
-        Mono<Boolean> blacklisted = user.getJti() == null
-                ? Mono.just(false)
-                : redisTemplate.hasKey(RedisKeys.tokenBlacklist(user.getJti())).onErrorReturn(false);
+        // 黑名单校验必须 fail-closed：Redis 不可用时若放行，已登出的 token 会全部复活
+        Mono<String> blacklistCheck = user.getJti() == null
+                ? Mono.just("")
+                : redisTemplate.hasKey(RedisKeys.tokenBlacklist(user.getJti()))
+                        .map(has -> Boolean.TRUE.equals(has) ? "登录状态已失效，请重新登录" : "")
+                        .onErrorResume(e -> {
+                            log.error("[鉴权] Redis 不可用，黑名单校验按拒绝处理：{}", e.getMessage());
+                            return Mono.just(AUTH_UNAVAILABLE);
+                        });
 
-        return blacklisted.flatMap(blocked -> {
-            if (Boolean.TRUE.equals(blocked)) {
-                return unauthorized(exchange, "登录状态已失效，请重新登录");
+        return blacklistCheck.flatMap(reason -> {
+            if (AUTH_UNAVAILABLE.equals(reason)) {
+                return serviceUnavailable(exchange, "鉴权服务暂时不可用，请稍后重试");
             }
-            // 申诉系统：被封禁用户的会话仅放行申诉相关接口，其余返回 403
-            Mono<Boolean> banned = redisTemplate.opsForSet().isMember(RedisKeys.BANNED_USER_IDS,
-                    String.valueOf(user.getUserId())).onErrorReturn(false);
+            if (!reason.isEmpty()) {
+                return unauthorized(exchange, reason);
+            }
+            // 申诉系统：被封禁用户的会话仅放行申诉相关接口，其余返回 403。
+            // 封禁状态存 ZSET（score=解封时间戳），到期即自动失效，无需定时任务。
+            long nowSeconds = java.time.Instant.now().getEpochSecond();
+            Mono<Boolean> banned = redisTemplate.opsForZSet()
+                    .score(RedisKeys.BANNED_USERS, String.valueOf(user.getUserId()))
+                    .map(score -> score != null && score > nowSeconds)
+                    // ZSCORE 在成员不存在时返回空 Mono：必须补默认值，否则整条鉴权链不发射值，
+                    // 网关会回一个 200 空响应（所有登录接口看起来「成功但没内容」）
+                    .defaultIfEmpty(false)
+                    .onErrorReturn(false);
             return banned.flatMap(isBanned -> {
                 if (Boolean.TRUE.equals(isBanned) && !isAppealAllowed(path)) {
                     return forbidden(exchange, "账号已被封禁，仅可提交申诉或退出登录");
@@ -107,6 +134,36 @@ public class AuthGlobalFilter implements GlobalFilter, Ordered {
                 return chain.filter(exchange.mutate().request(mutated).build());
             });
         });
+    }
+
+    /** 出现这些片段的路径一律拒绝（路径穿越 / 重复斜杠 / 反斜杠 / 编码后的点 / 空字节） */
+    private boolean isMalformedPath(String rawPath) {
+        if (rawPath == null || rawPath.isEmpty()) {
+            return false;
+        }
+        String lower = rawPath.toLowerCase();
+        if (lower.contains("//") || lower.contains("\\") || lower.contains("%2e") || lower.contains("%00")) {
+            return true;
+        }
+        for (String segment : rawPath.split("/")) {
+            if (".".equals(segment) || "..".equals(segment)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 归一化后的路径（去掉重复斜杠与点段），白名单匹配只用它 */
+    private String normalizePath(ServerHttpRequest request) {
+        try {
+            String path = request.getURI().normalize().getPath();
+            if (path == null || path.isEmpty()) {
+                return "/";
+            }
+            return path;
+        } catch (Exception e) {
+            return request.getURI().getPath() == null ? "/" : request.getURI().getPath();
+        }
     }
 
     /** 无需登录即可访问的接口 */
@@ -158,10 +215,22 @@ public class AuthGlobalFilter implements GlobalFilter, Ordered {
     }
 
     private Mono<Void> unauthorized(ServerWebExchange exchange, String message) {
+        return writeJson(exchange, HttpStatus.UNAUTHORIZED, 401, message);
+    }
+
+    private Mono<Void> badRequest(ServerWebExchange exchange, String message) {
+        return writeJson(exchange, HttpStatus.BAD_REQUEST, 400, message);
+    }
+
+    private Mono<Void> serviceUnavailable(ServerWebExchange exchange, String message) {
+        return writeJson(exchange, HttpStatus.SERVICE_UNAVAILABLE, 503, message);
+    }
+
+    private Mono<Void> writeJson(ServerWebExchange exchange, HttpStatus status, int code, String message) {
         ServerHttpResponse response = exchange.getResponse();
-        response.setStatusCode(HttpStatus.UNAUTHORIZED);
+        response.setStatusCode(status);
         response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
-        byte[] bytes = JsonUtils.toJson(Result.error(401, message)).getBytes(StandardCharsets.UTF_8);
+        byte[] bytes = JsonUtils.toJson(Result.error(code, message)).getBytes(StandardCharsets.UTF_8);
         DataBuffer buffer = response.bufferFactory().wrap(bytes);
         return response.writeWith(Mono.just(buffer));
     }
