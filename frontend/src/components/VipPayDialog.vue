@@ -411,7 +411,7 @@ const qrCells = computed(() => {
                     <button v-if="payLink" class="vd-pay-link" @click="openCashier">在电脑上打开收银台</button>
                     <span class="vd-pay-safe">
                       <AppIcon name="shield" :size="13" />
-                      支付宝沙箱环境 · 不扣真钱
+                      演示环境 · 不扣真钱
                     </span>
                   </template>
                   <template v-else>
