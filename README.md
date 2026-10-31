@@ -306,12 +306,29 @@ npm run mobile:apk
 
 ### 8. 代码更新后如何同步到服务器
 
-改完代码不用重新部署整套，两种方式任选：
+改完代码不用重新部署整套，三种方式任选：
 
-**① 改完同步一次（推荐）**
+**日常更新三步（照这个顺序，最容易踩的坑在第一和第二步之间）**
 
 ```powershell
-# 前后端都改
+# ① 先停掉本机正在跑的后端 —— 否则它锁住 backend\target\*.jar，
+#    Maven 的 repackage 会报 "Unable to rename 'xxx.jar' to 'xxx.jar.original'"
+powershell -ExecutionPolicy Bypass -File scripts\stop-backend.ps1
+
+# ② 提交（工作区不干净脚本会拒绝发版）
+git add -A; git commit -m "feat(xxx): ..."
+
+# ③ 发版（脚本自带服务占用检测，第一步忘了会直接提示）
+powershell -ExecutionPolicy Bypass -File scripts\push-update.ps1 -Server 101.37.173.194 -Key .tools\local\ssh\_fantasy-deploy.pem
+
+# 之后想继续在本机调试再拉起来
+powershell -ExecutionPolicy Bypass -File scripts\start-dev.ps1
+```
+
+**按改动类型选参数**
+
+```powershell
+# 前后端都改（默认）
 powershell -ExecutionPolicy Bypass -File scripts\push-update.ps1 -Server <服务器IP> -Key <密钥.pem>
 # 只改前端（快，1-2 分钟）
 scripts\push-update.ps1 -Server <IP> -Key <pem> -SkipBuild
@@ -357,6 +374,18 @@ scripts\watch-update.ps1 -Server <IP> -Key <pem> -WithBackend
   `ALTER TABLE`，同时同步 `db/schema.sql` 与 `database/mysql-schema.sql`；
 - **配置 / Nginx**：改 `/opt/fantasy/fantasy.env`、`application-prod.yml` 或站点配置后，
   需要手动 `systemctl restart` 或 `nginx -t && systemctl reload nginx`。
+
+**发版后怎么确认成功**
+
+| 检查 | 做法 |
+| --- | --- |
+| 站点 | 打开 `http://101.37.173.194/`（应 200） |
+| 接口 | `curl http://101.37.173.194/api/meta/config`，返回 `code=200` |
+| 版本 | `ssh root@101.37.173.194 'cat /opt/fantasy/VERSION'`，`commit` 应等于本地 `git rev-parse --short HEAD` |
+| 服务 | `ssh root@101.37.173.194 'systemctl is-active fantasy@{user,music,library,gateway} nginx'` 全 `active` |
+
+> 改动了 `frontend/.env.mobile`（APK 内置服务器地址）不会随 `push-update` 生效，
+> 需要 `cd frontend; npm run mobile:apk` 重新出安装包。
 
 
 
