@@ -55,12 +55,10 @@ public class AuthGlobalFilter implements GlobalFilter, Ordered {
 
     @PostConstruct
     void checkInternalKey() {
-        // 本地开发（IDEA 里直接 Run）的密钥由 fantasy-common 的 DevSecretBootstrap 统一补齐到 Environment；
-        // 这里只负责校验，生产环境缺少环境变量时仍然启动失败
         if (!IdentitySigner.isUsable(internalKey)) {
             throw new IllegalStateException("fantasy.internal.key 未配置或仍是随仓库公开的示例值，网关无法签发可信身份头。"
-                    + "请注入环境变量 FANTASY_INTERNAL_KEY（>=16 位随机串），"
-                    + "或先跑一次 scripts\\start-dev.ps1 生成 .tools/dev-internal-key.txt");
+                    + "请注入环境变量 FANTASY_INTERNAL_KEY（>=16 位随机串）；"
+                    + "本地开发在源码工程里直接 Run（或 scripts\\start-dev.ps1）会自动生成 .tools\\dev-internal-key.txt");
         }
     }
 

@@ -1,18 +1,17 @@
 package com.fantasy.common.security;
 
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * JWT 自动装配（网关与各业务服务共用）
+ * JWT 自动装配（网关与各业务服务共用）。
  *
- * <p>签名密钥的来源只有两条：生产用环境变量 {@code FANTASY_JWT_SECRET}，本地开发由
- * {@link DevSecretBootstrap} 在 Environment 里补齐 {@code .tools/dev-jwt-secret.txt} 的内容。
- * 这里只把配置交给 {@link JwtUtil} 校验，缺密钥时由 JwtUtil 抛错（fail-fast）。</p>
+ * <p>这里刻意不做「缺密钥就自动生成」：本地开发用的密钥由 {@link DevSecretBootstrap}
+ * （{@code EnvironmentPostProcessor}，只对源码工程内直接 Run 生效）在更早的阶段补齐，
+ * 命令行启动由 {@code scripts\start-dev.ps1} 用 {@code -D} 传入。
+ * 到了这个 Bean 里还没有密钥，就说明是真正的配置缺失，交给 {@link JwtUtil} 启动失败。</p>
  */
-@Slf4j
 @Configuration
 @EnableConfigurationProperties(JwtProperties.class)
 public class JwtAutoConfiguration {

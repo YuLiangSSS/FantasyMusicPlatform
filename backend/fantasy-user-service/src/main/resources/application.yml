@@ -2,6 +2,10 @@ server:
   port: 8081
 
 spring:
+  profiles:
+    # 本地默认走 dev（关闭 Nacos、只监听 127.0.0.1），这样在 IDEA 里直接 Run、或裸 java -jar 都能起来；
+    # 生产环境部署脚本都会显式设置 SPRING_PROFILES_ACTIVE=prod，不会被这里影响
+    default: dev
   application:
     name: fantasy-user-service
   config:
