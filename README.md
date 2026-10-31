@@ -277,12 +277,12 @@ APK 生成在 `mobile/dist/幻乐-FantasyMusic-v1.0.0.apk`（自签名，包名 
 安装包不纳入版本库，修改代码后双击 `frontend/android/一键打包APK.bat` 即可重新生成。
 
 > **服务器地址已内置进 APK 并锁定，装完直接登录**：`frontend/.env.mobile` 里的
-> `VITE_DEFAULT_API_BASE`（当前 `http://47.114.216.58`）会被打进包内，同时 `VITE_LOCK_API_BASE=true`
+> `VITE_DEFAULT_API_BASE`（当前 `http://101.37.173.194`，阿里云 EIP）会被打进包内，同时 `VITE_LOCK_API_BASE=true`
 > 会隐藏「修改服务器地址」入口、忽略用户在手机上改过的地址。分发给同学/老师的包装完就能用，
 > 看不到也改不了 IP。**服务器地址变了要改 `.env.mobile` 重新打包**，不是让用户在 App 里手改。
 
 ```text
-① 服务器已在运行（云上 http://47.114.216.58，或本机 scripts\start-dev.ps1 + http://<电脑IP>:8080）
+① 服务器已在运行（云上 http://101.37.173.194，或本机 scripts\start-dev.ps1 + http://<电脑IP>:8080）
 ② 需要改地址就编辑 frontend/.env.mobile 的 VITE_DEFAULT_API_BASE
 ③ 双击 frontend/android/一键打包APK.bat 重新打包 → 传到手机安装
 ④ 打开 App 直接登录 fantasy / fantasy123（不再需要填地址）

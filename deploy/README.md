@@ -266,7 +266,7 @@ nginx -t && systemctl reload nginx         # 改 Nginx 后重载
 
 ```powershell
 # 前后端都改了（默认）
-powershell -ExecutionPolicy Bypass -File scripts\push-update.ps1 -Server 47.114.216.58 -Key <密钥.pem>
+powershell -ExecutionPolicy Bypass -File scripts\push-update.ps1 -Server 101.37.173.194 -Key <密钥.pem>
 
 # 只改前端：跳过后端编译
 scripts\push-update.ps1 -Server <IP> -Key <pem> -SkipBuild

@@ -3,7 +3,7 @@
 # 做的事：本地构建 → 打包变更物 → 上传 → 服务器端增量覆盖 → 只重启受影响的服务 → 验证
 #
 # 用法：
-#   powershell -ExecutionPolicy Bypass -File scripts\push-update.ps1 -Server 47.114.216.58 -Key .tools\local\ssh\_fantasy-deploy.pem
+#   powershell -ExecutionPolicy Bypass -File scripts\push-update.ps1 -Server 101.37.173.194 -Key .tools\local\ssh\_fantasy-deploy.pem
 #
 #   # 只改前端，跳过后端编译
 #   scripts\push-update.ps1 -Server <IP> -Key <pem> -SkipBuild

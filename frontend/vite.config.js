@@ -70,6 +70,11 @@ export default defineConfig({
     // 不放行会被拦成「Blocked request. This host is not allowed」。开发服务器本来就只
     // 给本机演示用，这里放开；生产部署走 Nginx，不经过这里。
     allowedHosts: true,
+    watch: {
+      // Windows 上 Vite 重载配置（改 vite.config.js / .env*）时会先写一份临时副本再监听它，
+      // 这台机器上偶发 EBUSY（文件被占用）直接让 dev server 崩掉。忽略这些临时目录即可。
+      ignored: ['**/*.tmpdir/**', '**/*.tmp']
+    },
     proxy: {
       '/api': {
         target: 'http://127.0.0.1:8080',
