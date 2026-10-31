@@ -40,9 +40,10 @@ CREATE TABLE IF NOT EXISTS `t_vip_order`
     `days`        INT             NOT NULL,
     `price`       DECIMAL(10, 2)  NOT NULL,
     `status`      VARCHAR(20)     NOT NULL DEFAULT 'PENDING' COMMENT 'PENDING/PAID/CANCELLED',
-    `pay_method`  VARCHAR(20)              DEFAULT NULL COMMENT 'MOCK',
+    `pay_method`  VARCHAR(20)              DEFAULT NULL COMMENT 'MOCK/ALIPAY/WXPAY',
     `create_time` DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `pay_time`    DATETIME                 DEFAULT NULL,
+    `trade_no`    VARCHAR(64)              DEFAULT NULL COMMENT '第三方交易号（支付宝 trade_no / 微信 transaction_id）',
     PRIMARY KEY (`id`),
     UNIQUE KEY `uk_order_no` (`order_no`),
     KEY `idx_user_time` (`user_id`, `create_time`)

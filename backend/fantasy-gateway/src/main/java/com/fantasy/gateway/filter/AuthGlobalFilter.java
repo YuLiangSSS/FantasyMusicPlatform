@@ -181,6 +181,10 @@ public class AuthGlobalFilter implements GlobalFilter, Ordered {
         if (path.startsWith("/api/meta/")) {
             return true;
         }
+        // 支付宝/微信异步回调：调用方是支付平台的服务器，没有登录态，靠签名校验保证可信
+        if (path.startsWith("/api/user/pay/")) {
+            return true;
+        }
         return path.startsWith("/actuator/health");
     }
 

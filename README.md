@@ -499,3 +499,33 @@ MusicPlatform/
 | `scripts/watch-update.ps1` | 开发期 watch 模式：保存即自动构建并同步（前端 4-7 秒线上生效） |
 | `frontend/scripts/ui_screenshot.mjs` | Playwright 截图巡检（需 `npm i --no-save playwright-core`） |
 | `frontend/scripts/e2e_new_features.mjs` | Playwright 新功能端到端验收（桌面 + 手机，含截图） |
+
+### 9. 支付通道（VIP 订单）
+
+VIP 下单支持三种支付方式，前端在支付弹窗里切换（`VipPayDialog.vue`）：
+
+| 方式 | 走什么 | 前置条件 | 行为 |
+| --- | --- | --- | --- |
+| `MOCK` | 后端直接置为已支付 | 无 | 演示默认，不产生真实扣费 |
+| `ALIPAY` | 支付宝**沙箱**电脑网站支付（`alipay.trade.page.pay`） | 沙箱 APPID + 应用私钥 + 支付宝公钥 | 前端打开收银台，付完由异步回调把订单置 PAID 并加 VIP |
+| `WXPAY` | 微信支付 APIv3 Native（预留） | **自己的**微信支付商户号 + APIv3 密钥 + 商户证书 | 未配置时返回 4007 并提示改用支付宝/模拟 |
+
+配置全部走环境变量（仓库里没有任何密钥），服务器写在 `/opt/fantasy/fantasy.env`（600 权限）：
+
+```ini
+FANTASY_PAY_ALIPAY_ENABLED=true
+FANTASY_PAY_ALIPAY_APP_ID=9021xxxxxxxxxxxx
+FANTASY_PAY_ALIPAY_PRIVATE_KEY=<应用私钥 PKCS#8 base64 单行，去 PEM 头尾>
+FANTASY_PAY_ALIPAY_PUBLIC_KEY=<支付宝公钥 base64 单行>
+FANTASY_PAY_ALIPAY_GATEWAY=https://openapi-sandbox.dl.alipaydev.com/gateway.do
+FANTASY_PAY_ALIPAY_NOTIFY_URL=http://<公网地址>/api/user/pay/alipay/notify
+FANTASY_PAY_ALIPAY_RETURN_URL=http://<公网地址>/vip
+FANTASY_PAY_WXPAY_ENABLED=false
+```
+
+要点：
+
+- 回调地址 `/api/user/pay/alipay/notify` 在网关白名单里（支付平台服务器没有登录态），**靠 RSA2 验签**保证可信；
+- 回调处理是**幂等**的：重复通知只生效一次；金额与订单不一致会拒绝并留日志；
+- 私钥、`apiclient_key.pem`、APIv3 密钥**绝不进仓库**（`.tools/` 与 `deploy/.env` 都已 gitignore）；
+- 支付宝沙箱的「应用公钥」要上传到沙箱控制台，`FANTASY_PAY_ALIPAY_PUBLIC_KEY` 必须填控制台里的**支付宝公钥**（不是应用公钥）。

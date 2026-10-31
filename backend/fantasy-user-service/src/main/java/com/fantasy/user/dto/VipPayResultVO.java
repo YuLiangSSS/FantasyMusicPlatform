@@ -24,4 +24,10 @@ public class VipPayResultVO implements Serializable {
 
     /** 支付后的最新 VIP 状态 */
     private VipStatusVO vip;
+
+    /** 本次使用的支付方式：MOCK / ALIPAY / WXPAY */
+    private String payMethod;
+
+    /** 支付宝跳转地址；MOCK 或未就绪时为空，前端据此决定是否打开新窗口 */
+    private String payUrl;
 }

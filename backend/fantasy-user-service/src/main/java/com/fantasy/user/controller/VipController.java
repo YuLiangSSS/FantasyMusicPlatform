@@ -49,10 +49,20 @@ public class VipController {
         return Result.success("订单创建成功", vipService.createOrder(UserContext.requireUserId(), request));
     }
 
-    /** 模拟支付 / 支付回调：支付成功后立即开通或续期 VIP */
+    /**
+     * 发起支付。
+     *
+     * <p>{@code method} 可选 MOCK（默认，演示用）/ ALIPAY（支付宝沙箱，返回 payUrl）/
+     * WXPAY（微信支付，需要商户号，未配置会返回 4007）。</p>
+     */
     @PostMapping("/orders/{id}/pay")
-    public Result<VipPayResultVO> payOrder(@PathVariable Long id) {
-        return Result.success("支付成功", vipService.payOrder(UserContext.requireUserId(), id));
+    public Result<VipPayResultVO> payOrder(@PathVariable Long id,
+                                           @RequestParam(required = false) String method) {
+        VipPayResultVO result = vipService.payOrder(UserContext.requireUserId(), id, method);
+        if (result.getPayUrl() != null) {
+            return Result.success("请在支付页面完成付款", result);
+        }
+        return Result.success("支付成功", result);
     }
 
     /** 最近 VIP 订单（按创建时间倒序，最多 20 条） */

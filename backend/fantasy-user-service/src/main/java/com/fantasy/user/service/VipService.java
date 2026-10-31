@@ -22,8 +22,19 @@ public interface VipService {
     /** 创建 VIP 订单（初始状态 PENDING） */
     VipOrderVO createOrder(Long userId, VipOrderCreateRequest request);
 
-    /** 模拟支付订单，支付成功后延长会员有效期 */
-    VipPayResultVO payOrder(Long userId, Long orderId);
+    /**
+     * 发起支付。
+     *
+     * @param method MOCK（默认，演示用）/ ALIPAY（支付宝沙箱，返回 payUrl）/ WXPAY（需商户号，未配置会报错）
+     */
+    VipPayResultVO payOrder(Long userId, Long orderId, String method);
+
+    /**
+     * 支付宝异步回调：验签通过后把订单置为已支付并延长 VIP（幂等，重复回调返回 true）。
+     *
+     * @return true 表示可以给支付宝回 success
+     */
+    boolean markPaidByAlipay(String orderNo, String tradeNo, java.math.BigDecimal amount);
 
     /** 最近 VIP 订单（按创建时间倒序，最多 20 条） */
     List<VipOrderVO> recentOrders(Long userId, Integer limit);

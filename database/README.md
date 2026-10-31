@@ -134,3 +134,20 @@ Redis 不需要备份：它保存的是可重建的曲库索引和缓存；需�
 - 不要执行 `docker rm -f fantasy-mysql`、`docker rm -v fantasy-mysql` 或 `docker volume prune`，否则可能连同数据卷一起删除。需要“重置”时用本目录的脚本。
 - `start-infra.ps1` 新建容器时已使用命名卷 `fantasy_mysql_data` / `fantasy_redis_data`（仅对之后新建的容器生效；已存在的容器仍使用原来的卷）。
 - 如果确实要删除容器重建，先执行 `scripts\export-db.ps1` 备份，再重建容器并导入快照。
+
+## 七、结构变更（migrations）
+
+`CREATE TABLE IF NOT EXISTS` 只会建「不存在的表」，**给已有表加字段/索引它不会做任何事**，
+所以每次改结构都要同时提供一次性迁移脚本，按文件名顺序人工执行：
+
+```bash
+# 服务器上（先备份）
+mysqldump -uroot -p --databases fantasy_music > /root/backup-$(date +%Y%m%d%H%M).sql
+mysql -uroot -p fantasy_music < database/migrations/20261031-vip-order-trade-no.sql
+```
+
+| 迁移文件 | 作用 | 引入版本 |
+| --- | --- | --- |
+| `20261031-vip-order-trade-no.sql` | `t_vip_order` 增加 `trade_no`（支付宝 trade_no / 微信 transaction_id），用于回调幂等与对账 | 支付通道接入 |
+
+执行完再更新中央建库脚本：`scripts\export-db.ps1 -SchemaOnly`（本机 DB 要先同步执行同一份迁移）。

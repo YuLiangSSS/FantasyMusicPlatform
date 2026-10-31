@@ -11,8 +11,15 @@ export const vipApi = {
   status: () => http.get('/user/vip/status'),
   /** 创建订单（PENDING） */
   createOrder: (planId) => http.post('/user/vip/orders', { planId }),
-  /** 模拟支付（MOCK） */
-  payOrder: (orderId) => http.post(`/user/vip/orders/${orderId}/pay`),
+  /**
+   * 发起支付。
+   * @param {number} orderId 订单 id
+   * @param {'MOCK'|'ALIPAY'|'WXPAY'} method 支付通道，默认 MOCK（演示用）
+   *        ALIPAY 时返回体里带 payUrl，前端打开支付宝收银台后轮询订单状态；
+   *        WXPAY 需要商户号，未配置时后端返回 4007。
+   */
+  payOrder: (orderId, method = 'MOCK') =>
+    http.post(`/user/vip/orders/${orderId}/pay`, null, { params: { method } }),
   /** 最近订单 */
   orders: (limit = 5) => http.get('/user/vip/orders', { params: { limit } }),
   /** 内测：免费续费 N 天（仅 TESTER） */

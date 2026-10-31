@@ -39,11 +39,14 @@ public class VipOrder implements Serializable {
     /** PENDING / PAID / CANCELLED */
     private String status;
 
-    /** 支付方式：当前仅 MOCK（模拟支付） */
+    /** 支付方式：MOCK（模拟）/ ALIPAY（支付宝沙箱）/ WXPAY（微信支付） */
     private String payMethod;
 
     @TableField(fill = FieldFill.INSERT)
     private LocalDateTime createTime;
 
     private LocalDateTime payTime;
+
+    /** 第三方交易号（支付宝 trade_no / 微信 transaction_id），用于对账与幂等 */
+    private String tradeNo;
 }

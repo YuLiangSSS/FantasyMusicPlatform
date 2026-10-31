@@ -12,8 +12,10 @@ import com.fantasy.user.dto.VipPlanVO;
 import com.fantasy.user.dto.VipStatusVO;
 import com.fantasy.user.entity.User;
 import com.fantasy.user.entity.VipOrder;
+import com.fantasy.user.config.PayProperties;
 import com.fantasy.user.mapper.UserMapper;
 import com.fantasy.user.mapper.VipOrderMapper;
+import com.fantasy.user.pay.AlipayPayService;
 import com.fantasy.user.service.VipService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -51,6 +53,12 @@ public class VipServiceImpl implements VipService {
 
     /** 模拟支付方式 */
     private static final String PAY_METHOD_MOCK = "MOCK";
+    /** 支付宝沙箱 */
+    private static final String PAY_METHOD_ALIPAY = "ALIPAY";
+    /** 微信支付（APIv3 Native，需要商户号） */
+    private static final String PAY_METHOD_WXPAY = "WXPAY";
+    /** 支付通道不可用 */
+    private static final int CODE_PAY_CHANNEL_UNAVAILABLE = 4007;
 
     /** 订单号前缀与时间格式（VIP + 17 位时间 + 4 位随机数，共 24 位） */
     private static final String ORDER_NO_PREFIX = "VIP";
@@ -92,6 +100,8 @@ public class VipServiceImpl implements VipService {
 
     private final UserMapper userMapper;
     private final VipOrderMapper vipOrderMapper;
+    private final AlipayPayService alipayPayService;
+    private final PayProperties payProperties;
 
     @Override
     public List<VipPlanVO> listPlans() {
@@ -138,7 +148,23 @@ public class VipServiceImpl implements VipService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public VipPayResultVO payOrder(Long userId, Long orderId) {
+    public VipPayResultVO payOrder(Long userId, Long orderId, String method) {
+        String channel = normalizePayMethod(method);
+        if (PAY_METHOD_ALIPAY.equals(channel) && alipayPayService.isEnabled()) {
+            return startAlipayPay(userId, orderId);
+        }
+        if (PAY_METHOD_WXPAY.equals(channel)) {
+            if (payProperties.getWxpay().isEnabled()) {
+                throw new BizException(CODE_PAY_CHANNEL_UNAVAILABLE,
+                        "微信支付通道尚未接入完成（需要商户号 + APIv3 密钥 + 商户证书），请先用支付宝沙箱或模拟支付");
+            }
+            throw new BizException(CODE_PAY_CHANNEL_UNAVAILABLE,
+                    "微信支付未配置：需要你己方的微信支付商户号、APIv3 密钥与商户证书后才能收款，当前请使用支付宝沙箱或模拟支付");
+        }
+        if (PAY_METHOD_ALIPAY.equals(channel)) {
+            // 配了支付宝但环境变量没给全：不阻断演示，退回模拟支付
+            log.warn("[VIP 支付] 支付宝通道未配置（缺少 appId/私钥/支付宝公钥），已回退为模拟支付");
+        }
         requireUser(userId);
         VipOrder order = vipOrderMapper.selectById(orderId);
         if (order == null) {
@@ -182,6 +208,92 @@ public class VipServiceImpl implements VipService {
         result.setPayTime(now);
         result.setVip(toStatusVO(latest));
         return result;
+    }
+
+    /** 支付方式归一化：未知值一律按 MOCK 处理，避免前端传错参数把订单卡死 */
+    private static String normalizePayMethod(String method) {
+        if (!StringUtils.hasText(method)) {
+            return PAY_METHOD_MOCK;
+        }
+        String value = method.trim().toUpperCase();
+        if (PAY_METHOD_ALIPAY.equals(value) || PAY_METHOD_WXPAY.equals(value)) {
+            return value;
+        }
+        return PAY_METHOD_MOCK;
+    }
+
+    /** 支付宝：生成跳转链接，订单保持 PENDING，等异步回调确认后再改状态 */
+    private VipPayResultVO startAlipayPay(Long userId, Long orderId) {
+        requireUser(userId);
+        VipOrder order = vipOrderMapper.selectById(orderId);
+        if (order == null) {
+            throw new BizException(CODE_ORDER_NOT_FOUND, "订单不存在");
+        }
+        if (!userId.equals(order.getUserId())) {
+            throw new BizException(CODE_ORDER_NOT_OWNER, "无权操作该订单");
+        }
+        if (ORDER_STATUS_PAID.equals(order.getStatus())) {
+            throw new BizException(CODE_ORDER_ALREADY_PAID, "订单已支付，请勿重复支付");
+        }
+        if (!ORDER_STATUS_PENDING.equals(order.getStatus())) {
+            throw new BizException(CODE_ORDER_STATUS_INVALID, "订单已取消或状态异常，无法支付");
+        }
+        String payUrl = alipayPayService.buildPayUrl(order.getOrderNo(), order.getPrice(),
+                "幻乐 VIP · " + order.getPlanName());
+        log.info("[VIP 支付宝下单] userId={} orderNo={} amount={}", userId, order.getOrderNo(), order.getPrice());
+
+        VipPayResultVO result = new VipPayResultVO();
+        result.setOrderId(order.getId());
+        result.setOrderNo(order.getOrderNo());
+        result.setStatus(ORDER_STATUS_PENDING);
+        result.setPayMethod(PAY_METHOD_ALIPAY);
+        result.setPayUrl(payUrl);
+        return result;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public boolean markPaidByAlipay(String orderNo, String tradeNo, BigDecimal amount) {
+        if (!StringUtils.hasText(orderNo) || amount == null) {
+            return false;
+        }
+        VipOrder order = vipOrderMapper.selectOne(new LambdaQueryWrapper<VipOrder>()
+                .eq(VipOrder::getOrderNo, orderNo));
+        if (order == null) {
+            log.warn("[支付宝回调] 找不到订单 orderNo={}", orderNo);
+            return false;
+        }
+        // 幂等：支付宝会重复回调，已支付直接回 success
+        if (ORDER_STATUS_PAID.equals(order.getStatus())) {
+            return true;
+        }
+        if (!ORDER_STATUS_PENDING.equals(order.getStatus())) {
+            log.warn("[支付宝回调] 订单状态异常 orderNo={} status={}", orderNo, order.getStatus());
+            return false;
+        }
+        if (order.getPrice() == null || order.getPrice().compareTo(amount) != 0) {
+            log.warn("[支付宝回调] 金额不匹配 orderNo={} 订单={} 实付={}", orderNo, order.getPrice(), amount);
+            return false;
+        }
+        LocalDateTime now = LocalDateTime.now();
+        int updated = vipOrderMapper.update(null, new LambdaUpdateWrapper<VipOrder>()
+                .eq(VipOrder::getId, order.getId())
+                .eq(VipOrder::getStatus, ORDER_STATUS_PENDING)
+                .set(VipOrder::getStatus, ORDER_STATUS_PAID)
+                .set(VipOrder::getPayMethod, PAY_METHOD_ALIPAY)
+                .set(VipOrder::getTradeNo, tradeNo)
+                .set(VipOrder::getPayTime, now));
+        if (updated == 0) {
+            // 并发回来两次回调，另一条已经置为已支付
+            return true;
+        }
+        if (userMapper.extendVip(order.getUserId(), order.getDays()) == 0) {
+            log.error("[支付宝回调] 延长 VIP 失败 orderNo={} userId={}", orderNo, order.getUserId());
+            return false;
+        }
+        log.info("[VIP 支付宝支付成功] userId={} orderNo={} tradeNo={} days={}",
+                order.getUserId(), orderNo, tradeNo, order.getDays());
+        return true;
     }
 
     @Override

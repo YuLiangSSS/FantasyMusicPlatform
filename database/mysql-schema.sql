@@ -1,3 +1,8 @@
+-- MySQL dump 10.13  Distrib 8.0.46, for Linux (x86_64)
+--
+-- Host: localhost    Database: fantasy_music
+-- ------------------------------------------------------
+-- Server version	8.0.46
 
 /*!40101 SET @OLD_CHARACTER_SET_CLIENT=@@CHARACTER_SET_CLIENT */;
 /*!40101 SET @OLD_CHARACTER_SET_RESULTS=@@CHARACTER_SET_RESULTS */;
@@ -10,9 +15,43 @@
 /*!40101 SET @OLD_SQL_MODE=@@SQL_MODE, SQL_MODE='NO_AUTO_VALUE_ON_ZERO' */;
 /*!40111 SET @OLD_SQL_NOTES=@@SQL_NOTES, SQL_NOTES=0 */;
 
+--
+-- Current Database: `fantasy_music`
+--
+
 CREATE DATABASE /*!32312 IF NOT EXISTS*/ `fantasy_music` /*!40100 DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci */ /*!80016 DEFAULT ENCRYPTION='N' */;
 
 USE `fantasy_music`;
+
+--
+-- Table structure for table `t_appeal`
+--
+
+DROP TABLE IF EXISTS `t_appeal`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `t_appeal` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `user_id` bigint unsigned NOT NULL COMMENT '申诉用户ID',
+  `ban_reason` varchar(200) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '封禁原因快照（提交时记录）',
+  `reason` varchar(500) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '申诉理由（10-500 字）',
+  `evidence_urls` varchar(1000) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '凭证图片URL（JSON 数组，最多 3 张）',
+  `status` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'PENDING' COMMENT 'PENDING/APPROVED/REJECTED',
+  `reject_reason` varchar(200) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '驳回理由',
+  `handler_id` bigint unsigned DEFAULT NULL COMMENT '处理人（管理员）ID',
+  `handle_time` datetime DEFAULT NULL COMMENT '处理时间',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_user` (`user_id`),
+  KEY `idx_status_time` (`status`,`create_time`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='封禁申诉表';
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `t_comment`
+--
+
 DROP TABLE IF EXISTS `t_comment`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
@@ -29,8 +68,13 @@ CREATE TABLE `t_comment` (
   PRIMARY KEY (`id`),
   KEY `idx_song_root_time` (`song_id`,`root_id`,`create_time`),
   KEY `idx_user` (`user_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=16 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='歌曲评论/论坛';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='歌曲评论/论坛';
 /*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `t_comment_like`
+--
+
 DROP TABLE IF EXISTS `t_comment_like`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
@@ -42,8 +86,13 @@ CREATE TABLE `t_comment_like` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_comment_user` (`comment_id`,`user_id`),
   KEY `idx_user` (`user_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=7 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='评论点赞';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='评论点赞';
 /*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `t_favorite`
+--
+
 DROP TABLE IF EXISTS `t_favorite`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
@@ -55,8 +104,42 @@ CREATE TABLE `t_favorite` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_user_song` (`user_id`,`song_id`),
   KEY `idx_song` (`song_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=14 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='收藏表';
+) ENGINE=InnoDB AUTO_INCREMENT=10 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='收藏表';
 /*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `t_notification`
+--
+
+DROP TABLE IF EXISTS `t_notification`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `t_notification` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `receiver_id` bigint unsigned NOT NULL COMMENT '接收人ID',
+  `sender_id` bigint unsigned DEFAULT NULL COMMENT '发送人ID（系统公告为 NULL）',
+  `receiver_role` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'USER' COMMENT '接收者角色 USER/ADMIN（预留管理员待办通知）',
+  `type` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '消息类型 reply/like/system/admin_appeal/admin_report',
+  `category` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'interact' COMMENT '分类 interact=互动 system=系统通知',
+  `title` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '消息标题（公告标题等）',
+  `content` varchar(500) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '消息内容（被回复/被点赞的评论原文快照）',
+  `biz_id` bigint unsigned DEFAULT NULL COMMENT '关联业务ID（评论ID等）',
+  `song_id` bigint unsigned DEFAULT NULL COMMENT '关联歌曲ID（用于跳转歌曲页面）',
+  `is_read` tinyint(1) NOT NULL DEFAULT '0' COMMENT '是否已读',
+  `expire_time` datetime DEFAULT NULL COMMENT '过期时间（公告有效期，NULL 表示永不过期）',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_receiver_cat_time` (`receiver_id`,`category`,`create_time`),
+  KEY `idx_receiver_read` (`receiver_id`,`is_read`),
+  KEY `idx_type_biz` (`type`,`biz_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='站内消息通知';
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `t_play_history`
+--
+
 DROP TABLE IF EXISTS `t_play_history`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
@@ -71,8 +154,13 @@ CREATE TABLE `t_play_history` (
   PRIMARY KEY (`id`),
   KEY `idx_user_song` (`user_id`,`song_id`),
   KEY `idx_user_time` (`user_id`,`create_time`)
-) ENGINE=InnoDB AUTO_INCREMENT=43 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='播放行为记录表';
+) ENGINE=InnoDB AUTO_INCREMENT=10 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='播放行为记录表';
 /*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `t_playlist`
+--
+
 DROP TABLE IF EXISTS `t_playlist`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
@@ -89,8 +177,13 @@ CREATE TABLE `t_playlist` (
   `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `idx_user` (`user_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=11 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='歌单表';
+) ENGINE=InnoDB AUTO_INCREMENT=6 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='歌单表';
 /*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `t_playlist_song`
+--
+
 DROP TABLE IF EXISTS `t_playlist_song`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
@@ -104,8 +197,13 @@ CREATE TABLE `t_playlist_song` (
   UNIQUE KEY `uk_playlist_song` (`playlist_id`,`song_id`),
   KEY `idx_song` (`song_id`),
   CONSTRAINT `fk_playlist_song_playlist` FOREIGN KEY (`playlist_id`) REFERENCES `t_playlist` (`id`) ON DELETE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=31 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='歌单歌曲关联表';
+) ENGINE=InnoDB AUTO_INCREMENT=22 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='歌单歌曲关联表';
 /*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `t_user`
+--
+
 DROP TABLE IF EXISTS `t_user`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
@@ -134,8 +232,13 @@ CREATE TABLE `t_user` (
   UNIQUE KEY `uk_username` (`username`),
   UNIQUE KEY `uk_email` (`email`),
   UNIQUE KEY `uk_phone` (`phone`)
-) ENGINE=InnoDB AUTO_INCREMENT=30 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='用户表';
+) ENGINE=InnoDB AUTO_INCREMENT=15 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='用户表';
 /*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `t_user_dislike`
+--
+
 DROP TABLE IF EXISTS `t_user_dislike`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
@@ -148,8 +251,13 @@ CREATE TABLE `t_user_dislike` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_user_song` (`user_id`,`song_id`),
   KEY `idx_user_artist_time` (`user_id`,`artist_id`,`create_time`)
-) ENGINE=InnoDB AUTO_INCREMENT=7 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='用户负反馈（不感兴趣）表';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='用户负反馈（不感兴趣）表';
 /*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `t_user_settings`
+--
+
 DROP TABLE IF EXISTS `t_user_settings`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
@@ -165,8 +273,13 @@ CREATE TABLE `t_user_settings` (
   `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_user` (`user_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=2 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='用户设置表';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='用户设置表';
 /*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `t_vip_order`
+--
+
 DROP TABLE IF EXISTS `t_vip_order`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
@@ -182,55 +295,16 @@ CREATE TABLE `t_vip_order` (
   `pay_method` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT 'MOCK',
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `pay_time` datetime DEFAULT NULL,
+  `trade_no` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '第三方交易号（支付宝 trade_no / 微信 transaction_id）',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_order_no` (`order_no`),
   KEY `idx_user_time` (`user_id`,`create_time`)
-) ENGINE=InnoDB AUTO_INCREMENT=6 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='VIP 订单表';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='VIP 订单表';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
--- --------------------------------------------------------
--- 站内消息通知（消息通知中心）
-CREATE TABLE `t_notification` (
-  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
-  `receiver_id` bigint unsigned NOT NULL COMMENT '接收人ID',
-  `sender_id` bigint unsigned DEFAULT NULL COMMENT '发送人ID（系统公告为 NULL）',
-  `receiver_role` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'USER' COMMENT '接收者角色 USER/ADMIN（预留管理员待办通知）',
-  `type` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '消息类型 reply/like/system/admin_appeal/admin_report',
-  `category` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'interact' COMMENT '分类 interact=互动 system=系统通知',
-  `title` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '消息标题（公告标题等）',
-  `content` varchar(500) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '消息内容（被回复/被点赞的评论原文快照）',
-  `biz_id` bigint unsigned DEFAULT NULL COMMENT '关联业务ID（评论ID等）',
-  `song_id` bigint unsigned DEFAULT NULL COMMENT '关联歌曲ID（用于跳转歌曲页面）',
-  `is_read` tinyint(1) NOT NULL DEFAULT '0' COMMENT '是否已读',
-  `expire_time` datetime DEFAULT NULL COMMENT '过期时间（公告有效期，NULL 表示永不过期）',
-  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  PRIMARY KEY (`id`),
-  KEY `idx_receiver_cat_time` (`receiver_id`,`category`,`create_time`),
-  KEY `idx_receiver_read` (`receiver_id`,`is_read`),
-  KEY `idx_type_biz` (`type`,`biz_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='站内消息通知';
-
-
--- --------------------------------------------------------
--- 永久封禁申诉（申诉系统）
-CREATE TABLE `t_appeal` (
-  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
-  `user_id` bigint unsigned NOT NULL COMMENT '申诉用户ID',
-  `ban_reason` varchar(200) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '封禁原因快照（提交时记录）',
-  `reason` varchar(500) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '申诉理由（10-500 字）',
-  `evidence_urls` varchar(1000) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '凭证图片URL（JSON 数组，最多 3 张）',
-  `status` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'PENDING' COMMENT 'PENDING/APPROVED/REJECTED',
-  `reject_reason` varchar(200) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '驳回理由',
-  `handler_id` bigint unsigned DEFAULT NULL COMMENT '处理人（管理员）ID',
-  `handle_time` datetime DEFAULT NULL COMMENT '处理时间',
-  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  PRIMARY KEY (`id`),
-  KEY `idx_user` (`user_id`),
-  KEY `idx_status_time` (`status`,`create_time`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='封禁申诉表';
-
+--
+-- Dumping routines for database 'fantasy_music'
+--
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;
 
 /*!40101 SET SQL_MODE=@OLD_SQL_MODE */;
@@ -241,13 +315,4 @@ CREATE TABLE `t_appeal` (
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 
-
--- ============================================================
--- 演示管理员账号（幂等：uk_username 唯一键 + INSERT IGNORE）
--- 账号 admin / 密码 admin123456（BCrypt），role=ADMIN
--- 用于申诉管理 /admin/appeals 与用户管理 /admin/users 后台
--- ============================================================
-INSERT IGNORE INTO `t_user`
-  (`username`, `password`, `nickname`, `gender`, `email`, `role`, `status`, `warning_count`, `vip_type`, `create_time`, `update_time`)
-VALUES
-  ('admin', '$2a$10$05z1Jt8KLLG8dq8DuiBL4ejaCbbliGsluw00itKkhG7AA6Jq8TRDO', '平台管理员', 'UNKNOWN', 'admin@demo.fm', 'ADMIN', 'NORMAL', 0, 'NORMAL', NOW(), NOW());
+-- Dump completed on 2026-10-31 11:48:55

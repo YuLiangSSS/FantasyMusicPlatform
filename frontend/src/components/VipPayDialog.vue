@@ -31,9 +31,19 @@ const creating = ref(false)
 const paying = ref(false)
 const error = ref('')
 
+/** 支付方式：默认模拟（演示环境一定可用），可选支付宝沙箱；微信支付需要商户号，暂列出来但不建议选 */
+const PAY_METHODS = [
+  { value: 'MOCK', label: '模拟支付' },
+  { value: 'ALIPAY', label: '支付宝沙箱' },
+  { value: 'WXPAY', label: '微信支付' }
+]
+const payMethod = ref('MOCK')
+const payButtonText = computed(() => (payMethod.value === 'MOCK' ? '完成支付' : '去支付'))
+const payBusyText = computed(() => (payMethod.value === 'ALIPAY' ? '等待支付…' : '支付中…'))
+
 const steps = [
   { id: 1, label: '选套餐' },
-  { id: 2, label: '模拟支付' },
+  { id: 2, label: '支付' },
   { id: 3, label: '完成' }
 ]
 
@@ -154,13 +164,23 @@ async function createOrder() {
   }
 }
 
-/** 步骤 2 → 3：模拟支付并刷新全局状态 */
+/** 步骤 2 → 3：按所选通道支付
+ *  - MOCK   ：后端直接置为已支付
+ *  - ALIPAY ：后端返回带签名的支付链接，这里打开新窗口并在后台轮询订单状态
+ *  - WXPAY  ：需要商户号，后端未配置时返回 4007（提示用支付宝或模拟）
+ */
 async function confirmPay() {
   if (!order.value || paying.value) return
   error.value = ''
   paying.value = true
   try {
-    const result = await vipApi.payOrder(order.value.id)
+    const result = await vipApi.payOrder(order.value.id, payMethod.value)
+    if (result?.payUrl) {
+      window.open(result.payUrl, '_blank', 'noopener')
+      toast.success('已打开支付宝收银台，请在新窗口完成付款')
+      await waitForPaid(order.value.id)
+      return
+    }
     payResult.value = result
     if (result?.vip) vip.applyStatus(result.vip)
     step.value = 3
@@ -175,6 +195,29 @@ async function confirmPay() {
   } finally {
     paying.value = false
   }
+}
+
+/** 轮询订单状态：支付宝支付完成后由异步回调改状态，这里最多等 2 分钟 */
+async function waitForPaid(orderId) {
+  for (let i = 0; i < 40; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 3000))
+    try {
+      const list = await vipApi.orders(5)
+      const latest = (list || []).find((item) => item.id === orderId)
+      if (latest && latest.status === 'PAID') {
+        await vip.fetchStatus()
+        payResult.value = { orderId, orderNo: latest.orderNo, status: 'PAID', payMethod: 'ALIPAY' }
+        step.value = 3
+        toast.success('支付成功，VIP 权益已生效')
+        emit('success', { status: 'PAID' })
+        userStore.fetchMe()
+        return
+      }
+    } catch (e) {
+      // 轮询期间的网络抖动忽略，继续等
+    }
+  }
+  error.value = '未收到支付结果：如果你已经付款，请稍后在「最近订单」里查看；未付款可关闭窗口重试'
 }
 
 function finish() {
@@ -370,9 +413,21 @@ const qrCells = computed(() => {
               </button>
             </template>
             <template v-else-if="step === 2">
+              <div class="vd-pay-methods">
+                <button
+                  v-for="item in PAY_METHODS"
+                  :key="item.value"
+                  class="vd-pay-method"
+                  :class="{ active: payMethod === item.value }"
+                  :disabled="paying"
+                  @click="payMethod = item.value"
+                >
+                  {{ item.label }}
+                </button>
+              </div>
               <button class="btn btn-ghost" :disabled="paying" @click="close">取消</button>
               <button class="btn btn-gold" :disabled="paying" @click="confirmPay">
-                {{ paying ? '支付中…' : '完成支付' }}
+                {{ paying ? payBusyText : payButtonText }}
               </button>
             </template>
             <template v-else>
@@ -1030,5 +1085,34 @@ const qrCells = computed(() => {
   .vd-success-card {
     grid-template-columns: 1fr;
   }
+}
+</style>
+
+<style scoped>
+/* 支付方式切换：模拟 / 支付宝沙箱 / 微信支付 */
+.vd-pay-methods {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-right: auto;
+}
+.vd-pay-method {
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: transparent;
+  color: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+.vd-pay-method.active {
+  border-color: rgba(240, 200, 120, 0.9);
+  background: rgba(240, 200, 120, 0.14);
+  color: #f0c878;
+}
+.vd-pay-method:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 </style>
