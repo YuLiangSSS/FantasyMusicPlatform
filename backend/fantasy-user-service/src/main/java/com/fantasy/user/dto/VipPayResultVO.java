@@ -36,4 +36,7 @@ public class VipPayResultVO implements Serializable {
      * 拿不到（沙箱未签约当面付）时退化为收银台链接，前端照样画成二维码。
      */
     private String qrCode;
+
+    /** 二维码类型：NATIVE（支付宝官方付款码，可直接扫）/ PAGE_URL（降级：只是收银台网页链接） */
+    private String qrMode;
 }

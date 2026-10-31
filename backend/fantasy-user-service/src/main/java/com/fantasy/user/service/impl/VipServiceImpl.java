@@ -242,11 +242,12 @@ public class VipServiceImpl implements VipService {
         String payUrl = alipayPayService.buildPayUrl(order.getOrderNo(), order.getPrice(), subject);
         // 优先走当面付拿真二维码；沙箱没签约时退化用收银台链接画二维码（手机扫码也能打开收银台）
         String qrCode = alipayPayService.precreate(order.getOrderNo(), order.getPrice(), subject);
-        if (qrCode == null) {
+        boolean nativeQr = qrCode != null;
+        if (!nativeQr) {
             qrCode = payUrl;
         }
         log.info("[VIP 支付宝下单] userId={} orderNo={} amount={} qrCodeMode={}",
-                userId, order.getOrderNo(), order.getPrice(), qrCode.equals(payUrl) ? "PAGE_URL" : "NATIVE");
+                userId, order.getOrderNo(), order.getPrice(), nativeQr ? "NATIVE" : "PAGE_URL");
 
         VipPayResultVO result = new VipPayResultVO();
         result.setOrderId(order.getId());
@@ -255,6 +256,7 @@ public class VipServiceImpl implements VipService {
         result.setPayMethod(PAY_METHOD_ALIPAY);
         result.setPayUrl(payUrl);
         result.setQrCode(qrCode);
+        result.setQrMode(nativeQr ? "NATIVE" : "PAGE_URL");
         return result;
     }
 

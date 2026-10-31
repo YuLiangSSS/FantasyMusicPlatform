@@ -44,6 +44,8 @@ const payBusyText = computed(() => (payMethod.value === 'ALIPAY' ? '等待支付
 /** 支付宝二维码（data URL）与收银台链接；MOCK 时都为空 */
 const qrImage = ref('')
 const payLink = ref('')
+/** 是否是支付宝官方付款码（NATIVE）；false 表示只是收银台链接的降级二维码 */
+const qrNative = ref(false)
 const payMethodLabel = computed(
   () => PAY_METHODS.find((item) => item.value === payMethod.value)?.label || '模拟支付'
 )
@@ -141,6 +143,7 @@ function close() {
 function resetPayArtifacts() {
   qrImage.value = ''
   payLink.value = ''
+  qrNative.value = false
 }
 
 watch(payMethod, () => resetPayArtifacts())
@@ -200,6 +203,7 @@ async function confirmPay() {
     const result = await vipApi.payOrder(order.value.id, payMethod.value)
     if (result?.payUrl) {
       payLink.value = result.payUrl
+      qrNative.value = result.qrMode === 'NATIVE'
       // 二维码内容优先用当面付 qr_code，拿不到就用收银台链接（手机扫码同样能打开）
       qrImage.value = await QRCode.toDataURL(result.qrCode || result.payUrl, {
         width: 240,
@@ -403,11 +407,19 @@ const qrCells = computed(() => {
                 </div>
                 <div class="vd-pay-side">
                   <template v-if="payMethod === 'ALIPAY'">
-                    <p class="vd-pay-tip">用支付宝 App 扫码支付</p>
-                    <p class="vd-pay-note">
-                      扫码后按提示付款，支付完成本页会自动变成「支付成功」；
-                      不方便扫码时也可以点下面的按钮在电脑上打开收银台。
-                    </p>
+                    <template v-if="qrNative">
+                      <p class="vd-pay-tip">用支付宝 App 扫码支付</p>
+                      <p class="vd-pay-note">
+                        扫码后按提示付款，支付完成本页会自动变成「支付成功」。
+                      </p>
+                    </template>
+                    <template v-else>
+                      <p class="vd-pay-tip">支付宝通道未生效</p>
+                      <p class="vd-pay-note">
+                        当前二维码只是收银台网页链接（沙箱应用的「应用公钥」还没保存生效，支付宝侧验签不通过）。
+                        请先点「在电脑上打开收银台」试一下，或改用「模拟支付」完成演示。
+                      </p>
+                    </template>
                     <button v-if="payLink" class="vd-pay-link" @click="openCashier">在电脑上打开收银台</button>
                     <span class="vd-pay-safe">
                       <AppIcon name="shield" :size="13" />
