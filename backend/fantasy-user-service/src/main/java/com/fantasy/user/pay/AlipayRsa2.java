@@ -27,7 +27,16 @@ import java.util.TreeMap;
 @Component
 public class AlipayRsa2 {
 
-    /** 剔除的字段：官方要求 sign 与 sign_type 不参与签名 */
+    /**
+     * 剔除的字段：{@code sign} 永远不参与签名。
+     *
+     * <p>注意 {@code sign_type} 的处理**请求和回调不一样**：</p>
+     * <ul>
+     *   <li><b>请求签名</b>：{@code sign_type} 要参与待签串（支付宝网关自己打印的待签串里就带着
+     *       {@code sign_type=RSA2}）；之前把它剔掉，导致每个请求都被网关判 40002 验签失败。</li>
+     *   <li><b>异步通知验签</b>：按官方示例剔除 {@code sign} 与 {@code sign_type}。</li>
+     * </ul>
+     */
     private static final String EXCLUDED = "sign";
     private static final String EXCLUDED_TYPE = "sign_type";
 
@@ -37,7 +46,8 @@ public class AlipayRsa2 {
             PrivateKey key = KeyFactory.getInstance("RSA").generatePrivate(new PKCS8EncodedKeySpec(der));
             Signature signature = Signature.getInstance("SHA256withRSA");
             signature.initSign(key);
-            signature.update(buildContent(params).getBytes(StandardCharsets.UTF_8));
+            // 请求签名：sign_type 参与
+            signature.update(buildContent(params, false).getBytes(StandardCharsets.UTF_8));
             return Base64.getEncoder().encodeToString(signature.sign());
         } catch (Exception e) {
             throw new IllegalStateException("支付宝签名失败：" + e.getMessage(), e);
@@ -50,7 +60,8 @@ public class AlipayRsa2 {
             PublicKey key = KeyFactory.getInstance("RSA").generatePublic(new X509EncodedKeySpec(der));
             Signature signature = Signature.getInstance("SHA256withRSA");
             signature.initVerify(key);
-            signature.update(buildContent(params).getBytes(StandardCharsets.UTF_8));
+            // 异步通知验签：sign_type 不参与
+            signature.update(buildContent(params, true).getBytes(StandardCharsets.UTF_8));
             return signature.verify(Base64.getDecoder().decode(strip(params.get("sign"))));
         } catch (Exception e) {
             log.warn("[支付宝] 回调验签异常：{}", e.getMessage());
@@ -60,6 +71,11 @@ public class AlipayRsa2 {
 
     /** 按字典序拼接待签串；空值不参与 */
     String buildContent(Map<String, String> params) {
+        return buildContent(params, true);
+    }
+
+    /** @param excludeSignType true 表示 sign_type 不参与（异步通知验签用） */
+    String buildContent(Map<String, String> params, boolean excludeSignType) {
         TreeMap<String, String> sorted = new TreeMap<>(params);
         StringBuilder sb = new StringBuilder();
         for (Map.Entry<String, String> entry : sorted.entrySet()) {
@@ -68,7 +84,7 @@ public class AlipayRsa2 {
             if (key == null || value == null || value.isEmpty()) {
                 continue;
             }
-            if (EXCLUDED.equals(key) || EXCLUDED_TYPE.equals(key)) {
+            if (EXCLUDED.equals(key) || (excludeSignType && EXCLUDED_TYPE.equals(key))) {
                 continue;
             }
             if (sb.length() > 0) {
