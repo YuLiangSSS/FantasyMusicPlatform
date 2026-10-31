@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import QRCode from 'qrcode'
 import { vipApi } from '@/api/vip'
 import { useVipStore } from '@/stores/vip'
 import { useUserStore } from '@/stores/user'
@@ -34,12 +35,18 @@ const error = ref('')
 /** 支付方式：默认模拟（演示环境一定可用），可选支付宝沙箱；微信支付需要商户号，暂列出来但不建议选 */
 const PAY_METHODS = [
   { value: 'MOCK', label: '模拟支付' },
-  { value: 'ALIPAY', label: '支付宝沙箱' },
+  { value: 'ALIPAY', label: '支付宝支付' },
   { value: 'WXPAY', label: '微信支付' }
 ]
 const payMethod = ref('MOCK')
-const payButtonText = computed(() => (payMethod.value === 'MOCK' ? '完成支付' : '去支付'))
+const payButtonText = computed(() => (payMethod.value === 'MOCK' ? '完成支付' : '生成支付二维码'))
 const payBusyText = computed(() => (payMethod.value === 'ALIPAY' ? '等待支付…' : '支付中…'))
+/** 支付宝二维码（data URL）与收银台链接；MOCK 时都为空 */
+const qrImage = ref('')
+const payLink = ref('')
+const payMethodLabel = computed(
+  () => PAY_METHODS.find((item) => item.value === payMethod.value)?.label || '模拟支付'
+)
 
 const steps = [
   { id: 1, label: '选套餐' },
@@ -130,6 +137,21 @@ function close() {
   emit('close')
 }
 
+/** 换个支付方式或关掉弹窗时，把上一张二维码和收银台链接清掉，避免误扫旧码 */
+function resetPayArtifacts() {
+  qrImage.value = ''
+  payLink.value = ''
+}
+
+watch(payMethod, () => resetPayArtifacts())
+
+/** 在电脑上打开支付宝收银台（扫码不方便时用） */
+function openCashier() {
+  if (payLink.value) {
+    window.open(payLink.value, '_blank', 'noopener')
+  }
+}
+
 function onBackdrop(event) {
   if (event.target === event.currentTarget) close()
 }
@@ -155,6 +177,7 @@ async function createOrder() {
   creating.value = true
   try {
     order.value = await vipApi.createOrder(selectedPlan.value.id)
+    resetPayArtifacts()
     step.value = 2
   } catch (e) {
     error.value = e.message || '创建订单失败，请稍后再试'
@@ -176,8 +199,14 @@ async function confirmPay() {
   try {
     const result = await vipApi.payOrder(order.value.id, payMethod.value)
     if (result?.payUrl) {
-      window.open(result.payUrl, '_blank', 'noopener')
-      toast.success('已打开支付宝收银台，请在新窗口完成付款')
+      payLink.value = result.payUrl
+      // 二维码内容优先用当面付 qr_code，拿不到就用收银台链接（手机扫码同样能打开）
+      qrImage.value = await QRCode.toDataURL(result.qrCode || result.payUrl, {
+        width: 240,
+        margin: 1,
+        color: { dark: '#0b0d14', light: '#ffffff' }
+      })
+      toast.success('二维码已生成，用支付宝 App 扫码支付')
       await waitForPaid(order.value.id)
       return
     }
@@ -355,29 +384,46 @@ const qrCells = computed(() => {
                 </div>
                 <div class="vd-order-row">
                   <span>支付方式</span>
-                  <strong>模拟通道（MOCK）</strong>
+                  <strong>{{ payMethodLabel }}</strong>
                 </div>
               </div>
 
               <div class="vd-pay">
                 <div class="vd-qr" aria-hidden="true">
-                  <span
-                    v-for="(dark, index) in qrCells"
-                    :key="index"
-                    class="vd-qr-cell"
-                    :class="{ dark }"
-                  />
-                  <span class="vd-qr-center"><AppIcon name="gem" :size="15" /></span>
+                  <img v-if="qrImage" class="vd-qr-img" :src="qrImage" alt="支付二维码" />
+                  <template v-else>
+                    <span
+                      v-for="(dark, index) in qrCells"
+                      :key="index"
+                      class="vd-qr-cell"
+                      :class="{ dark }"
+                    />
+                    <span class="vd-qr-center"><AppIcon name="gem" :size="15" /></span>
+                  </template>
                 </div>
                 <div class="vd-pay-side">
-                  <p class="vd-pay-tip">扫码完成支付</p>
-                  <p class="vd-pay-note">
-                    二维码由 CSS 方块矩阵绘制，仅为演示占位图形。点击「完成支付」即视为支付成功。
-                  </p>
-                  <span class="vd-pay-safe">
-                    <AppIcon name="shield" :size="13" />
-                    模拟支付 · 不扣款
-                  </span>
+                  <template v-if="payMethod === 'ALIPAY'">
+                    <p class="vd-pay-tip">用支付宝 App 扫码支付</p>
+                    <p class="vd-pay-note">
+                      扫码后按提示付款，支付完成本页会自动变成「支付成功」；
+                      不方便扫码时也可以点下面的按钮在电脑上打开收银台。
+                    </p>
+                    <button v-if="payLink" class="vd-pay-link" @click="openCashier">在电脑上打开收银台</button>
+                    <span class="vd-pay-safe">
+                      <AppIcon name="shield" :size="13" />
+                      支付宝沙箱环境 · 不扣真钱
+                    </span>
+                  </template>
+                  <template v-else>
+                    <p class="vd-pay-tip">扫码完成支付</p>
+                    <p class="vd-pay-note">
+                      二维码由 CSS 方块矩阵绘制，仅为演示占位图形。点击「完成支付」即视为支付成功。
+                    </p>
+                    <span class="vd-pay-safe">
+                      <AppIcon name="shield" :size="13" />
+                      模拟支付 · 不扣款
+                    </span>
+                  </template>
                 </div>
               </div>
             </template>
@@ -1114,5 +1160,27 @@ const qrCells = computed(() => {
 .vd-pay-method:disabled {
   opacity: 0.6;
   cursor: not-allowed;
+}
+</style>
+
+<style scoped>
+/* 支付宝真实二维码 */
+.vd-qr-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 8px;
+  background: #fff;
+}
+/* 「在电脑上打开收银台」链接按钮 */
+.vd-pay-link {
+  margin-top: 8px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: #f0c878;
+  font-size: 13px;
+  text-decoration: underline;
+  cursor: pointer;
 }
 </style>

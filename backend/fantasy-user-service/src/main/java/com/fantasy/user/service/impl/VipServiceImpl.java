@@ -238,9 +238,15 @@ public class VipServiceImpl implements VipService {
         if (!ORDER_STATUS_PENDING.equals(order.getStatus())) {
             throw new BizException(CODE_ORDER_STATUS_INVALID, "订单已取消或状态异常，无法支付");
         }
-        String payUrl = alipayPayService.buildPayUrl(order.getOrderNo(), order.getPrice(),
-                "幻乐 VIP · " + order.getPlanName());
-        log.info("[VIP 支付宝下单] userId={} orderNo={} amount={}", userId, order.getOrderNo(), order.getPrice());
+        String subject = "幻乐 VIP · " + order.getPlanName();
+        String payUrl = alipayPayService.buildPayUrl(order.getOrderNo(), order.getPrice(), subject);
+        // 优先走当面付拿真二维码；沙箱没签约时退化用收银台链接画二维码（手机扫码也能打开收银台）
+        String qrCode = alipayPayService.precreate(order.getOrderNo(), order.getPrice(), subject);
+        if (qrCode == null) {
+            qrCode = payUrl;
+        }
+        log.info("[VIP 支付宝下单] userId={} orderNo={} amount={} qrCodeMode={}",
+                userId, order.getOrderNo(), order.getPrice(), qrCode.equals(payUrl) ? "PAGE_URL" : "NATIVE");
 
         VipPayResultVO result = new VipPayResultVO();
         result.setOrderId(order.getId());
@@ -248,6 +254,7 @@ public class VipServiceImpl implements VipService {
         result.setStatus(ORDER_STATUS_PENDING);
         result.setPayMethod(PAY_METHOD_ALIPAY);
         result.setPayUrl(payUrl);
+        result.setQrCode(qrCode);
         return result;
     }
 

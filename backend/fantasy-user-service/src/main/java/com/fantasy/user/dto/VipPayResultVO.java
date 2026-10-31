@@ -30,4 +30,10 @@ public class VipPayResultVO implements Serializable {
 
     /** 支付宝跳转地址；MOCK 或未就绪时为空，前端据此决定是否打开新窗口 */
     private String payUrl;
+
+    /**
+     * 二维码内容：优先是当面付返回的 qr_code（支付宝 App 直接扫），
+     * 拿不到（沙箱未签约当面付）时退化为收银台链接，前端照样画成二维码。
+     */
+    private String qrCode;
 }

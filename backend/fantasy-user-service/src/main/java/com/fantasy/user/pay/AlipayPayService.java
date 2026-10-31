@@ -1,5 +1,7 @@
 package com.fantasy.user.pay;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fantasy.user.config.PayProperties;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -7,8 +9,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
+import java.net.URI;
 import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
@@ -27,6 +34,7 @@ import java.util.TreeMap;
 public class AlipayPayService {
 
     private static final DateTimeFormatter TIMESTAMP = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+    private static final ObjectMapper MAPPER = new ObjectMapper();
     /** 商品码：电脑网站支付固定值 */
     private static final String PRODUCT_CODE = "FAST_INSTANT_TRADE_PAY";
 
@@ -88,6 +96,72 @@ public class AlipayPayService {
         }
         log.info("[支付宝] 生成支付链接 orderNo={} amount={}", orderNo, amount);
         return url.toString();
+    }
+
+    /**
+     * 当面付-扫码支付：调用 {@code alipay.trade.precreate} 拿到二维码内容（qr_code）。
+     *
+     * <p>沙箱应用如果没有签约「当面付」产品，这里会返回 null，前端就退化为
+     * “把收银台链接画成二维码” + 跳转按钮，不让功能直接不可用。</p>
+     *
+     * @return 二维码里要编码的字符串（一般是 https://qr.alipay.com/xxx），失败返回 null
+     */
+    public String precreate(String orderNo, BigDecimal amount, String subject) {
+        if (!isEnabled()) {
+            return null;
+        }
+        PayProperties.Alipay cfg = payProperties.getAlipay();
+        String bizContent = "{\"out_trade_no\":\"" + orderNo + "\","
+                + "\"total_amount\":\"" + amount.setScale(2, java.math.RoundingMode.HALF_UP).toPlainString() + "\","
+                + "\"subject\":\"" + subject + "\"}";
+        Map<String, String> params = new TreeMap<>();
+        params.put("app_id", cfg.getAppId());
+        params.put("method", "alipay.trade.precreate");
+        params.put("format", "JSON");
+        params.put("charset", "utf-8");
+        params.put("sign_type", "RSA2");
+        params.put("timestamp", LocalDateTime.now().format(TIMESTAMP));
+        params.put("version", "1.0");
+        params.put("biz_content", bizContent);
+        if (StringUtils.hasText(cfg.getNotifyUrl())) {
+            params.put("notify_url", cfg.getNotifyUrl());
+        }
+        params.put("sign", rsa2.sign(params, cfg.getPrivateKey()));
+        try {
+            String body = post(cfg.getGateway(), params);
+            JsonNode root = MAPPER.readTree(body).path("alipay_trade_precreate_response");
+            String code = root.path("code").asText();
+            if (!"10000".equals(code)) {
+                log.warn("[支付宝] 预下单失败 code={} subMsg={}", code, root.path("sub_msg").asText());
+                return null;
+            }
+            String qrCode = root.path("qr_code").asText();
+            log.info("[支付宝] 预下单成功 orderNo={} qrCode={}", orderNo, qrCode);
+            return StringUtils.hasText(qrCode) ? qrCode : null;
+        } catch (Exception e) {
+            log.warn("[支付宝] 预下单异常 orderNo={}：{}", orderNo, e.getMessage());
+            return null;
+        }
+    }
+
+    /** 表单 POST 到支付宝网关（precreate 这类需要同步响应的接口用） */
+    private static String post(String gateway, Map<String, String> params) throws Exception {
+        StringBuilder form = new StringBuilder();
+        for (Map.Entry<String, String> entry : params.entrySet()) {
+            if (form.length() > 0) {
+                form.append('&');
+            }
+            form.append(encode(entry.getKey())).append('=').append(encode(entry.getValue()));
+        }
+        HttpRequest request = HttpRequest.newBuilder(URI.create(gateway))
+                .timeout(Duration.ofSeconds(15))
+                .header("Content-Type", "application/x-www-form-urlencoded;charset=utf-8")
+                .POST(HttpRequest.BodyPublishers.ofString(form.toString(), StandardCharsets.UTF_8))
+                .build();
+        HttpResponse<String> response = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(10)).build()
+                .send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        return response.body();
     }
 
     /**
