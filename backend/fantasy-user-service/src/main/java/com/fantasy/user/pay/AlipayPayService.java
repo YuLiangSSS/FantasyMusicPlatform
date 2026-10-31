@@ -90,12 +90,33 @@ public class AlipayPayService {
         return url.toString();
     }
 
-    /** 回调验签：参数完整校验 + 支付宝公钥验签 */
+    /**
+     * 回调验签。
+     *
+     * <p>支付宝沙箱控制台里同时能看到「应用公钥」和「支付宝公钥」，两者长得很像、极易配反，
+     * 因此 {@code fantasy.pay.alipay.public-key} 支持用英文逗号写多个候选（每段一个 base64），
+     * 逐个尝试，命中任意一个即通过。生产环境建议只留真正的「支付宝公钥」。</p>
+     */
     public boolean verifyNotify(Map<String, String> params) {
         if (!isEnabled() || params == null || params.isEmpty()) {
             return false;
         }
-        return rsa2.verify(new LinkedHashMap<>(params), payProperties.getAlipay().getPublicKey());
+        LinkedHashMap<String, String> sorted = new LinkedHashMap<>(params);
+        for (String candidate : candidates(payProperties.getAlipay().getPublicKey())) {
+            if (rsa2.verify(sorted, candidate)) {
+                return true;
+            }
+        }
+        log.warn("[支付宝] 回调验签失败（已尝试 {} 个候选公钥）", candidates(payProperties.getAlipay().getPublicKey()).length);
+        return false;
+    }
+
+    /** 把配置里的多个公钥拆开（支持逗号 / 分号 / 换行分隔） */
+    private static String[] candidates(String raw) {
+        if (!StringUtils.hasText(raw)) {
+            return new String[0];
+        }
+        return raw.split("[,;\\s]+");
     }
 
     private static String encode(String value) {
