@@ -3,6 +3,9 @@ backend/**/target/
 *.class
 *.jar
 !.mvn/wrapper/maven-wrapper.jar
+# Gradle wrapper 必须入库，否则别人 clone 下来 `npm run mobile:apk` 会报
+# "Unable to access jarfile ...gradle-wrapper.jar"（打包 APK 直接失败）
+!frontend/android/gradle/wrapper/gradle-wrapper.jar
 
 # ---- Node / frontend ----
 frontend/node_modules/
