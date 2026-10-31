@@ -66,4 +66,17 @@ router.beforeEach((to) => {
   return true
 })
 
+/**
+ * 部署新版本后，用户标签页里可能还跑着旧 bundle：点进某个页面时按旧文件名去加载
+ * 已被替换掉的 chunk，返回 404，路由跳转便「静默失败」——用户看到的就是点了没反应。
+ * 这里识别这类错误，直接整页重载一次，拿到最新的 index.html 与新 chunk。
+ */
+router.onError((error, to) => {
+  const message = String(error && error.message ? error.message : error)
+  if (/Failed to fetch dynamically imported module|Importing a module script failed|404/i.test(message)) {
+    const target = to && to.fullPath ? to.fullPath : window.location.pathname + window.location.search
+    window.location.assign(target)
+  }
+})
+
 export default router
