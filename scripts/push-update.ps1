@@ -126,6 +126,19 @@ $mvn = if (Test-Path "$root\.tools\bin\apache-maven-3.9.16\bin\mvn.cmd") {
 
 # ---------- 1. 构建 ----------
 if (-not $SkipBuild) {
+    # 本地还在跑的服务会锁住 backend\*\target\*.jar，Maven 的 repackage 阶段就会报
+    # "Unable to rename 'xxx.jar' to 'xxx.jar.original'"。提前拦下比让人去猜 Maven 报错好得多。
+    $busy = @(Get-CimInstance Win32_Process -Filter "Name='java.exe'" -ErrorAction SilentlyContinue |
+            Where-Object { $_.CommandLine -match 'fantasy-(gateway|user-service|music-service|library-service)' })
+    if ($busy.Count -gt 0) {
+        $names = ($busy | ForEach-Object {
+                if ($_.CommandLine -match 'fantasy-(gateway|user-service|music-service|library-service)') { $Matches[1] }
+            } | Sort-Object -Unique) -join ', '
+        throw ("本地还有服务在运行（$names），它们锁住了 backend\target 下的 jar，Maven 无法重新打包。`n" +
+            "  先停掉再发版：powershell -ExecutionPolicy Bypass -File scripts\stop-backend.ps1`n" +
+            "  或在 IDEA 里停止对应的运行配置；只想跳过编译可用 -SkipBuild（需确保 jar 已是最新）。")
+    }
+
     Step "1/6" "编译后端（mvn -DskipTests package）"
     Push-Location "$root\backend"
     & $mvn -B -DskipTests package
