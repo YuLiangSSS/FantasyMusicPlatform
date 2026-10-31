@@ -58,11 +58,18 @@ public class AlipayRsa2 {
         try {
             byte[] der = Base64.getDecoder().decode(strip(publicKeyBase64));
             PublicKey key = KeyFactory.getInstance("RSA").generatePublic(new X509EncodedKeySpec(der));
-            Signature signature = Signature.getInstance("SHA256withRSA");
-            signature.initVerify(key);
-            // 异步通知验签：sign_type 不参与
-            signature.update(buildContent(params, true).getBytes(StandardCharsets.UTF_8));
-            return signature.verify(Base64.getDecoder().decode(strip(params.get("sign"))));
+            byte[] signatureBytes = Base64.getDecoder().decode(strip(params.get("sign")));
+            // 异步通知的待签串在官方文档里说法不一致（有的示例剔除 sign_type、有的不剔除），
+            // 两种都试一次：只要是支付宝私钥签出来的，任一形式都能通过，安全性不受影响。
+            for (boolean excludeSignType : new boolean[]{true, false}) {
+                Signature signature = Signature.getInstance("SHA256withRSA");
+                signature.initVerify(key);
+                signature.update(buildContent(params, excludeSignType).getBytes(StandardCharsets.UTF_8));
+                if (signature.verify(signatureBytes)) {
+                    return true;
+                }
+            }
+            return false;
         } catch (Exception e) {
             log.warn("[支付宝] 回调验签异常：{}", e.getMessage());
             return false;
