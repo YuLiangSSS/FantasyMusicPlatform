@@ -8,6 +8,7 @@ import { useVipStore } from '@/stores/vip'
 import { useToastStore } from '@/stores/toast'
 import { formatDate } from '@/utils/format'
 import { getApiBase, isApiBaseLocked, isNative } from '@/utils/platform'
+import QRCode from 'qrcode'
 import { walletApi } from '@/api/wallet'
 import AppIcon from '@/components/AppIcon.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
@@ -39,6 +40,7 @@ const rechargeYuan = ref(6)
 const withdrawCoins = ref(600)
 const withdrawChannel = ref('ALIPAY')
 const walletBusy = ref(false)
+const rechargeQr = ref({ size: 0, modules: [], yuan: 0, payUrl: '' })
 const walletYuan = computed(() => (Number(wallet.value.balance || 0) / 100).toFixed(2))
 
 async function loadWallet() {
@@ -69,9 +71,15 @@ async function doRecharge(method) {
       await loadWallet()
       return
     }
-    if (result?.payUrl) {
-      window.open(result.payUrl, '_blank', 'noopener')
-      toast.success('已打开支付宝收银台，付款后星币自动到账')
+    if (result?.qrCode) {
+      const qr = QRCode.create(result.qrCode, { errorCorrectionLevel: 'M' })
+      rechargeQr.value = {
+        size: qr.modules.size,
+        modules: Array.from(qr.modules.data, (v) => v === 1),
+        yuan,
+        payUrl: result.payUrl || ''
+      }
+      toast.success('二维码已生成，用支付宝 App 扫码支付')
       await waitRechargeArrived(coins)
       return
     }
@@ -447,7 +455,24 @@ onMounted(async () => {
               <strong>{{ wallet.balance }}</strong>
               <em>星币 ≈ ¥{{ walletYuan }}</em>
             </div>
-            <div class="wallet-row">
+            <div v-if="rechargeQr.size" class="wallet-qr-box">
+              <div
+                class="wallet-qr"
+                :style="{ gridTemplateColumns: `repeat(${rechargeQr.size}, 1fr)`, gridTemplateRows: `repeat(${rechargeQr.size}, 1fr)` }"
+              >
+                <span
+                  v-for="(dark, index) in rechargeQr.modules"
+                  :key="index"
+                  class="wallet-qr-cell"
+                  :class="{ dark }"
+                />
+              </div>
+              <div class="wallet-qr-side">
+                <strong>用支付宝扫码支付 ¥{{ rechargeQr.yuan.toFixed(2) }}</strong>
+                <p>付完星币自动到账；不方便扫码可以点下面的链接在电脑上打开收银台。</p>
+                <a v-if="rechargeQr.payUrl" :href="rechargeQr.payUrl" target="_blank" rel="noopener">在电脑上打开收银台</a>
+              </div>
+            </div>            <div class="wallet-row">
               <label>充值</label>
               <input v-model.number="rechargeYuan" type="number" min="0.01" step="1" class="wallet-input" />
               <span class="wallet-unit">元（={{ Math.round((Number(rechargeYuan) || 0) * 100) }} 星币）</span>
@@ -1168,4 +1193,14 @@ select.input {
 .wallet-tx em.plus { color: #6ee7a8; }
 .wallet-time { margin-left: auto; opacity: 0.45; font-size: 12px; }
 .wallet-empty { opacity: 0.6; font-size: 13px; }
+</style>
+
+<style scoped>
+.wallet-qr-box { display: flex; gap: 16px; align-items: center; margin: 4px 0 14px; }
+.wallet-qr { width: 148px; height: 148px; flex-shrink: 0; display: grid; gap: 1px; padding: 8px; background: #fff; border-radius: 10px; }
+.wallet-qr-cell { background: transparent; }
+.wallet-qr-cell.dark { background: #0b0d18; }
+.wallet-qr-side strong { display: block; margin-bottom: 6px; }
+.wallet-qr-side p { font-size: 12px; opacity: 0.7; margin: 0 0 8px; }
+.wallet-qr-side a { font-size: 13px; color: #f0c878; }
 </style>
