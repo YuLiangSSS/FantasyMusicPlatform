@@ -39,10 +39,11 @@ const PAY_METHODS = [
   { value: 'WXPAY', label: '微信支付' }
 ]
 const payMethod = ref('MOCK')
-const payButtonText = computed(() => (payMethod.value === 'MOCK' ? '完成支付' : qrSvg.value ? '刷新二维码' : '生成支付二维码'))
+const payButtonText = computed(() => (payMethod.value === 'MOCK' ? '完成支付' : qrSize.value ? '刷新二维码' : '生成支付二维码'))
 const payBusyText = computed(() => (payMethod.value === 'ALIPAY' ? '等待支付…' : '支付中…'))
 /** 支付宝二维码（data URL）与收银台链接；MOCK 时都为空 */
-const qrSvg = ref('')
+const qrSize = ref(0)
+const qrModules = ref([])
 const payLink = ref('')
 /** 是否是支付宝官方付款码（NATIVE）；false 表示只是收银台链接的降级二维码 */
 const qrNative = ref(false)
@@ -141,7 +142,8 @@ function close() {
 
 /** 换个支付方式或关掉弹窗时，把上一张二维码和收银台链接清掉，避免误扫旧码 */
 function resetPayArtifacts() {
-  qrSvg.value = ''
+  qrSize.value = 0
+  qrModules.value = []
   payLink.value = ''
   qrNative.value = false
 }
@@ -244,15 +246,12 @@ async function startAlipay() {
     payLink.value = result?.payUrl || ''
     qrNative.value = result?.qrMode === 'NATIVE'
     if (result?.qrCode) {
-      // 用 SVG 渲染：不依赖图片加载，深色背景下也清晰
-      qrSvg.value = await QRCode.toString(result.qrCode, {
-        type: 'svg',
-        margin: 1,
-        width: 240,
-        color: { dark: '#0b0d14', light: '#ffffff' }
-      })
+      // 直接把二维码矩阵渲染成 CSS 格子：不依赖 svg 注入 / 图片加载
+      const qr = QRCode.create(result.qrCode, { errorCorrectionLevel: 'M' })
+      qrSize.value = qr.modules.size
+      qrModules.value = Array.from(qr.modules.data, (v) => v === 1)
     }
-    if (!qrSvg.value) {
+    if (!qrSize.value) {
       error.value = '二维码生成失败，请稍后重试'
       return
     }
@@ -429,17 +428,27 @@ const qrCells = computed(() => {
               </div>
 
               <div class="vd-pay">
-                <div class="vd-qr" aria-hidden="true">
-                  <div v-if="qrSvg" class="vd-qr-svg" v-html="qrSvg" />
-                  <template v-else>
-                    <span
-                      v-for="(dark, index) in qrCells"
-                      :key="index"
-                      class="vd-qr-cell"
-                      :class="{ dark }"
-                    />
-                    <span class="vd-qr-center"><AppIcon name="gem" :size="15" /></span>
-                  </template>
+                <!-- 真实二维码：用 CSS grid 逐格渲染，不依赖 svg / 图片加载 -->
+                <div
+                  v-if="qrSize"
+                  class="vd-qr is-real"
+                  :style="{ gridTemplateColumns: `repeat(${qrSize}, 1fr)`, gridTemplateRows: `repeat(${qrSize}, 1fr)` }"
+                >
+                  <span
+                    v-for="(dark, index) in qrModules"
+                    :key="index"
+                    class="vd-qr-cell"
+                    :class="{ dark }"
+                  />
+                </div>
+                <div v-else class="vd-qr" aria-hidden="true">
+                  <span
+                    v-for="(dark, index) in qrCells"
+                    :key="index"
+                    class="vd-qr-cell"
+                    :class="{ dark }"
+                  />
+                  <span class="vd-qr-center"><AppIcon name="gem" :size="15" /></span>
                 </div>
                 <div class="vd-pay-side">
                   <template v-if="payMethod === 'ALIPAY'">
@@ -1248,5 +1257,19 @@ const qrCells = computed(() => {
   width: 100%;
   height: 100%;
   display: block;
+}
+</style>
+
+<style scoped>
+.vd-qr.is-real {
+  background: #fff;
+  padding: 8px;
+  gap: 1px;
+}
+.vd-qr.is-real .vd-qr-cell {
+  background: transparent;
+}
+.vd-qr.is-real .vd-qr-cell.dark {
+  background: #0b0d18;
 }
 </style>
