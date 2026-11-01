@@ -36,6 +36,7 @@ const error = ref('')
 const PAY_METHODS = [
   { value: 'MOCK', label: '模拟支付' },
   { value: 'ALIPAY', label: '支付宝支付' },
+  { value: 'COIN', label: '星币支付' },
   { value: 'WXPAY', label: '微信支付' }
 ]
 const payMethod = ref('MOCK')
@@ -225,6 +226,10 @@ async function confirmPay() {
     await startAlipay()
     return
   }
+  if (payMethod.value === 'COIN') {
+    await payWithCoins()
+    return
+  }
   error.value = ''
   paying.value = true
   try {
@@ -277,6 +282,27 @@ async function startAlipay() {
   }
 }
 
+/** 星币支付：后端直接扣币并置为已支付（1 元 = 100 星币） */
+async function payWithCoins() {
+  if (!order.value || paying.value) return
+  error.value = ''
+  paying.value = true
+  try {
+    const result = await vipApi.payOrder(order.value.id, 'COIN')
+    payResult.value = result
+    if (result?.vip) vip.applyStatus(result.vip)
+    step.value = 3
+    toast.success('星币支付成功，VIP 已生效')
+    emit('success', result)
+    userStore.fetchMe()
+    vip.fetchStatus()
+  } catch (e) {
+    error.value = e.message || '星币支付失败'
+    toast.error(error.value)
+  } finally {
+    paying.value = false
+  }
+}
 /** 轮询订单状态：支付宝支付完成后由异步回调改状态，这里最多等 2 分钟 */
 async function waitForPaid(orderId) {
   for (let i = 0; i < 40; i++) {

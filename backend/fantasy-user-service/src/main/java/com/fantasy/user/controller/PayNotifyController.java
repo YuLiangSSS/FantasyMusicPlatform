@@ -2,6 +2,7 @@ package com.fantasy.user.controller;
 
 import com.fantasy.user.pay.AlipayPayService;
 import com.fantasy.user.service.VipService;
+import com.fantasy.user.service.WalletService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -33,6 +34,7 @@ public class PayNotifyController {
 
     private final AlipayPayService alipayPayService;
     private final VipService vipService;
+    private final WalletService walletService;
 
     @PostMapping("/alipay/notify")
     public String alipayNotify(@RequestParam Map<String, String> params) {
@@ -56,7 +58,13 @@ public class PayNotifyController {
             log.warn("[支付宝回调] 金额格式异常：{}", params.get("total_amount"));
             return "failure";
         }
-        boolean applied = vipService.markPaidByAlipay(outTradeNo, tradeNo, amount);
+        // 订单号前缀区分业务：COIN=星币充值，VIP=会员订单
+        boolean applied;
+        if (outTradeNo != null && outTradeNo.startsWith("COIN")) {
+            applied = walletService.settleRecharge(outTradeNo, tradeNo);
+        } else {
+            applied = vipService.markPaidByAlipay(outTradeNo, tradeNo, amount);
+        }
         return applied ? "success" : "failure";
     }
 }

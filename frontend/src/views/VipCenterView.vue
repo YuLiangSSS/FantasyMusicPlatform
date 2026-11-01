@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
 import { vipApi } from '@/api/vip'
+import { walletApi } from '@/api/wallet'
 import { useVipStore } from '@/stores/vip'
 import { useUserStore } from '@/stores/user'
 import { useToastStore } from '@/stores/toast'
@@ -85,6 +86,96 @@ function orderStatusClass(status) {
   return String(status || '').toLowerCase()
 }
 
+/* -------------------------------------------------- 星币钱包 */
+const wallet = ref({ balance: 0, transactions: [], orders: [] })
+const walletLoading = ref(false)
+const rechargeYuan = ref(6)
+const withdrawCoins = ref(600)
+const withdrawChannel = ref('ALIPAY')
+const walletBusy = ref(false)
+
+const walletYuan = computed(() => (Number(wallet.value.balance || 0) / 100).toFixed(2))
+
+async function loadWallet() {
+  walletLoading.value = true
+  try {
+    const data = await walletApi.overview()
+    wallet.value = {
+      balance: Number(data?.balance || 0),
+      transactions: Array.isArray(data?.transactions) ? data.transactions : [],
+      orders: Array.isArray(data?.orders) ? data.orders : []
+    }
+  } catch {
+    // 未登录或接口异常时保持原值，页面其他部分照常可用
+  } finally {
+    walletLoading.value = false
+  }
+}
+
+/** 充值：支付宝走收银台；模拟通道直接到账（演示用） */
+async function doRecharge(method) {
+  if (walletBusy.value) return
+  const yuan = Number(rechargeYuan.value)
+  if (!Number.isFinite(yuan) || yuan <= 0) {
+    toast.error('请输入正确的充值金额')
+    return
+  }
+  const coins = Math.round(yuan * 100)
+  walletBusy.value = true
+  try {
+    const result = await walletApi.recharge(coins, method)
+    if (method === 'MOCK') {
+      toast.success(`充值成功，${coins} 星币已到账`)
+      await loadWallet()
+      return
+    }
+    if (result?.payUrl) {
+      window.open(result.payUrl, '_blank', 'noopener')
+      toast.success('已打开支付宝收银台，付款后星币自动到账')
+      await waitRechargeArrived(coins)
+      return
+    }
+    toast.error('未拿到支付地址，请稍后重试')
+  } catch (e) {
+    toast.error(e.message || '充值失败')
+  } finally {
+    walletBusy.value = false
+  }
+}
+
+/** 付款后轮询余额，最多等 2 分钟 */
+async function waitRechargeArrived(coins) {
+  const before = Number(wallet.value.balance || 0)
+  for (let i = 0; i < 40; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 3000))
+    await loadWallet()
+    if (Number(wallet.value.balance || 0) >= before + coins) {
+      toast.success(`充值成功，${coins} 星币已到账`)
+      return
+    }
+  }
+  toast.error('还没收到充值结果，稍后在流水里确认')
+}
+
+/** 提现申请：立即扣星币，等所选渠道打款 */
+async function doWithdraw() {
+  if (walletBusy.value) return
+  const coins = Number(withdrawCoins.value)
+  if (!Number.isFinite(coins) || coins <= 0) {
+    toast.error('请输入正确的提现星币数')
+    return
+  }
+  walletBusy.value = true
+  try {
+    await walletApi.withdraw(coins, withdrawChannel.value)
+    toast.success('提现申请已提交，等待平台打款')
+    await loadWallet()
+  } catch (e) {
+    toast.error(e.message || '提现失败')
+  } finally {
+    walletBusy.value = false
+  }
+}
 async function loadOrders() {
   ordersLoading.value = true
   try {
@@ -110,9 +201,11 @@ async function cancelOrder(item) {
     await vipApi.cancelOrder(item.id)
     toast.success('订单已取消')
     await loadOrders()
+    await loadWallet()
   } catch (e) {
     toast.error(e.message || '取消失败，请稍后重试')
     await loadOrders()
+    await loadWallet()
   } finally {
     cancellingId.value = 0
   }
@@ -125,6 +218,7 @@ async function loadAll() {
     const [status] = await Promise.all([vip.fetchStatus(), vip.fetchPlans()])
     if (!status) error.value = 'VIP 状态加载失败，请检查登录状态或网络后重试'
     await loadOrders()
+    await loadWallet()
   } finally {
     loading.value = false
   }
@@ -1189,4 +1283,21 @@ function notifyTester() {
   opacity: 0.6;
   cursor: not-allowed;
 }
+</style>
+
+<style scoped>
+.wallet-card { padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; }
+.wallet-balance { display: flex; align-items: baseline; gap: 10px; }
+.wallet-coin { color: #f0c878; font-size: 20px; }
+.wallet-balance strong { font-size: 30px; color: #f0c878; }
+.wallet-balance em { font-style: normal; opacity: 0.7; font-size: 13px; }
+.wallet-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; }
+.wallet-input { width: 96px; padding: 6px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.18); background: rgba(255,255,255,0.04); color: inherit; }
+.wallet-select { padding: 6px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.18); background: rgba(0,0,0,0.3); color: inherit; }
+.wallet-unit { opacity: 0.6; font-size: 12px; }
+.wallet-tx { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.wallet-tx li { display: flex; gap: 10px; font-size: 13px; align-items: center; }
+.wallet-tx em { font-style: normal; opacity: 0.85; }
+.wallet-tx em.plus { color: #6ee7a8; }
+.wallet-time { margin-left: auto; opacity: 0.45; font-size: 12px; }
 </style>

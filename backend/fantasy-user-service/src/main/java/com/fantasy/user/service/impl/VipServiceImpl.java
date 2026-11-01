@@ -17,6 +17,7 @@ import com.fantasy.user.mapper.UserMapper;
 import com.fantasy.user.mapper.VipOrderMapper;
 import com.fantasy.user.pay.AlipayPayService;
 import com.fantasy.user.service.VipService;
+import com.fantasy.user.service.WalletService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -58,6 +59,8 @@ public class VipServiceImpl implements VipService {
     private static final String PAY_METHOD_ALIPAY = "ALIPAY";
     /** 微信支付（APIv3 Native，需要商户号） */
     private static final String PAY_METHOD_WXPAY = "WXPAY";
+    /** 星币（平台代币，1 元 = 100 星币） */
+    private static final String PAY_METHOD_COIN = "COIN";
     /** 支付通道不可用 */
     private static final int CODE_PAY_CHANNEL_UNAVAILABLE = 4007;
 
@@ -103,6 +106,7 @@ public class VipServiceImpl implements VipService {
     private final VipOrderMapper vipOrderMapper;
     private final AlipayPayService alipayPayService;
     private final PayProperties payProperties;
+    private final WalletService walletService;
 
     @Override
     public List<VipPlanVO> listPlans() {
@@ -151,6 +155,9 @@ public class VipServiceImpl implements VipService {
     @Transactional(rollbackFor = Exception.class)
     public VipPayResultVO payOrder(Long userId, Long orderId, String method) {
         String channel = normalizePayMethod(method);
+        if (PAY_METHOD_COIN.equals(channel)) {
+            return payWithCoins(userId, orderId);
+        }
         if (PAY_METHOD_ALIPAY.equals(channel) && alipayPayService.isEnabled()) {
             return startAlipayPay(userId, orderId);
         }
@@ -240,13 +247,60 @@ public class VipServiceImpl implements VipService {
         return toOrderVO(order);
     }
 
+    /** 用星币支付 VIP 订单：扣币 + 置已支付 + 延长会员，全部在一个事务里 */
+    @Transactional(rollbackFor = Exception.class)
+    public VipPayResultVO payWithCoins(Long userId, Long orderId) {
+        requireUser(userId);
+        VipOrder order = vipOrderMapper.selectById(orderId);
+        if (order == null) {
+            throw new BizException(CODE_ORDER_NOT_FOUND, "订单不存在");
+        }
+        if (!userId.equals(order.getUserId())) {
+            throw new BizException(CODE_ORDER_NOT_OWNER, "无权操作该订单");
+        }
+        if (ORDER_STATUS_PAID.equals(order.getStatus())) {
+            throw new BizException(CODE_ORDER_ALREADY_PAID, "订单已支付，请勿重复支付");
+        }
+        if (!ORDER_STATUS_PENDING.equals(order.getStatus())) {
+            throw new BizException(CODE_ORDER_STATUS_INVALID, "订单已取消或状态异常，无法支付");
+        }
+        long coins = order.getPrice() == null ? 0L
+                : order.getPrice().multiply(BigDecimal.valueOf(WalletService.COINS_PER_YUAN)).longValue();
+        // 先扣币（原子），余额不足直接失败
+        if (!walletService.spend(userId, coins, order.getOrderNo(), "购买 " + order.getPlanName())) {
+            throw new BizException(4008, "星币余额不足，请先充值");
+        }
+        LocalDateTime now = LocalDateTime.now();
+        int updated = vipOrderMapper.update(null, new LambdaUpdateWrapper<VipOrder>()
+                .eq(VipOrder::getId, order.getId())
+                .eq(VipOrder::getStatus, ORDER_STATUS_PENDING)
+                .set(VipOrder::getStatus, ORDER_STATUS_PAID)
+                .set(VipOrder::getPayMethod, PAY_METHOD_COIN)
+                .set(VipOrder::getPayTime, now));
+        if (updated == 0) {
+            throw new BizException(CODE_ORDER_ALREADY_PAID, "订单已支付，请勿重复支付");
+        }
+        userMapper.extendVip(userId, order.getDays());
+        User latest = requireUser(userId);
+        log.info("[VIP 星币支付成功] userId={} orderNo={} coins={} days={}",
+                userId, order.getOrderNo(), coins, order.getDays());
+
+        VipPayResultVO result = new VipPayResultVO();
+        result.setOrderId(order.getId());
+        result.setOrderNo(order.getOrderNo());
+        result.setStatus(ORDER_STATUS_PAID);
+        result.setPayMethod(PAY_METHOD_COIN);
+        result.setPayTime(now);
+        result.setVip(toStatusVO(latest));
+        return result;
+    }
     /** 支付方式归一化：未知值一律按 MOCK 处理，避免前端传错参数把订单卡死 */
     private static String normalizePayMethod(String method) {
         if (!StringUtils.hasText(method)) {
             return PAY_METHOD_MOCK;
         }
         String value = method.trim().toUpperCase();
-        if (PAY_METHOD_ALIPAY.equals(value) || PAY_METHOD_WXPAY.equals(value)) {
+        if (PAY_METHOD_ALIPAY.equals(value) || PAY_METHOD_WXPAY.equals(value) || PAY_METHOD_COIN.equals(value)) {
             return value;
         }
         return PAY_METHOD_MOCK;
