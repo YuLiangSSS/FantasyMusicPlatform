@@ -39,10 +39,10 @@ const PAY_METHODS = [
   { value: 'WXPAY', label: '微信支付' }
 ]
 const payMethod = ref('MOCK')
-const payButtonText = computed(() => (payMethod.value === 'MOCK' ? '完成支付' : '生成支付二维码'))
+const payButtonText = computed(() => (payMethod.value === 'MOCK' ? '完成支付' : qrSvg.value ? '刷新二维码' : '生成支付二维码'))
 const payBusyText = computed(() => (payMethod.value === 'ALIPAY' ? '等待支付…' : '支付中…'))
 /** 支付宝二维码（data URL）与收银台链接；MOCK 时都为空 */
-const qrImage = ref('')
+const qrSvg = ref('')
 const payLink = ref('')
 /** 是否是支付宝官方付款码（NATIVE）；false 表示只是收银台链接的降级二维码 */
 const qrNative = ref(false)
@@ -141,12 +141,18 @@ function close() {
 
 /** 换个支付方式或关掉弹窗时，把上一张二维码和收银台链接清掉，避免误扫旧码 */
 function resetPayArtifacts() {
-  qrImage.value = ''
+  qrSvg.value = ''
   payLink.value = ''
   qrNative.value = false
 }
 
-watch(payMethod, () => resetPayArtifacts())
+watch(payMethod, async () => {
+  resetPayArtifacts()
+  // 停在支付步骤时切换通道，支付宝也自动出码
+  if (step.value === 2 && payMethod.value === 'ALIPAY' && order.value) {
+    await startAlipay()
+  }
+})
 
 /** 在电脑上打开支付宝收银台（扫码不方便时用） */
 function openCashier() {
@@ -182,6 +188,10 @@ async function createOrder() {
     order.value = await vipApi.createOrder(selectedPlan.value.id)
     resetPayArtifacts()
     step.value = 2
+    // 支付宝：进入这一步就自动出二维码，不用用户再点一次
+    if (payMethod.value === 'ALIPAY') {
+      await startAlipay()
+    }
   } catch (e) {
     error.value = e.message || '创建订单失败，请稍后再试'
     toast.error(error.value)
@@ -192,28 +202,19 @@ async function createOrder() {
 
 /** 步骤 2 → 3：按所选通道支付
  *  - MOCK   ：后端直接置为已支付
- *  - ALIPAY ：后端返回带签名的支付链接，这里打开新窗口并在后台轮询订单状态
+ *  - ALIPAY ：自动向后端要一个支付二维码并开始轮询（不需要用户再点一次）
  *  - WXPAY  ：需要商户号，后端未配置时返回 4007（提示用支付宝或模拟）
  */
 async function confirmPay() {
   if (!order.value || paying.value) return
+  if (payMethod.value === 'ALIPAY') {
+    await startAlipay()
+    return
+  }
   error.value = ''
   paying.value = true
   try {
     const result = await vipApi.payOrder(order.value.id, payMethod.value)
-    if (result?.payUrl) {
-      payLink.value = result.payUrl
-      qrNative.value = result.qrMode === 'NATIVE'
-      // 二维码内容优先用当面付 qr_code，拿不到就用收银台链接（手机扫码同样能打开）
-      qrImage.value = await QRCode.toDataURL(result.qrCode || result.payUrl, {
-        width: 240,
-        margin: 1,
-        color: { dark: '#0b0d14', light: '#ffffff' }
-      })
-      toast.success('二维码已生成，用支付宝 App 扫码支付')
-      await waitForPaid(order.value.id)
-      return
-    }
     payResult.value = result
     if (result?.vip) vip.applyStatus(result.vip)
     step.value = 3
@@ -224,6 +225,41 @@ async function confirmPay() {
     vip.fetchStatus()
   } catch (e) {
     error.value = e.message || '支付失败，请重试'
+    toast.error(error.value)
+  } finally {
+    paying.value = false
+  }
+}
+
+/**
+ * 支付宝：向后端要支付内容 → 渲染二维码 → 轮询等待异步回调。
+ * 进入「支付」这一步时会自动调用一次，不需要用户手动点按钮。
+ */
+async function startAlipay() {
+  if (!order.value || paying.value) return
+  error.value = ''
+  paying.value = true
+  try {
+    const result = await vipApi.payOrder(order.value.id, 'ALIPAY')
+    payLink.value = result?.payUrl || ''
+    qrNative.value = result?.qrMode === 'NATIVE'
+    if (result?.qrCode) {
+      // 用 SVG 渲染：不依赖图片加载，深色背景下也清晰
+      qrSvg.value = await QRCode.toString(result.qrCode, {
+        type: 'svg',
+        margin: 1,
+        width: 240,
+        color: { dark: '#0b0d14', light: '#ffffff' }
+      })
+    }
+    if (!qrSvg.value) {
+      error.value = '二维码生成失败，请稍后重试'
+      return
+    }
+    toast.success(qrNative.value ? '二维码已生成，用支付宝 App 扫码支付' : '二维码已生成')
+    await waitForPaid(order.value.id)
+  } catch (e) {
+    error.value = e.message || '发起支付宝支付失败'
     toast.error(error.value)
   } finally {
     paying.value = false
@@ -394,7 +430,7 @@ const qrCells = computed(() => {
 
               <div class="vd-pay">
                 <div class="vd-qr" aria-hidden="true">
-                  <img v-if="qrImage" class="vd-qr-img" :src="qrImage" alt="支付二维码" />
+                  <div v-if="qrSvg" class="vd-qr-svg" v-html="qrSvg" />
                   <template v-else>
                     <span
                       v-for="(dark, index) in qrCells"
@@ -1194,5 +1230,23 @@ const qrCells = computed(() => {
   font-size: 13px;
   text-decoration: underline;
   cursor: pointer;
+}
+</style>
+
+<style scoped>
+.vd-qr-svg {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #fff;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.vd-qr-svg :deep(svg) {
+  width: 100%;
+  height: 100%;
+  display: block;
 }
 </style>
