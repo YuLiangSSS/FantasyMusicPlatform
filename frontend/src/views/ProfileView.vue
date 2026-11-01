@@ -320,7 +320,7 @@ onMounted(async () => {
               <AppIcon name="camera" :size="20" />
               <em>{{ uploading ? '上传中…' : '更换头像' }}</em>
             </span>
-            <input ref="fileInput" type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden @change="onFileChange" />
+            <input id="avatar-file" name="avatar" ref="fileInput" type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden @change="onFileChange" />
           </div>
 
           <div class="card-name-row">
@@ -371,24 +371,24 @@ onMounted(async () => {
 
             <div class="form-grid">
               <div class="field">
-                <label class="field-label">昵称</label>
-                <input v-model="form.nickname" class="input" maxlength="20" placeholder="展示在主页的名字" />
+                <label class="field-label" for="profile-nickname">昵称</label>
+                <input id="profile-nickname" name="nickname" v-model="form.nickname" class="input" maxlength="20" placeholder="展示在主页的名字" />
               </div>
               <div class="field">
-                <label class="field-label">性别</label>
-                <select v-model="form.gender" class="input">
+                <label class="field-label" for="profile-gender">性别</label>
+                <select id="profile-gender" name="gender" v-model="form.gender" class="input">
                   <option value="UNKNOWN">保密</option>
                   <option value="MALE">男</option>
                   <option value="FEMALE">女</option>
                 </select>
               </div>
               <div class="field full">
-                <label class="field-label">个性签名</label>
-                <textarea v-model="form.signature" class="input" rows="2" maxlength="200" placeholder="一句话介绍自己" />
+                <label class="field-label" for="profile-signature">个性签名</label>
+                <textarea id="profile-signature" name="signature" v-model="form.signature" class="input" rows="2" maxlength="200" placeholder="一句话介绍自己" />
               </div>
               <div class="field">
-                <label class="field-label">生日</label>
-                <input v-model="form.birthday" class="input" type="date" />
+                <label class="field-label" for="profile-birthday">生日</label>
+                <input id="profile-birthday" name="birthday" v-model="form.birthday" class="input" type="date" />
               </div>
             </div>
 
@@ -473,18 +473,18 @@ onMounted(async () => {
                 <a v-if="rechargeQr.payUrl" :href="rechargeQr.payUrl" target="_blank" rel="noopener">在电脑上打开收银台</a>
               </div>
             </div>            <div class="wallet-row">
-              <label>充值</label>
-              <input v-model.number="rechargeYuan" type="number" min="0.01" step="1" class="wallet-input" />
+              <label for="wallet-recharge-yuan">充值</label>
+              <input id="wallet-recharge-yuan" name="rechargeYuan" v-model.number="rechargeYuan" type="number" min="0.01" step="1" class="wallet-input" />
               <span class="wallet-unit">元（={{ Math.round((Number(rechargeYuan) || 0) * 100) }} 星币）</span>
               <button class="btn btn-primary btn-sm" :disabled="walletBusy" @click="doRecharge('ALIPAY')">支付宝</button>
               <button class="btn btn-ghost btn-sm" :disabled="walletBusy" @click="doRecharge('MOCK')">模拟</button>
               <button class="btn btn-ghost btn-sm" disabled title="需要微信支付商户号，暂未开通">微信</button>
             </div>
             <div class="wallet-row">
-              <label>提现</label>
-              <input v-model.number="withdrawCoins" type="number" min="1" step="100" class="wallet-input" />
+              <label for="wallet-withdraw-coins">提现</label>
+              <input id="wallet-withdraw-coins" name="withdrawCoins" v-model.number="withdrawCoins" type="number" min="1" step="100" class="wallet-input" />
               <span class="wallet-unit">星币（≈¥{{ (Math.max(Number(withdrawCoins) || 0, 0) / 100).toFixed(2) }}）</span>
-              <select v-model="withdrawChannel" class="wallet-select">
+              <select id="wallet-withdraw-channel" name="withdrawChannel" v-model="withdrawChannel" class="wallet-select">
                 <option value="ALIPAY">提到支付宝</option>
                 <option value="WXPAY">提到微信</option>
               </select>
@@ -573,10 +573,12 @@ onMounted(async () => {
 
             <div class="tester-body">
               <div class="tester-field">
-                <label class="field-label">续费天数（1 - 3650）</label>
+                <label class="field-label" for="tester-renew-days">续费天数（1 - 3650）</label>
                 <div class="tester-input-line">
                   <input
-                    v-model.number="testerDays"
+                  id="tester-renew-days"
+                  name="testerRenewDays"
+                  v-model.number="testerDays"
                     class="input tester-input"
                     type="number"
                     inputmode="numeric"
