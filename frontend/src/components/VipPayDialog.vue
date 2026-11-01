@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import QRCode from 'qrcode'
 import { vipApi } from '@/api/vip'
+import { walletApi } from '@/api/wallet'
 import { useVipStore } from '@/stores/vip'
 import { useUserStore } from '@/stores/user'
 import { useToastStore } from '@/stores/toast'
@@ -34,15 +35,14 @@ const error = ref('')
 
 /** 支付方式：默认模拟（演示环境一定可用），可选支付宝沙箱；微信支付需要商户号，暂列出来但不建议选 */
 const PAY_METHODS = [
-  { value: 'MOCK', label: '模拟支付' },
-  { value: 'ALIPAY', label: '支付宝支付' },
-  { value: 'COIN', label: '星币支付' },
-  { value: 'WXPAY', label: '微信支付' }
+  { value: 'COIN', label: '星币支付' }
 ]
-const payMethod = ref('MOCK')
-const payButtonText = computed(() => (payMethod.value === 'MOCK' ? '完成支付' : qrSize.value ? '刷新二维码' : '生成支付二维码'))
-const payBusyText = computed(() => (payMethod.value === 'ALIPAY' ? '等待支付…' : '支付中…'))
+const payMethod = ref('COIN')
+const payButtonText = computed(() => (orderCoins.value ? '确认支付 ' + orderCoins.value + ' 星币' : '确认支付'))
+const payBusyText = computed(() => '支付中…')
 /** 支付宝二维码（data URL）与收银台链接；MOCK 时都为空 */
+const orderCoins = computed(() => Math.round((Number(orderPrice.value) || 0) * 100))
+const walletBalance = ref(0)
 const qrSize = ref(0)
 const qrModules = ref([])
 const payLink = ref('')
@@ -110,8 +110,18 @@ function resetSteps() {
   error.value = ''
 }
 
+async function loadWalletBalance() {
+  try {
+    const data = await walletApi.overview()
+    walletBalance.value = Number(data?.balance || 0)
+  } catch {
+    walletBalance.value = 0
+  }
+}
+
 async function prepare() {
   resetSteps()
+  await loadWalletBalance()
   // 从「最近订单 → 继续支付」进来：直接带着待支付订单进支付步骤
   const resume = vip.resumeOrder
   if (resume) {
@@ -293,6 +303,7 @@ async function payWithCoins() {
     if (result?.vip) vip.applyStatus(result.vip)
     step.value = 3
     toast.success('星币支付成功，VIP 已生效')
+    await loadWalletBalance()
     emit('success', result)
     userStore.fetchMe()
     vip.fetchStatus()
@@ -465,61 +476,18 @@ const qrCells = computed(() => {
                 </div>
               </div>
 
-              <div class="vd-pay">
-                <!-- 真实二维码：用 CSS grid 逐格渲染，不依赖 svg / 图片加载 -->
-                <div
-                  v-if="qrSize"
-                  class="vd-qr is-real"
-                  :style="{ gridTemplateColumns: `repeat(${qrSize}, 1fr)`, gridTemplateRows: `repeat(${qrSize}, 1fr)` }"
-                >
-                  <span
-                    v-for="(dark, index) in qrModules"
-                    :key="index"
-                    class="vd-qr-cell"
-                    :class="{ dark }"
-                  />
+              <div class="vd-coin">
+                <div class="vd-coin-row">
+                  <span>应付</span>
+                  <strong class="amount">{{ orderCoins }} 星币</strong>
                 </div>
-                <div v-else class="vd-qr" aria-hidden="true">
-                  <span
-                    v-for="(dark, index) in qrCells"
-                    :key="index"
-                    class="vd-qr-cell"
-                    :class="{ dark }"
-                  />
-                  <span class="vd-qr-center"><AppIcon name="gem" :size="15" /></span>
+                <div class="vd-coin-row">
+                  <span>当前余额</span>
+                  <strong>{{ walletBalance }} 星币</strong>
                 </div>
-                <div class="vd-pay-side">
-                  <template v-if="payMethod === 'ALIPAY'">
-                    <template v-if="qrNative">
-                      <p class="vd-pay-tip">用支付宝 App 扫码支付</p>
-                      <p class="vd-pay-note">
-                        扫码后按提示付款，支付完成本页会自动变成「支付成功」。
-                      </p>
-                    </template>
-                    <template v-else>
-                      <p class="vd-pay-tip">支付宝通道未生效</p>
-                      <p class="vd-pay-note">
-                        当前二维码只是收银台网页链接（沙箱应用的「应用公钥」还没保存生效，支付宝侧验签不通过）。
-                        请先点「在电脑上打开收银台」试一下，或改用「模拟支付」完成演示。
-                      </p>
-                    </template>
-                    <button v-if="payLink" class="vd-pay-link" @click="openCashier">在电脑上打开收银台</button>
-                    <span class="vd-pay-safe">
-                      <AppIcon name="shield" :size="13" />
-                      演示环境 · 不扣真钱
-                    </span>
-                  </template>
-                  <template v-else>
-                    <p class="vd-pay-tip">扫码完成支付</p>
-                    <p class="vd-pay-note">
-                      二维码由 CSS 方块矩阵绘制，仅为演示占位图形。点击「完成支付」即视为支付成功。
-                    </p>
-                    <span class="vd-pay-safe">
-                      <AppIcon name="shield" :size="13" />
-                      模拟支付 · 不扣款
-                    </span>
-                  </template>
-                </div>
+                <p class="vd-coin-note">
+                  1 元 = 100 星币。余额不足请到「个人中心 → 星币钱包」充值，充值支持支付宝/微信。
+                </p>
               </div>
             </template>
 

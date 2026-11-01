@@ -154,156 +154,13 @@ public class VipServiceImpl implements VipService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public VipPayResultVO payOrder(Long userId, Long orderId, String method) {
+        // 会员只能通过星币购买：人民币侧（支付宝/微信）只用于充值星币，不再直接付会员
         String channel = normalizePayMethod(method);
-        if (PAY_METHOD_COIN.equals(channel)) {
-            return payWithCoins(userId, orderId);
-        }
-        if (PAY_METHOD_ALIPAY.equals(channel) && alipayPayService.isEnabled()) {
-            return startAlipayPay(userId, orderId);
-        }
-        if (PAY_METHOD_WXPAY.equals(channel)) {
-            if (payProperties.getWxpay().isEnabled()) {
-                throw new BizException(CODE_PAY_CHANNEL_UNAVAILABLE,
-                        "微信支付通道尚未接入完成（需要商户号 + APIv3 密钥 + 商户证书），请先用支付宝沙箱或模拟支付");
-            }
+        if (!PAY_METHOD_COIN.equals(channel)) {
             throw new BizException(CODE_PAY_CHANNEL_UNAVAILABLE,
-                    "微信支付未配置：需要你己方的微信支付商户号、APIv3 密钥与商户证书后才能收款，当前请使用支付宝沙箱或模拟支付");
+                    "会员仅支持星币支付，请先在「个人中心 - 星币钱包」充值星币");
         }
-        if (PAY_METHOD_ALIPAY.equals(channel)) {
-            // 配了支付宝但环境变量没给全：不阻断演示，退回模拟支付
-            log.warn("[VIP 支付] 支付宝通道未配置（缺少 appId/私钥/支付宝公钥），已回退为模拟支付");
-        }
-        requireUser(userId);
-        VipOrder order = vipOrderMapper.selectById(orderId);
-        if (order == null) {
-            throw new BizException(CODE_ORDER_NOT_FOUND, "订单不存在");
-        }
-        if (!userId.equals(order.getUserId())) {
-            throw new BizException(CODE_ORDER_NOT_OWNER, "无权操作该订单");
-        }
-        if (ORDER_STATUS_PAID.equals(order.getStatus())) {
-            throw new BizException(CODE_ORDER_ALREADY_PAID, "订单已支付，请勿重复支付");
-        }
-        if (!ORDER_STATUS_PENDING.equals(order.getStatus())) {
-            throw new BizException(CODE_ORDER_STATUS_INVALID, "订单已取消或状态异常，无法支付");
-        }
-
-        LocalDateTime now = LocalDateTime.now();
-        // 条件更新兜底并发重复支付：只有仍为 PENDING 的订单才能被支付成功
-        int updated = vipOrderMapper.update(null, new LambdaUpdateWrapper<VipOrder>()
-                .eq(VipOrder::getId, order.getId())
-                .eq(VipOrder::getStatus, ORDER_STATUS_PENDING)
-                .set(VipOrder::getStatus, ORDER_STATUS_PAID)
-                .set(VipOrder::getPayMethod, PAY_METHOD_MOCK)
-                .set(VipOrder::getPayTime, now));
-        if (updated == 0) {
-            throw new BizException(CODE_ORDER_ALREADY_PAID, "订单已支付，请勿重复支付");
-        }
-
-        // VIP 到期时间 = max(now, 原有效期(仅原会员且未过期时)) + days，
-        // 用一条原子 UPDATE 完成：并发支付两笔订单时不会互相覆盖掉对方的天数
-        if (userMapper.extendVip(userId, order.getDays()) == 0) {
-            throw BizException.of(ErrorCode.USER_NOT_FOUND);
-        }
-        User latest = requireUser(userId);
-        log.info("[VIP 模拟支付成功] userId={} orderNo={} days={} vipExpireTime={}",
-                userId, order.getOrderNo(), order.getDays(), latest.getVipExpireTime());
-
-        VipPayResultVO result = new VipPayResultVO();
-        result.setOrderId(order.getId());
-        result.setOrderNo(order.getOrderNo());
-        result.setStatus(ORDER_STATUS_PAID);
-        result.setPayTime(now);
-        result.setVip(toStatusVO(latest));
-        return result;
-    }
-
-    @Override
-    @Transactional(rollbackFor = Exception.class)
-    public VipOrderVO cancelOrder(Long userId, Long orderId) {
-        requireUser(userId);
-        VipOrder order = vipOrderMapper.selectById(orderId);
-        if (order == null) {
-            throw new BizException(CODE_ORDER_NOT_FOUND, "订单不存在");
-        }
-        if (!userId.equals(order.getUserId())) {
-            throw new BizException(CODE_ORDER_NOT_OWNER, "无权操作该订单");
-        }
-        if (ORDER_STATUS_PAID.equals(order.getStatus())) {
-            throw new BizException(CODE_ORDER_ALREADY_PAID, "订单已支付，无法取消");
-        }
-        if (!ORDER_STATUS_PENDING.equals(order.getStatus())) {
-            throw new BizException(CODE_ORDER_STATUS_INVALID, "订单已取消或状态异常");
-        }
-        int updated = vipOrderMapper.update(null, new LambdaUpdateWrapper<VipOrder>()
-                .eq(VipOrder::getId, order.getId())
-                .eq(VipOrder::getStatus, ORDER_STATUS_PENDING)
-                .set(VipOrder::getStatus, ORDER_STATUS_CANCELLED));
-        if (updated == 0) {
-            throw new BizException(CODE_ORDER_STATUS_INVALID, "订单状态已变化，请刷新后重试");
-        }
-        log.info("[VIP 订单取消] userId={} orderNo={}", userId, order.getOrderNo());
-        order.setStatus(ORDER_STATUS_CANCELLED);
-        return toOrderVO(order);
-    }
-
-    /** 用星币支付 VIP 订单：扣币 + 置已支付 + 延长会员，全部在一个事务里 */
-    @Transactional(rollbackFor = Exception.class)
-    public VipPayResultVO payWithCoins(Long userId, Long orderId) {
-        requireUser(userId);
-        VipOrder order = vipOrderMapper.selectById(orderId);
-        if (order == null) {
-            throw new BizException(CODE_ORDER_NOT_FOUND, "订单不存在");
-        }
-        if (!userId.equals(order.getUserId())) {
-            throw new BizException(CODE_ORDER_NOT_OWNER, "无权操作该订单");
-        }
-        if (ORDER_STATUS_PAID.equals(order.getStatus())) {
-            throw new BizException(CODE_ORDER_ALREADY_PAID, "订单已支付，请勿重复支付");
-        }
-        if (!ORDER_STATUS_PENDING.equals(order.getStatus())) {
-            throw new BizException(CODE_ORDER_STATUS_INVALID, "订单已取消或状态异常，无法支付");
-        }
-        long coins = order.getPrice() == null ? 0L
-                : order.getPrice().multiply(BigDecimal.valueOf(WalletService.COINS_PER_YUAN)).longValue();
-        // 先扣币（原子），余额不足直接失败
-        if (!walletService.spend(userId, coins, order.getOrderNo(), "购买 " + order.getPlanName())) {
-            throw new BizException(4008, "星币余额不足，请先充值");
-        }
-        LocalDateTime now = LocalDateTime.now();
-        int updated = vipOrderMapper.update(null, new LambdaUpdateWrapper<VipOrder>()
-                .eq(VipOrder::getId, order.getId())
-                .eq(VipOrder::getStatus, ORDER_STATUS_PENDING)
-                .set(VipOrder::getStatus, ORDER_STATUS_PAID)
-                .set(VipOrder::getPayMethod, PAY_METHOD_COIN)
-                .set(VipOrder::getPayTime, now));
-        if (updated == 0) {
-            throw new BizException(CODE_ORDER_ALREADY_PAID, "订单已支付，请勿重复支付");
-        }
-        userMapper.extendVip(userId, order.getDays());
-        User latest = requireUser(userId);
-        log.info("[VIP 星币支付成功] userId={} orderNo={} coins={} days={}",
-                userId, order.getOrderNo(), coins, order.getDays());
-
-        VipPayResultVO result = new VipPayResultVO();
-        result.setOrderId(order.getId());
-        result.setOrderNo(order.getOrderNo());
-        result.setStatus(ORDER_STATUS_PAID);
-        result.setPayMethod(PAY_METHOD_COIN);
-        result.setPayTime(now);
-        result.setVip(toStatusVO(latest));
-        return result;
-    }
-    /** 支付方式归一化：未知值一律按 MOCK 处理，避免前端传错参数把订单卡死 */
-    private static String normalizePayMethod(String method) {
-        if (!StringUtils.hasText(method)) {
-            return PAY_METHOD_MOCK;
-        }
-        String value = method.trim().toUpperCase();
-        if (PAY_METHOD_ALIPAY.equals(value) || PAY_METHOD_WXPAY.equals(value) || PAY_METHOD_COIN.equals(value)) {
-            return value;
-        }
-        return PAY_METHOD_MOCK;
+        return payWithCoins(userId, orderId);
     }
 
     /** 支付宝：生成跳转链接，订单保持 PENDING，等异步回调确认后再改状态 */
@@ -389,6 +246,92 @@ public class VipServiceImpl implements VipService {
         return true;
     }
 
+    /** 支付方式归一化：未知值一律按 MOCK 处理（会员现在只接受 COIN，其余会被拒绝） */
+    private static String normalizePayMethod(String method) {
+        if (!StringUtils.hasText(method)) {
+            return PAY_METHOD_MOCK;
+        }
+        String value = method.trim().toUpperCase();
+        if (PAY_METHOD_ALIPAY.equals(value) || PAY_METHOD_WXPAY.equals(value) || PAY_METHOD_COIN.equals(value)) {
+            return value;
+        }
+        return PAY_METHOD_MOCK;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public VipOrderVO cancelOrder(Long userId, Long orderId) {
+        requireUser(userId);
+        VipOrder order = vipOrderMapper.selectById(orderId);
+        if (order == null) {
+            throw new BizException(CODE_ORDER_NOT_FOUND, "订单不存在");
+        }
+        if (!userId.equals(order.getUserId())) {
+            throw new BizException(CODE_ORDER_NOT_OWNER, "无权操作该订单");
+        }
+        if (ORDER_STATUS_PAID.equals(order.getStatus())) {
+            throw new BizException(CODE_ORDER_ALREADY_PAID, "订单已支付，无法取消");
+        }
+        if (!ORDER_STATUS_PENDING.equals(order.getStatus())) {
+            throw new BizException(CODE_ORDER_STATUS_INVALID, "订单已取消或状态异常");
+        }
+        int updated = vipOrderMapper.update(null, new LambdaUpdateWrapper<VipOrder>()
+                .eq(VipOrder::getId, order.getId())
+                .eq(VipOrder::getStatus, ORDER_STATUS_PENDING)
+                .set(VipOrder::getStatus, ORDER_STATUS_CANCELLED));
+        if (updated == 0) {
+            throw new BizException(CODE_ORDER_STATUS_INVALID, "订单状态已变化，请刷新后重试");
+        }
+        log.info("[VIP 订单取消] userId={} orderNo={}", userId, order.getOrderNo());
+        order.setStatus(ORDER_STATUS_CANCELLED);
+        return toOrderVO(order);
+    }
+    /** 用星币支付 VIP 订单：扣币 + 置已支付 + 延长会员，全部在一个事务里（币数 = 金额 × 100） */
+    @Transactional(rollbackFor = Exception.class)
+    public VipPayResultVO payWithCoins(Long userId, Long orderId) {
+        requireUser(userId);
+        VipOrder order = vipOrderMapper.selectById(orderId);
+        if (order == null) {
+            throw new BizException(CODE_ORDER_NOT_FOUND, "订单不存在");
+        }
+        if (!userId.equals(order.getUserId())) {
+            throw new BizException(CODE_ORDER_NOT_OWNER, "无权操作该订单");
+        }
+        if (ORDER_STATUS_PAID.equals(order.getStatus())) {
+            throw new BizException(CODE_ORDER_ALREADY_PAID, "订单已支付，请勿重复支付");
+        }
+        if (!ORDER_STATUS_PENDING.equals(order.getStatus())) {
+            throw new BizException(CODE_ORDER_STATUS_INVALID, "订单已取消或状态异常，无法支付");
+        }
+        long coins = order.getPrice() == null ? 0L
+                : order.getPrice().multiply(BigDecimal.valueOf(WalletService.COINS_PER_YUAN)).longValue();
+        if (!walletService.spend(userId, coins, order.getOrderNo(), "购买 " + order.getPlanName())) {
+            throw new BizException(4008, "星币余额不足，请先到「个人中心 - 星币钱包」充值");
+        }
+        LocalDateTime now = LocalDateTime.now();
+        int updated = vipOrderMapper.update(null, new LambdaUpdateWrapper<VipOrder>()
+                .eq(VipOrder::getId, order.getId())
+                .eq(VipOrder::getStatus, ORDER_STATUS_PENDING)
+                .set(VipOrder::getStatus, ORDER_STATUS_PAID)
+                .set(VipOrder::getPayMethod, PAY_METHOD_COIN)
+                .set(VipOrder::getPayTime, now));
+        if (updated == 0) {
+            throw new BizException(CODE_ORDER_ALREADY_PAID, "订单已支付，请勿重复支付");
+        }
+        userMapper.extendVip(userId, order.getDays());
+        User latest = requireUser(userId);
+        log.info("[VIP 星币支付成功] userId={} orderNo={} coins={} days={}",
+                userId, order.getOrderNo(), coins, order.getDays());
+
+        VipPayResultVO result = new VipPayResultVO();
+        result.setOrderId(order.getId());
+        result.setOrderNo(order.getOrderNo());
+        result.setStatus(ORDER_STATUS_PAID);
+        result.setPayMethod(PAY_METHOD_COIN);
+        result.setPayTime(now);
+        result.setVip(toStatusVO(latest));
+        return result;
+    }
     @Override
     public List<VipOrderVO> recentOrders(Long userId, Integer limit) {
         int size = (limit == null || limit < 1) ? DEFAULT_ORDER_LIMIT : Math.min(limit, MAX_ORDER_LIMIT);
