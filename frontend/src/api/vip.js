@@ -22,6 +22,8 @@ export const vipApi = {
     http.post(`/user/vip/orders/${orderId}/pay`, null, { params: { method } }),
   /** 最近订单 */
   orders: (limit = 5) => http.get('/user/vip/orders', { params: { limit } }),
+  /** 取消未支付订单（仅 PENDING、仅本人） */
+  cancelOrder: (orderId) => http.post(`/user/vip/orders/${orderId}/cancel`),
   /** 内测：免费续费 N 天（仅 TESTER） */
   testRenew: (days) => http.post('/user/vip/test/renew', { days }),
   /** 内测：模拟 VIP 过期（仅 TESTER） */

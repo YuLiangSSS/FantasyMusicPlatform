@@ -50,6 +50,7 @@ public class VipServiceImpl implements VipService {
     /** 订单状态 */
     private static final String ORDER_STATUS_PENDING = "PENDING";
     private static final String ORDER_STATUS_PAID = "PAID";
+    private static final String ORDER_STATUS_CANCELLED = "CANCELLED";
 
     /** 模拟支付方式 */
     private static final String PAY_METHOD_MOCK = "MOCK";
@@ -208,6 +209,35 @@ public class VipServiceImpl implements VipService {
         result.setPayTime(now);
         result.setVip(toStatusVO(latest));
         return result;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public VipOrderVO cancelOrder(Long userId, Long orderId) {
+        requireUser(userId);
+        VipOrder order = vipOrderMapper.selectById(orderId);
+        if (order == null) {
+            throw new BizException(CODE_ORDER_NOT_FOUND, "订单不存在");
+        }
+        if (!userId.equals(order.getUserId())) {
+            throw new BizException(CODE_ORDER_NOT_OWNER, "无权操作该订单");
+        }
+        if (ORDER_STATUS_PAID.equals(order.getStatus())) {
+            throw new BizException(CODE_ORDER_ALREADY_PAID, "订单已支付，无法取消");
+        }
+        if (!ORDER_STATUS_PENDING.equals(order.getStatus())) {
+            throw new BizException(CODE_ORDER_STATUS_INVALID, "订单已取消或状态异常");
+        }
+        int updated = vipOrderMapper.update(null, new LambdaUpdateWrapper<VipOrder>()
+                .eq(VipOrder::getId, order.getId())
+                .eq(VipOrder::getStatus, ORDER_STATUS_PENDING)
+                .set(VipOrder::getStatus, ORDER_STATUS_CANCELLED));
+        if (updated == 0) {
+            throw new BizException(CODE_ORDER_STATUS_INVALID, "订单状态已变化，请刷新后重试");
+        }
+        log.info("[VIP 订单取消] userId={} orderNo={}", userId, order.getOrderNo());
+        order.setStatus(ORDER_STATUS_CANCELLED);
+        return toOrderVO(order);
     }
 
     /** 支付方式归一化：未知值一律按 MOCK 处理，避免前端传错参数把订单卡死 */

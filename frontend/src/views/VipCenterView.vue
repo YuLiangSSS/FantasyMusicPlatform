@@ -14,6 +14,7 @@ const toast = useToastStore()
 const loading = ref(true)
 const ordersLoading = ref(false)
 const orders = ref([])
+const cancellingId = ref(0)
 const error = ref('')
 
 /** 会员权益展示文案（纯展示，不影响后端逻辑） */
@@ -93,6 +94,27 @@ async function loadOrders() {
     orders.value = []
   } finally {
     ordersLoading.value = false
+  }
+}
+
+/** 继续支付：把待支付订单交给全局支付弹窗，直接进支付步骤（支付宝会自动出码） */
+function continuePay(item) {
+  vip.openPayWithOrder(item)
+}
+
+/** 取消待支付订单 */
+async function cancelOrder(item) {
+  if (cancellingId.value) return
+  cancellingId.value = item.id
+  try {
+    await vipApi.cancelOrder(item.id)
+    toast.success('订单已取消')
+    await loadOrders()
+  } catch (e) {
+    toast.error(e.message || '取消失败，请稍后重试')
+    await loadOrders()
+  } finally {
+    cancellingId.value = 0
   }
 }
 
@@ -296,20 +318,18 @@ function notifyTester() {
             <div class="order-side">
               <em>{{ item.days }} 天</em>
               <strong>¥{{ formatPrice(item.price) }}</strong>
+              <div v-if="item.status === 'PENDING'" class="order-actions">
+                <button class="order-btn pay" @click="continuePay(item)">继续支付</button>
+                <button
+                  class="order-btn"
+                  :disabled="cancellingId === item.id"
+                  @click="cancelOrder(item)"
+                >
+                  {{ cancellingId === item.id ? '取消中…' : '取消订单' }}
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      </section>
-
-      <!-- 演示说明 -->
-      <section class="vip-note glass">
-        <span class="vip-note-icon"><AppIcon name="shield" :size="18" /></span>
-        <div>
-          <h3>关于模拟支付</h3>
-          <p>
-            本项目为课程演示，支付为模拟通道，点击「完成支付」即可开通会员，不产生真实扣费；
-            会员权益与订单数据仅用于功能展示。
-          </p>
         </div>
       </section>
     </div>
@@ -1142,5 +1162,31 @@ function notifyTester() {
   .section-hint {
     display: none;
   }
+}
+</style>
+
+<style scoped>
+.order-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+  justify-content: flex-end;
+}
+.order-btn {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.order-btn.pay {
+  border-color: rgba(240, 200, 120, 0.9);
+  color: #f0c878;
+}
+.order-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 </style>

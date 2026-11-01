@@ -111,6 +111,18 @@ function resetSteps() {
 
 async function prepare() {
   resetSteps()
+  // 从「最近订单 → 继续支付」进来：直接带着待支付订单进支付步骤
+  const resume = vip.resumeOrder
+  if (resume) {
+    order.value = resume
+    if (resume.planId != null) selectedId.value = resume.planId
+    step.value = 2
+    resetPayArtifacts()
+    if (payMethod.value === 'ALIPAY') {
+      await startAlipay()
+    }
+    return
+  }
   if (!vip.plans.length) await vip.fetchPlans()
   if (!visible.value) return
   pickDefaultPlan()

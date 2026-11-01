@@ -37,6 +37,7 @@ export const useVipStore = defineStore('vip', {
     payOpen: false,
     /** 打开支付弹窗时预选的套餐 id */
     payPlanId: null,
+    resumeOrder: null,
     /** 过期询问弹窗开关（App.vue 全局挂载） */
     expiryPromptOpen: false,
     /** 过期提示去重 key：userId + vipExpireTime，会话内内存即可 */
@@ -123,15 +124,23 @@ export const useVipStore = defineStore('vip', {
 
     /** 打开模拟支付弹窗，可预选套餐 */
     openPay(planId = null) {
+      this.resumeOrder = null
       this.payPlanId = planId == null ? null : planId
       this.payOpen = true
       if (!this.plans.length) this.fetchPlans()
     },
 
     /** 关闭模拟支付弹窗并清理预选套餐 */
+    openPayWithOrder(order) {
+      this.resumeOrder = order || null
+      this.payPlanId = order?.planId ?? null
+      this.payOpen = true
+    },
+
     closePay() {
       this.payOpen = false
       this.payPlanId = null
+      this.resumeOrder = null
     },
 
     /**

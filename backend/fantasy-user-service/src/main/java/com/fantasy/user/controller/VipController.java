@@ -65,6 +65,12 @@ public class VipController {
         return Result.success("支付成功", result);
     }
 
+    /** 取消未支付订单 */
+    @PostMapping("/orders/{id}/cancel")
+    public Result<VipOrderVO> cancelOrder(@PathVariable Long id) {
+        return Result.success("订单已取消", vipService.cancelOrder(UserContext.requireUserId(), id));
+    }
+
     /** 最近 VIP 订单（按创建时间倒序，最多 20 条） */
     @GetMapping("/orders")
     public Result<List<VipOrderVO>> orders(@RequestParam(defaultValue = "5") Integer limit) {

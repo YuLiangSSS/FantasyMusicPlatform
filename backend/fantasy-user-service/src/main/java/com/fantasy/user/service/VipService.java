@@ -36,6 +36,9 @@ public interface VipService {
      */
     boolean markPaidByAlipay(String orderNo, String tradeNo, java.math.BigDecimal amount);
 
+    /** 取消未支付的订单（仅本人、仅 PENDING） */
+    com.fantasy.user.dto.VipOrderVO cancelOrder(Long userId, Long orderId);
+
     /** 最近 VIP 订单（按创建时间倒序，最多 20 条） */
     List<VipOrderVO> recentOrders(Long userId, Integer limit);
 
