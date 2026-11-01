@@ -1,4 +1,4 @@
-# 启动幻乐后端微服务
+﻿# 启动幻乐后端微服务
 # 默认启动全部 4 个服务（需要 Nacos 已就绪，见 start-infra.ps1）
 # 开发时可指定服务与 dev profile（不依赖 Nacos）：-Services user,library -Profile dev
 param(
@@ -104,6 +104,18 @@ $jwtSecret = Resolve-FantasySecret "FANTASY_JWT_SECRET" "dev-jwt-secret.txt" 32
 $internalKey = Resolve-FantasySecret "FANTASY_INTERNAL_KEY" "dev-internal-key.txt" 16
 Write-Host ("   JWT 密钥来源：{0}（{1} 字符）" -f $jwtSecret.Source, $jwtSecret.Value.Length) -ForegroundColor DarkGray
 Write-Host ("   内部调用密钥来源：{0}（{1} 字符）" -f $internalKey.Source, $internalKey.Value.Length) -ForegroundColor DarkGray
+
+# 本地开发也带上支付配置：.tools\local\pay\server.env（gitignore，避免密钥入库）
+# 里面有 FANTASY_PAY_ALIPAY_* 的完整参数；没有这个文件就跳过（本地仍可用模拟充值）
+$payEnvFile = Join-Path $root ".tools\local\pay\server.env"
+if (Test-Path $payEnvFile) {
+    foreach ($line in (Get-Content $payEnvFile)) {
+        if ($line -match '^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.+)$') {
+            [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2], 'Process')
+        }
+    }
+    Write-Host "   本地支付配置：已从 .tools\local\pay\server.env 载入" -ForegroundColor DarkGray
+}
 
 if ($Profile -and $Profile -notin @('dev', 'prod')) {
     throw "未知 profile：$Profile（可选 dev / prod，留空表示不激活 profile）"
