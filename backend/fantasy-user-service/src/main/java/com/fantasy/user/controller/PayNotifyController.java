@@ -15,11 +15,15 @@ import java.util.Map;
 /**
  * 支付回调（网关白名单放行，不校验登录态：调用方是支付宝/微信服务器）。
  *
+ * <p>注意：本服务的 Controller 都是**带 /api 前缀**的完整路径（网关不做 StripPrefix，
+ * 直接把 {@code /api/user/**} 转发过来），所以这里必须写 {@code /api/user/pay}，
+ * 少写 /api 就会变成 404「接口不存在」——支付宝回调会一直重试但订单永远不会变已支付。</p>
+ *
  * <p>支付宝要求的响应是纯文本 {@code success}，返回其他内容会触发它重试。</p>
  */
 @Slf4j
 @RestController
-@RequestMapping("/pay")
+@RequestMapping("/api/user/pay")
 @RequiredArgsConstructor
 public class PayNotifyController {
 
