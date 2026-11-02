@@ -9,6 +9,7 @@ import com.fantasy.user.dto.AppealHandleRequest;
 import com.fantasy.user.dto.AppealVO;
 import com.fantasy.user.dto.BanRequest;
 import com.fantasy.user.service.AppealService;
+import com.fantasy.user.service.AuditLogService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -31,6 +32,7 @@ import java.util.Map;
 public class AdminAppealController {
 
     private final AppealService appealService;
+    private final AuditLogService auditLogService;
 
     /** 管理员分页查看申诉（status 过滤：PENDING/APPROVED/REJECTED） */
     @GetMapping("/appeals/admin")
@@ -55,7 +57,11 @@ public class AdminAppealController {
     @PostMapping("/appeals/{id}/handle")
     public Result<AppealVO> handle(@PathVariable Long id, @Valid @RequestBody AppealHandleRequest request) {
         requireAdmin();
-        return Result.success("处理完成", appealService.handle(id, UserContext.requireUserId(), request));
+        AppealVO appeal = appealService.handle(id, UserContext.requireUserId(), request);
+        auditLogService.record("HANDLE_APPEAL", "APPEAL", id,
+                (Boolean.TRUE.equals(request.getApprove()) ? "通过申诉并解封" : "驳回申诉：")
+                        + (request.getRejectReason() == null ? "" : request.getRejectReason()));
+        return Result.success("处理完成", appeal);
     }
 
     /** 封禁用户（days=0 或 null 表示永久封禁） */
@@ -63,6 +69,9 @@ public class AdminAppealController {
     public Result<Void> ban(@Valid @RequestBody BanRequest request) {
         requireAdmin();
         appealService.ban(request.getUserId(), request);
+        auditLogService.record("BAN_USER", "USER", request.getUserId(),
+                (request.getDays() == null || request.getDays() <= 0 ? "永久封禁" : "封禁 " + request.getDays() + " 天")
+                        + (request.getReason() == null ? "" : "，原因：" + request.getReason()));
         return Result.success("用户已被封禁", null);
     }
 
@@ -71,6 +80,7 @@ public class AdminAppealController {
     public Result<Void> unban(@PathVariable Long id) {
         requireAdmin();
         appealService.unban(id);
+        auditLogService.record("UNBAN_USER", "USER", id, "手动解封用户");
         return Result.success("用户已解封", null);
     }
 

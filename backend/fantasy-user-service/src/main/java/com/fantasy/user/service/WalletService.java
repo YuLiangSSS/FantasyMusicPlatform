@@ -39,4 +39,7 @@ public interface WalletService {
 
     /** 消费星币（例如用星币购买 VIP），余额不足返回 false */
     boolean spend(Long userId, long coins, String bizNo, String remark);
+
+    /** 发放星币奖励（每日签到等），写 REWARD 流水 */
+    void earn(Long userId, long coins, String bizNo, String remark);
 }

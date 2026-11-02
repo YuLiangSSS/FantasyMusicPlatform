@@ -20,6 +20,16 @@ export const libraryApi = {
   recordPlay: (data) => http.post('/library/history', data),
   recentPlays: (limit = 20) => http.get('/library/history/recent', { params: { limit } }),
 
+  /** 播放进度持久化（SVC-03）：保存/最近一条/指定歌曲 */
+  saveProgress: (data) => http.put('/library/progress', data),
+  latestProgress: () => http.get('/library/progress'),
+  songProgress: (songId) => http.get(`/library/progress/${songId}`),
+
+  /** 下载记录与离线有效期（SVC-03） */
+  downloads: () => http.get('/library/downloads'),
+  download: (songId) => http.post(`/library/downloads/${songId}`),
+  removeDownload: (songId) => http.delete(`/library/downloads/${songId}`),
+
   guessLike: (params) => http.get('/library/recommend/guess', { params }),
   dislike: (songId) => http.post(`/library/dislikes/${songId}`),
   undoDislike: (songId) => http.delete(`/library/dislikes/${songId}`),

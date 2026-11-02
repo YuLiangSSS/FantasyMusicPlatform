@@ -5,13 +5,18 @@ import com.fantasy.common.result.Result;
 import com.fantasy.common.security.UserContext;
 import com.fantasy.library.dto.LibraryStats;
 import com.fantasy.library.dto.PlayHistoryRequest;
+import com.fantasy.library.dto.PlayProgressRequest;
+import com.fantasy.library.entity.PlayProgress;
 import com.fantasy.library.service.FavoriteService;
 import com.fantasy.library.service.PlayHistoryService;
+import com.fantasy.library.service.PlayProgressService;
 import com.fantasy.library.service.PlaylistService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -20,7 +25,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 /**
- * 我的音乐：统计、播放记录上报、最近播放
+ * 我的音乐：统计、播放记录上报、最近播放、播放进度持久化
  */
 @RestController
 @RequestMapping("/api/library")
@@ -30,6 +35,7 @@ public class LibraryController {
     private final FavoriteService favoriteService;
     private final PlaylistService playlistService;
     private final PlayHistoryService playHistoryService;
+    private final PlayProgressService playProgressService;
 
     @GetMapping("/stats")
     public Result<LibraryStats> stats() {
@@ -52,5 +58,24 @@ public class LibraryController {
     @GetMapping("/history/recent")
     public Result<List<SongVO>> recent(@RequestParam(defaultValue = "20") int limit) {
         return Result.success(playHistoryService.recent(UserContext.requireUserId(), limit));
+    }
+
+    /** 播放进度持久化（SVC-03）：保存/更新当前播放位置（每用户每歌一条） */
+    @PutMapping("/progress")
+    public Result<Void> saveProgress(@Valid @RequestBody PlayProgressRequest request) {
+        playProgressService.save(UserContext.requireUserId(), request);
+        return Result.success();
+    }
+
+    /** 最近一次播放进度（续播入口），没有记录返回 null */
+    @GetMapping("/progress")
+    public Result<PlayProgress> latestProgress() {
+        return Result.success(playProgressService.latest(UserContext.requireUserId()));
+    }
+
+    /** 指定歌曲的播放进度（切回同一首歌时恢复），没有记录返回 null */
+    @GetMapping("/progress/{songId}")
+    public Result<PlayProgress> songProgress(@PathVariable Long songId) {
+        return Result.success(playProgressService.ofSong(UserContext.requireUserId(), songId));
     }
 }

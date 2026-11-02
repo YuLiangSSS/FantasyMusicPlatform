@@ -9,7 +9,9 @@ import com.fantasy.common.model.SongVO;
 import com.fantasy.common.model.UserVO;
 import com.fantasy.common.result.ErrorCode;
 import com.fantasy.common.result.PageResult;
+import com.fantasy.common.result.Result;
 import com.fantasy.library.client.MusicGateway;
+import com.fantasy.library.client.UserClient;
 import com.fantasy.library.client.UserGateway;
 import com.fantasy.library.constant.NotificationConstants;
 import com.fantasy.library.dto.AnnouncementCreateRequest;
@@ -61,6 +63,7 @@ public class NotificationServiceImpl implements NotificationService {
     private final NotificationMapper notificationMapper;
     private final UserGateway userGateway;
     private final MusicGateway musicGateway;
+    private final UserClient userClient;
 
     @Override
     public NotificationCountsVO unreadCounts(Long userId) {
@@ -155,6 +158,14 @@ public class NotificationServiceImpl implements NotificationService {
             log.warn("[发布公告] 用户服务返回空列表，公告未投递 adminId={}", adminId);
             return 0;
         }
+        // 消息偏好联动（SVC-11）：关闭「系统通知」的用户不投递平台公告
+        int beforePref = userIds.size();
+        userIds = filterByPref(userIds, "system");
+        log.info("[发布公告] 通知偏好过滤 {} -> {}", beforePref, userIds.size());
+        if (userIds.isEmpty()) {
+            log.warn("[发布公告] 全部用户都关闭了系统通知，公告未投递 adminId={}", adminId);
+            return 0;
+        }
         // 全量用户循环写入即可（学生项目用户量级无需消息队列），单事务保证全部送达或全部回滚
         int delivered = 0;
         for (int i = 0; i < userIds.size(); i += ANNOUNCEMENT_BATCH_SIZE) {
@@ -189,7 +200,17 @@ public class NotificationServiceImpl implements NotificationService {
                 ? request.getReceiverRole() : NotificationConstants.ROLE_USER;
         String category = StringUtils.hasText(request.getCategory())
                 ? request.getCategory() : NotificationConstants.CATEGORY_SYSTEM;
-        for (Long receiverId : request.getReceiverIds()) {
+        // 消息偏好联动（SVC-11）：发给普通用户的系统类消息先按「系统通知」偏好过滤；管理员待办不过滤
+        List<Long> receiverIds = request.getReceiverIds();
+        if (NotificationConstants.ROLE_USER.equals(receiverRole)
+                && NotificationConstants.CATEGORY_SYSTEM.equals(category)) {
+            receiverIds = filterByPref(receiverIds, "system");
+        }
+        if (receiverIds.isEmpty()) {
+            log.info("[内部通知] 偏好过滤后无投递对象 type={}", request.getType());
+            return;
+        }
+        for (Long receiverId : receiverIds) {
             if (receiverId == null) {
                 continue;
             }
@@ -207,7 +228,7 @@ public class NotificationServiceImpl implements NotificationService {
             notificationMapper.insert(notification);
         }
         log.info("[内部通知] 批量写入 type={} category={} 数量={}",
-                request.getType(), category, request.getReceiverIds().size());
+                request.getType(), category, receiverIds.size());
     }
 
     @Override
@@ -265,6 +286,12 @@ public class NotificationServiceImpl implements NotificationService {
             if (receiverId == null || Objects.equals(receiverId, comment.getUserId())) {
                 return;
             }
+            // 消息偏好联动（SVC-11）：对方关闭了「回复/评论通知」就静默，不生成记录
+            if (!prefAllows(receiverId, "comment")) {
+                log.info("[互动通知] 对方已关闭评论回复通知，跳过 receiverId={} commentId={}",
+                        receiverId, comment.getId());
+                return;
+            }
             Notification notification = baseInteractNotification(comment, comment.getUserId());
             notification.setReceiverId(receiverId);
             notification.setType(NotificationConstants.TYPE_REPLY);
@@ -286,6 +313,12 @@ public class NotificationServiceImpl implements NotificationService {
             }
             // 过滤「自己点赞自己」，避免刷屏
             if (Objects.equals(comment.getUserId(), likerUserId)) {
+                return;
+            }
+            // 消息偏好联动（SVC-11）：对方关闭了「点赞通知」就静默，不生成记录
+            if (!prefAllows(comment.getUserId(), "like")) {
+                log.info("[互动通知] 对方已关闭点赞通知，跳过 receiverId={} commentId={}",
+                        comment.getUserId(), comment.getId());
                 return;
             }
             Notification notification = baseInteractNotification(comment, likerUserId);
@@ -395,5 +428,32 @@ public class NotificationServiceImpl implements NotificationService {
             result.add(vo);
         }
         return result;
+    }
+    // ---------------------------------------------------------------- 消息偏好联动（SVC-11）
+
+    /** 单个用户是否允许接收某类消息（Feign 失败 fail-open：默认允许，绝不影响主流程） */
+    private boolean prefAllows(Long userId, String pref) {
+        if (userId == null) {
+            return false;
+        }
+        List<Long> allowed = filterByPref(List.of(userId), pref);
+        return !allowed.isEmpty();
+    }
+
+    /** 按偏好过滤接收人；用户服务不可用时原样放行（fail-open） */
+    private List<Long> filterByPref(List<Long> userIds, String pref) {
+        if (userIds == null || userIds.isEmpty()) {
+            return List.of();
+        }
+        try {
+            Result<List<Long>> resp = userClient.settingsAllowed(
+                    Map.of("userIds", userIds, "pref", pref));
+            if (resp != null && resp.isOk() && resp.getData() != null) {
+                return resp.getData();
+            }
+        } catch (Exception e) {
+            log.warn("[消息偏好] 查询用户偏好失败，按全部允许处理 pref={} size={}", pref, userIds.size(), e);
+        }
+        return userIds;
     }
 }

@@ -315,6 +315,9 @@ onBeforeUnmount(() => {
                   <router-link to="/admin/users" class="menu-item admin" @click="menuOpen = false">
                     <AppIcon name="user" :size="16" /> 用户管理
                   </router-link>
+                  <router-link to="/admin/audits" class="menu-item admin" @click="menuOpen = false">
+                    <AppIcon name="clock" :size="16" /> 审计日志
+                  </router-link>
                 </template>
                 <div class="menu-divider" />
                 <button class="menu-item danger" @click="logout">

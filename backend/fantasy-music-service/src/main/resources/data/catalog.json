@@ -503,6 +503,7 @@
   "songs": [
     {
       "id": 1,
+      "vipOnly": true,
       "title": "星海旅人",
       "subtitle": "星海旅人",
       "artistId": 1,
@@ -709,6 +710,7 @@
     },
     {
       "id": 9,
+      "vipOnly": true,
       "title": "晚风告白",
       "subtitle": "晚风告白",
       "artistId": 2,
@@ -1209,6 +1211,7 @@
     },
     {
       "id": 29,
+      "vipOnly": true,
       "title": "逆光奔跑",
       "subtitle": "逆光奔跑",
       "artistId": 6,
@@ -1309,6 +1312,7 @@
     },
     {
       "id": 33,
+      "vipOnly": true,
       "title": "Neon Rain",
       "subtitle": "Neon Rain",
       "artistId": 7,

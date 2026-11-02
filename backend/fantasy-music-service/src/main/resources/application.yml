@@ -23,6 +23,12 @@ spring:
         namespace: public
         file-extension: yaml
         refresh-enabled: true
+    openfeign:
+      client:
+        config:
+          fantasy-user-service:
+            connect-timeout: 3000
+            read-timeout: 5000
   data:
     redis:
       host: 127.0.0.1

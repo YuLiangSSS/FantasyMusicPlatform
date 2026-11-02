@@ -35,4 +35,6 @@ public class SongVO implements Serializable {
     /** 标题首字母，用于拼音搜索 */
     private String initials;
     private Boolean hasLyric = true;
+    /** VIP 专属：非 VIP 仅可试听片段（播放权益判定由 music-service /play 下发） */
+    private Boolean vipOnly = false;
 }

@@ -9,6 +9,7 @@ import com.fantasy.library.dto.AnnouncementCreateRequest;
 import com.fantasy.library.dto.AdminTodoCountVO;
 import com.fantasy.library.dto.NotificationCountsVO;
 import com.fantasy.library.dto.NotificationVO;
+import com.fantasy.library.client.UserGateway;
 import com.fantasy.library.service.NotificationService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -32,6 +33,7 @@ import java.util.Map;
 public class NotificationController {
 
     private final NotificationService notificationService;
+    private final UserGateway userGateway;
 
     /** 未读消息数量（铃铛红点：total；消息中心 Tab 角标：interact / system） */
     @GetMapping("/unread-count")
@@ -75,6 +77,9 @@ public class NotificationController {
             throw new BizException(ErrorCode.FORBIDDEN);
         }
         int delivered = notificationService.publishAnnouncement(UserContext.requireUserId(), request);
+        // 审计留痕（SVC-01）：公告发布写入后台操作审计日志，尽力而为不影响主流程
+        userGateway.recordAudit("PUBLISH_ANNOUNCEMENT", "NOTICE", null,
+                "发布公告《" + request.getTitle() + "》，送达 " + delivered + " 人");
         return Result.success("公告已发布", Map.of("delivered", delivered));
     }
 

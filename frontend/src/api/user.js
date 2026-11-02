@@ -22,6 +22,9 @@ export const userApi = {
   bindContact: (data) => http.put('/user/security/bind', data),
   notificationSettings: () => http.get('/user/settings/notifications'),
   updateNotificationSettings: (data) => http.put('/user/settings/notifications', data),
+  /** 每日签到：状态查询 / 今日签到（奖励星币直接入钱包） */
+  signinStatus: () => http.get('/user/signin/status'),
+  signIn: () => http.post('/user/signin'),
   uploadAvatar: (file) => {
     const form = new FormData()
     form.append('file', file)

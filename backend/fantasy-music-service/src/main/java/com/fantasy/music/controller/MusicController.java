@@ -4,6 +4,7 @@ import com.fantasy.common.model.ArtistVO;
 import com.fantasy.common.model.SongVO;
 import com.fantasy.common.result.PageResult;
 import com.fantasy.common.result.Result;
+import com.fantasy.common.security.UserContext;
 import com.fantasy.music.dto.AlbumDetail;
 import com.fantasy.music.dto.ArtistDetail;
 import com.fantasy.music.dto.HomeResponse;
@@ -72,7 +73,8 @@ public class MusicController {
 
     @PostMapping("/songs/{id}/play")
     public Result<Map<String, Object>> play(@PathVariable Long id) {
-        return Result.success(Map.of("songId", id, "playCount", musicService.recordPlay(id)));
+        // 播放权益判定：VIP 专属歌曲对非 VIP 签发 30 秒试听片段
+        return Result.success(musicService.playWithRights(id, UserContext.getUserId()));
     }
 
     @GetMapping("/recommend/hot")

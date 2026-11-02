@@ -1,0 +1,20 @@
+package com.fantasy.music.client;
+
+import com.fantasy.common.result.Result;
+import org.springframework.cloud.openfeign.FeignClient;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+
+import java.util.Map;
+
+/**
+ * 通过 OpenFeign + Nacos 负载均衡调用用户服务（播放权益判定查询 VIP 状态）
+ * <p>由 InternalKeyInterceptor 自动附加 X-Internal-Key，无需业务侧处理。</p>
+ */
+@FeignClient(name = "fantasy-user-service", path = "/api/user")
+public interface UserClient {
+
+    /** 查询用户 VIP 权益状态：{ vip: true/false, vipType } */
+    @GetMapping("/vip/internal/status")
+    Result<Map<String, Object>> vipStatus(@RequestParam("userId") Long userId);
+}

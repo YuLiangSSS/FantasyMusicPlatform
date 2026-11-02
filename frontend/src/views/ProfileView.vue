@@ -293,11 +293,82 @@ async function logout() {
   router.push('/')
 }
 
+/* ------------------------------------------------- 收款账户绑定（SVC-01） */
+const PAYOUT_CHANNELS = [
+  { value: 'ALIPAY', label: '支付宝' },
+  { value: 'WECHAT', label: '微信' },
+  { value: 'BANK', label: '银行卡' }
+]
+const payoutAccounts = ref([])
+const payoutForm = ref({ channel: 'ALIPAY', accountName: '', accountNo: '', bankName: '' })
+const payoutBusy = ref(false)
+
+function payoutChannelLabel(value) {
+  return PAYOUT_CHANNELS.find((c) => c.value === value)?.label || value
+}
+
+async function loadPayoutAccounts() {
+  try {
+    payoutAccounts.value = (await walletApi.payoutAccounts()) || []
+  } catch {
+    /* 未登录或异常时静默 */
+  }
+}
+
+async function bindPayout() {
+  if (payoutBusy.value) return
+  const form = payoutForm.value
+  if (!form.accountName.trim()) {
+    toast.error('请填写收款人姓名')
+    return
+  }
+  if (!form.accountNo.trim()) {
+    toast.error('请填写收款账号')
+    return
+  }
+  if (form.channel === 'BANK' && !form.bankName.trim()) {
+    toast.error('请填写开户行（演示用途，随便填也行）')
+    return
+  }
+  payoutBusy.value = true
+  try {
+    await walletApi.bindPayoutAccount({
+      channel: form.channel,
+      accountName: form.accountName.trim(),
+      accountNo: form.accountNo.trim(),
+      bankName: form.channel === 'BANK' ? form.bankName.trim() : ''
+    })
+    toast.success('收款账户绑定成功')
+    payoutForm.value = { channel: form.channel, accountName: '', accountNo: '', bankName: '' }
+    await loadPayoutAccounts()
+  } catch (e) {
+    toast.error(e.message || '绑定失败')
+  } finally {
+    payoutBusy.value = false
+  }
+}
+
+async function unbindPayout(account) {
+  if (payoutBusy.value) return
+  payoutBusy.value = true
+  try {
+    await walletApi.removePayoutAccount(account.id)
+    toast.success('已解绑收款账户')
+    await loadPayoutAccounts()
+  } catch (e) {
+    toast.error(e.message || '解绑失败')
+  } finally {
+    payoutBusy.value = false
+  }
+}
+
 onMounted(async () => {
   loadWallet()
+  // 从支付弹窗「去充值星币」跳过来时，自动滚到星币钱包
   if (route.query.wallet) {
     setTimeout(() => document.getElementById('wallet-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300)
   }
+  loadPayoutAccounts()
   const user = await userStore.fetchMe()
   fillForm(user || userStore.user)
   library.loadStats()
@@ -502,6 +573,63 @@ onMounted(async () => {
               </li>
             </ul>
             <p v-else class="wallet-empty">还没有星币流水，充值后可用星币开通会员</p>
+          </section>
+          <!-- 收款账户绑定 -->
+          <section class="form-card glass">
+            <header class="form-head">
+              <div>
+                <h3>收款账户</h3>
+                <p>绑定支付宝 / 微信 / 银行卡收款账户（最多 5 个，账号脱敏展示）</p>
+              </div>
+              <AppIcon name="user" :size="18" class="form-icon" />
+            </header>
+
+            <ul v-if="payoutAccounts.length" class="payout-list">
+              <li v-for="account in payoutAccounts" :key="account.id" class="payout-row">
+                <span class="payout-channel">{{ payoutChannelLabel(account.channel) }}</span>
+                <div class="payout-meta">
+                  <strong>{{ account.accountName }} · {{ account.maskedAccountNo }}</strong>
+                  <em v-if="account.bankName">{{ account.bankName }}</em>
+                </div>
+                <span v-if="account.isDefault" class="payout-badge">默认</span>
+                <button class="btn btn-ghost btn-sm payout-remove" @click="unbindPayout(account)">解绑</button>
+              </li>
+            </ul>
+            <p v-else class="wallet-empty">还没有绑定收款账户</p>
+
+            <div class="payout-form">
+              <select v-model="payoutForm.channel" class="wallet-select" aria-label="收款渠道">
+                <option v-for="channel in PAYOUT_CHANNELS" :key="channel.value" :value="channel.value">
+                  {{ channel.label }}
+                </option>
+              </select>
+              <input
+                v-model="payoutForm.accountName"
+                type="text"
+                maxlength="32"
+                placeholder="收款人姓名"
+                class="wallet-input"
+                aria-label="收款人姓名"
+              />
+              <input
+                v-model="payoutForm.accountNo"
+                type="text"
+                maxlength="64"
+                :placeholder="payoutForm.channel === 'BANK' ? '银行卡号' : '账号 / 手机号'"
+                class="wallet-input"
+                aria-label="收款账号"
+              />
+              <input
+                v-if="payoutForm.channel === 'BANK'"
+                v-model="payoutForm.bankName"
+                type="text"
+                maxlength="64"
+                placeholder="开户行（演示用途）"
+                class="wallet-input"
+                aria-label="开户行"
+              />
+              <button class="btn btn-primary btn-sm" :disabled="payoutBusy" @click="bindPayout">绑定</button>
+            </div>
           </section>
           <section class="form-card glass">
             <header class="form-head">
@@ -1199,6 +1327,22 @@ select.input {
 .wallet-tx em.plus { color: #6ee7a8; }
 .wallet-time { margin-left: auto; opacity: 0.45; font-size: 12px; }
 .wallet-empty { opacity: 0.6; font-size: 13px; }
+
+/* 收款账户绑定 */
+.payout-list { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.payout-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; background: var(--surface-glass, rgba(255, 255, 255, 0.05)); }
+.payout-channel { flex-shrink: 0; font-size: 12px; padding: 3px 10px; border-radius: 999px; background: rgba(124, 140, 255, 0.18); }
+.payout-meta { flex: 1; min-width: 0; }
+.payout-meta strong { display: block; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.payout-meta em { font-style: normal; font-size: 11.5px; opacity: 0.55; }
+.payout-badge { flex-shrink: 0; font-size: 11px; padding: 2px 8px; border-radius: 999px; background: rgba(110, 231, 168, 0.16); color: #6ee7a8; }
+.payout-remove { color: var(--text-faint, rgba(255, 255, 255, 0.5)); }
+.payout-form { display: flex; flex-wrap: wrap; gap: 8px; }
+.payout-form .wallet-input { flex: 1; min-width: 130px; }
+.payout-form .wallet-select { flex-shrink: 0; }
+@media (max-width: 640px) {
+  .payout-form .wallet-input, .payout-form .wallet-select { width: 100%; flex: 1 1 46%; }
+}
 </style>
 
 <style scoped>
