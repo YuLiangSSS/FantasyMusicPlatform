@@ -95,6 +95,14 @@ function Invoke-MySql([string]$sql) {
     }
 }
 
+# 补齐 t_user.user_no（对外用户 ID）：老库或直接 SQL 插入的账号可能为空。
+# 规则与 database/migrations/20261103-user-no.sql 一致：10000000 + id。
+function Repair-UserNo {
+    $sql = "UPDATE $dbName.t_user SET user_no = CAST(10000000 + id AS CHAR) WHERE user_no IS NULL;"
+    Invoke-MySql $sql
+    Write-Host ">> 已补齐缺失的对外用户 ID（user_no）" -ForegroundColor DarkGray
+}
+
 function Invoke-RedisFlush {
     $previous = $ErrorActionPreference
     $ErrorActionPreference = "Continue"
@@ -158,6 +166,8 @@ if ($Mode -eq "Full") {
         if ($LASTEXITCODE -ne 0) { throw "seed_vip_accounts.py 执行失败，请查看上方输出" }
     }
 
+    Repair-UserNo
+
     Write-Host ""
     Write-Host ">> 数据库重置完成" -ForegroundColor Green
     Write-Host "   MySQL：$dbName（表结构由服务启动时自动创建）"
@@ -178,6 +188,8 @@ if ($Mode -eq "Vip") {
     Write-Host ">> 刷新 VIP / 内测演示账号（不清空其他数据）..." -ForegroundColor Cyan
     & $python (Join-Path $PSScriptRoot 'seed_vip_accounts.py')
     if ($LASTEXITCODE -ne 0) { throw "seed_vip_accounts.py 执行失败，请查看上方输出" }
+
+    Repair-UserNo
 
     Write-Host ""
     Write-Host ">> VIP 演示账号已刷新" -ForegroundColor Green
