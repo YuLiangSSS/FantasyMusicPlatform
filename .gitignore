@@ -30,6 +30,8 @@ Thumbs.db
 
 # ---- Local env ----
 .env.local
+# 本机 npm 镜像等配置，不同机器不一样，不入库
+frontend/.npmrc
 
 # ---- Screenshots / temp ----
 shots/
