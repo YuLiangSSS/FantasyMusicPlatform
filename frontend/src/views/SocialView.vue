@@ -19,6 +19,13 @@ const chatText = ref('')
 const chatBusy = ref(false)
 const chatError = ref('')
 
+/* ---- 搜人 ---- */
+const keyword = ref('')
+const searching = ref(false)
+const searched = ref(false)
+const searchError = ref('')
+const searchResults = ref([])
+
 const currentList = computed(() => lists.value[tab.value] || [])
 const tabs = [
   { key: 'friends', label: '好友' },
@@ -51,8 +58,9 @@ async function loadAll() {
 
 async function toggleFollow(item) {
   const id = item.userId
+  const wasFollowing = followingSet.value.has(id) || item.following === true
   try {
-    if (followingSet.value.has(id)) {
+    if (wasFollowing) {
       await socialApi.unfollow(id)
       toast.success('已取消关注')
     } else {
@@ -60,9 +68,42 @@ async function toggleFollow(item) {
       toast.success(rel?.friend ? '已互相关注，成为好友' : '已关注，等对方回关就是好友')
     }
     await loadAll()
+    // 在搜索结果里操作时同步刷新结果里的关注状态
+    if (searched.value) {
+      await runSearch(keyword.value, true)
+    }
   } catch (e) {
     toast.error(e.message || '操作失败')
   }
+}
+
+/** 搜人：按用户 ID（8 位数字）或用户名 / 昵称搜索 */
+async function runSearch(rawKeyword, silent = false) {
+  const kw = (rawKeyword || '').trim()
+  if (!kw) {
+    clearSearch()
+    return
+  }
+  if (!silent) searching.value = true
+  searchError.value = ''
+  try {
+    const data = await socialApi.search(kw)
+    searchResults.value = Array.isArray(data) ? data : []
+    searched.value = true
+  } catch (e) {
+    searchResults.value = []
+    searched.value = true
+    searchError.value = e.message || '搜索失败'
+  } finally {
+    if (!silent) searching.value = false
+  }
+}
+
+function clearSearch() {
+  keyword.value = ''
+  searched.value = false
+  searchError.value = ''
+  searchResults.value = []
 }
 
 async function openChat(item) {
@@ -117,6 +158,29 @@ onMounted(loadAll)
         </p>
       </header>
 
+      <!-- 搜人：ID 精确匹配，用户名 / 昵称模糊匹配 -->
+      <form class="social-search" role="search" @submit.prevent="runSearch(keyword)">
+        <label class="social-search-label" for="social-keyword">搜索用户</label>
+        <input
+          id="social-keyword"
+          v-model="keyword"
+          name="keyword"
+          class="social-search-input"
+          type="search"
+          maxlength="32"
+          autocomplete="off"
+          placeholder="输入用户 ID（8 位数字）或用户名"
+        />
+        <button class="social-btn primary" type="submit" :disabled="searching">
+          {{ searching ? '搜索中…' : '搜索' }}
+        </button>
+        <button v-if="searched" class="social-btn" type="button" @click="clearSearch">清除</button>
+      </form>
+      <p class="social-myid">
+        我的 ID：<strong>{{ summary.myUserNo || '—' }}</strong>
+        <span>把这串数字发给朋友，对方就能在「好友与私信」里直接搜到你</span>
+      </p>
+
       <div class="social-stats glass">
         <span><strong>{{ summary.friends }}</strong> 好友</span>
         <span><strong>{{ summary.following }}</strong> 关注</span>
@@ -124,39 +188,77 @@ onMounted(loadAll)
         <span><strong>{{ summary.unread }}</strong> 未读私信</span>
       </div>
 
-      <div class="social-tabs">
-        <button
-          v-for="item in tabs"
-          :key="item.key"
-          class="social-tab"
-          :class="{ active: tab === item.key }"
-          @click="tab = item.key"
-        >
-          {{ item.label }}
-        </button>
-      </div>
+      <!-- 搜索结果：有关键字时用结果代替下面的标签页列表 -->
+      <section v-if="searched" class="social-result">
+        <header class="social-result-head">
+          <strong>搜索结果</strong>
+          <em v-if="searchError" class="chat-error">{{ searchError }}</em>
+          <em v-else>{{ searchResults.length }} 人</em>
+        </header>
+        <p v-if="searchError" class="social-empty">再试一次，或换用户名搜索</p>
+        <p v-else-if="!searchResults.length" class="social-empty">
+          没有找到用户，检查一下 ID 是否 8 位数字，或换个用户名试试
+        </p>
+        <ul v-else class="social-list glass">
+          <li v-for="item in searchResults" :key="item.userId" class="social-row">
+            <span class="social-avatar">
+              <img v-if="item.avatar" :src="item.avatar" :alt="item.nickname" />
+              <AppIcon v-else name="user" :size="16" />
+            </span>
+            <div class="social-main">
+              <strong>{{ item.nickname }}</strong>
+              <span class="social-meta">
+                <em>@{{ item.username }}</em>
+                <em class="social-no">ID {{ item.userNo || '—' }}</em>
+              </span>
+            </div>
+            <span v-if="item.friend" class="social-tag">好友</span>
+            <button class="social-btn" @click="toggleFollow(item)">
+              {{ item.following ? '取消关注' : '关注' }}
+            </button>
+            <button class="social-btn primary" @click="openChat(item)">私信</button>
+          </li>
+        </ul>
+      </section>
 
-      <p v-if="loading" class="social-empty">加载中…</p>
-      <p v-else-if="!currentList.length" class="social-empty">
-        {{ tab === 'friends' ? '还没有好友，互相关注后就会出现在这里' : tab === 'following' ? '还没有关注任何人' : '还没有粉丝' }}
-      </p>
-      <ul v-else class="social-list glass">
-        <li v-for="item in currentList" :key="item.userId" class="social-row">
-          <span class="social-avatar">
-            <img v-if="item.avatar" :src="item.avatar" :alt="item.nickname" />
-            <AppIcon v-else name="user" :size="16" />
-          </span>
-          <div class="social-main">
-            <strong>{{ item.nickname }}</strong>
-            <em>@{{ item.username }}</em>
-          </div>
-          <span v-if="item.friend" class="social-tag">好友</span>
-          <button class="social-btn" @click="toggleFollow(item)">
-            {{ followingSet.has(item.userId) ? '取消关注' : '关注' }}
+      <template v-else>
+        <div class="social-tabs">
+          <button
+            v-for="item in tabs"
+            :key="item.key"
+            class="social-tab"
+            :class="{ active: tab === item.key }"
+            @click="tab = item.key"
+          >
+            {{ item.label }}
           </button>
-          <button class="social-btn primary" @click="openChat(item)">私信</button>
-        </li>
-      </ul>
+        </div>
+
+        <p v-if="loading" class="social-empty">加载中…</p>
+        <p v-else-if="!currentList.length" class="social-empty">
+          {{ tab === 'friends' ? '还没有好友，互相关注后就会出现在这里' : tab === 'following' ? '还没有关注任何人' : '还没有粉丝' }}
+        </p>
+        <ul v-else class="social-list glass">
+          <li v-for="item in currentList" :key="item.userId" class="social-row">
+            <span class="social-avatar">
+              <img v-if="item.avatar" :src="item.avatar" :alt="item.nickname" />
+              <AppIcon v-else name="user" :size="16" />
+            </span>
+            <div class="social-main">
+              <strong>{{ item.nickname }}</strong>
+              <span class="social-meta">
+                <em>@{{ item.username }}</em>
+                <em class="social-no">ID {{ item.userNo || '—' }}</em>
+              </span>
+            </div>
+            <span v-if="item.friend" class="social-tag">好友</span>
+            <button class="social-btn" @click="toggleFollow(item)">
+              {{ followingSet.has(item.userId) ? '取消关注' : '关注' }}
+            </button>
+            <button class="social-btn primary" @click="openChat(item)">私信</button>
+          </li>
+        </ul>
+      </template>
     </div>
 
     <!-- 聊天面板 -->
@@ -207,6 +309,22 @@ onMounted(loadAll)
    标题就会叠到固定头部下面。 */
 .social-head h1 { font-size: 24px; margin: 0 0 6px; }
 .social-sub { font-size: 13px; opacity: 0.65; margin: 0 0 16px; }
+/* 搜索行：桌面一行排开，手机自动换行 */
+.social-search { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.social-search-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.social-search-input {
+  flex: 1 1 150px; min-width: 0; max-width: 460px; padding: 9px 14px; border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18); background: rgba(255, 255, 255, 0.05);
+  color: inherit; font-size: 13px; font-family: inherit;
+}
+.social-search-input::placeholder { color: rgba(255, 255, 255, 0.4); }
+.social-search-input:focus { outline: none; border-color: rgba(240, 200, 120, 0.75); }
+.social-search .social-btn { margin-left: 0; }
+.social-myid { font-size: 12px; opacity: 0.7; margin: 0 0 16px; }
+.social-myid strong { color: #f0c878; font-size: 14px; letter-spacing: 0.06em; }
+.social-myid span { opacity: 0.75; margin-left: 8px; }
+.social-result-head { display: flex; align-items: baseline; gap: 10px; font-size: 13px; margin-bottom: 8px; }
+.social-result-head em { font-style: normal; opacity: 0.6; }
 .social-stats { display: flex; gap: 24px; padding: 14px 18px; font-size: 13px; margin-bottom: 14px; }
 .social-stats strong { color: #f0c878; font-size: 18px; margin-right: 4px; }
 .social-tabs { display: flex; gap: 8px; margin-bottom: 12px; }
@@ -220,10 +338,14 @@ onMounted(loadAll)
 .social-row:last-child { border-bottom: none; }
 .social-avatar { width: 34px; height: 34px; border-radius: 50%; overflow: hidden; display: flex; align-items: center; justify-content: center; background: rgba(255, 255, 255, 0.08); flex-shrink: 0; }
 .social-avatar img { width: 100%; height: 100%; object-fit: cover; }
-.social-main { display: flex; flex-direction: column; gap: 2px; }
-.social-main em { font-style: normal; font-size: 12px; opacity: 0.55; }
-.social-tag { font-size: 11px; color: #f0c878; border: 1px solid rgba(240, 200, 120, 0.5); border-radius: 999px; padding: 1px 8px; }
-.social-btn { margin-left: auto; padding: 5px 12px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.18); background: transparent; color: inherit; font-size: 12px; cursor: pointer; }
+.social-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.social-main strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 用户名和 ID 各自一行也不会被截断：手机窄屏时自动换行 */
+.social-meta { display: flex; flex-wrap: wrap; gap: 2px 8px; font-size: 12px; opacity: 0.55; min-width: 0; }
+.social-meta em { font-style: normal; white-space: nowrap; }
+.social-meta .social-no { color: rgba(240, 200, 120, 0.85); opacity: 1; letter-spacing: 0.02em; }
+.social-tag { font-size: 11px; color: #f0c878; border: 1px solid rgba(240, 200, 120, 0.5); border-radius: 999px; padding: 1px 8px; flex-shrink: 0; }
+.social-btn { flex-shrink: 0; white-space: nowrap; margin-left: auto; padding: 5px 12px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.18); background: transparent; color: inherit; font-size: 12px; cursor: pointer; }
 .social-btn.primary { border-color: rgba(240, 200, 120, 0.9); color: #f0c878; }
 .social-btn + .social-btn { margin-left: 8px; }
 .social-btn:disabled { opacity: 0.6; cursor: not-allowed; }

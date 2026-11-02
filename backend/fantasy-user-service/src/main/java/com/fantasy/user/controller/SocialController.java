@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -51,6 +52,12 @@ public class SocialController {
     @GetMapping("/friends")
     public Result<List<Map<String, Object>>> friends() {
         return Result.success(socialService.friends(UserContext.requireUserId()));
+    }
+
+    /** 搜人：按用户 ID（8 位数字）精确搜索，或按用户名 / 昵称模糊搜索 */
+    @GetMapping("/search")
+    public Result<List<Map<String, Object>>> search(@RequestParam(value = "keyword", required = false) String keyword) {
+        return Result.success(socialService.search(UserContext.requireUserId(), keyword));
     }
 
     /** 与某人的关系（是否关注/好友/能否发私信） */

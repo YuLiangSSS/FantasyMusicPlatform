@@ -37,6 +37,7 @@ public class SocialService {
     private static final int CODE_CONTENT = 4023;
     private static final int MAX_CONTENT = 500;
     private static final int MAX_LIST = 50;
+    private static final int MAX_SEARCH = 20;
 
     private final UserFollowMapper followMapper;
     private final SocialMessageMapper messageMapper;
@@ -107,7 +108,7 @@ public class SocialService {
         return list;
     }
 
-    /** 汇总：关注数 / 粉丝数 / 好友数 / 未读私信 */
+    /** 汇总：关注数 / 粉丝数 / 好友数 / 未读私信 + 我的对外 ID（方便别人搜我） */
     public Map<String, Object> summary(Long userId) {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("following", followMapper.selectCount(new LambdaQueryWrapper<UserFollow>()
@@ -116,7 +117,50 @@ public class SocialService {
                 .eq(UserFollow::getTargetId, userId)));
         data.put("friends", friends(userId).size());
         data.put("unread", messageMapper.countUnread(userId));
+        User me = userMapper.selectById(userId);
+        data.put("myUserNo", me == null ? null : me.getUserNo());
+        data.put("myNickname", me == null ? null
+                : (StringUtils.hasText(me.getNickname()) ? me.getNickname() : me.getUsername()));
         return data;
+    }
+
+    /* ------------------------------------------------------------ 搜人 */
+
+    /**
+     * 按「用户 ID（8 位数字）」或「用户名 / 昵称」搜人。
+     *
+     * <p>ID 精确匹配；用户名、昵称支持模糊匹配。不含自己，最多 20 条。</p>
+     */
+    public List<Map<String, Object>> search(Long userId, String rawKeyword) {
+        List<Map<String, Object>> list = new ArrayList<>();
+        if (!StringUtils.hasText(rawKeyword)) {
+            return list;
+        }
+        // 去掉 LIKE 通配符，避免用户输入 % / _ 把整张表捞出来
+        String cleaned = rawKeyword.trim().replace("%", "").replace("_", "");
+        if (!StringUtils.hasText(cleaned)) {
+            return list;
+        }
+        final String keyword = cleaned.length() > 32 ? cleaned.substring(0, 32) : cleaned;
+        boolean allDigits = keyword.chars().allMatch(Character::isDigit);
+        LambdaQueryWrapper<User> wrapper = new LambdaQueryWrapper<User>()
+                .ne(User::getId, userId);
+        if (allDigits) {
+            // 纯数字优先按 ID 精确匹配，同时兼容纯数字用户名
+            wrapper.and(w -> w.eq(User::getUserNo, keyword).or().eq(User::getUsername, keyword));
+        } else {
+            wrapper.and(w -> w.eq(User::getUsername, keyword)
+                    .or().like(User::getUsername, keyword)
+                    .or().like(User::getNickname, keyword));
+        }
+        wrapper.orderByAsc(User::getId).last("limit " + MAX_SEARCH);
+        for (User user : userMapper.selectList(wrapper)) {
+            Map<String, Object> card = userCard(user, followMapper.countMutual(userId, user.getId()) > 0);
+            card.put("following", followMapper.countFollow(userId, user.getId()) > 0);
+            card.put("signature", user.getSignature());
+            list.add(card);
+        }
+        return list;
     }
 
     private List<Map<String, Object>> listUsers(Long userId, boolean asFollowing) {
@@ -148,6 +192,7 @@ public class SocialService {
     private Map<String, Object> userCard(User user, boolean friend) {
         Map<String, Object> item = new LinkedHashMap<>();
         item.put("userId", user.getId());
+        item.put("userNo", user.getUserNo());
         item.put("username", user.getUsername());
         item.put("nickname", StringUtils.hasText(user.getNickname()) ? user.getNickname() : user.getUsername());
         item.put("avatar", user.getAvatarUrl());

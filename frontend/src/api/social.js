@@ -10,6 +10,8 @@ export const socialApi = {
   following: () => http.get('/user/social/following'),
   followers: () => http.get('/user/social/followers'),
   relation: (targetId) => http.get(`/user/social/relation/${targetId}`),
+  /** 搜人：keyword 可以是 8 位用户 ID，也可以是用户名 / 昵称 */
+  search: (keyword) => http.get('/user/social/search', { params: { keyword } }),
   follow: (targetId) => http.post(`/user/social/follow/${targetId}`),
   unfollow: (targetId) => http.delete(`/user/social/follow/${targetId}`),
   conversations: () => http.get('/user/social/conversations'),
