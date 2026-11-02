@@ -285,8 +285,8 @@ function notifyTester() {
             </header>
             <div class="plan-price">
               <span class="plan-currency">¥</span>
-              <strong>{{ formatPrice(plan.price) }}</strong>
-              <em v-if="Number(plan.originPrice) > Number(plan.price)">¥{{ formatPrice(plan.originPrice) }}</em>
+              <strong>{{ Math.round(Number(plan.price) * 100) }} <small>星币</small></strong>
+              <em v-if="Number(plan.originPrice) > Number(plan.price)">{{ Math.round(Number(plan.originPrice) * 100) }} 星币</em>
             </div>
             <p class="plan-days">{{ plan.days }} 天会员 · 约 ¥{{ perDay(plan) }}/天</p>
             <p class="plan-desc">{{ plan.desc || '开通即享全部会员特权' }}</p>
@@ -317,7 +317,7 @@ function notifyTester() {
             </div>
             <div class="order-side">
               <em>{{ item.days }} 天</em>
-              <strong>¥{{ formatPrice(item.price) }}</strong>
+              <strong>{{ Math.round(Number(item.price) * 100) }} 星币</strong>
               <div v-if="item.status === 'PENDING'" class="order-actions">
                 <button class="order-btn pay" @click="continuePay(item)">继续支付</button>
                 <button

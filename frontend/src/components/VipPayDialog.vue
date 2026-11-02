@@ -43,6 +43,8 @@ const payBusyText = computed(() => '支付中…')
 /** 支付宝二维码（data URL）与收银台链接；MOCK 时都为空 */
 const orderCoins = computed(() => Math.round((Number(orderPrice.value) || 0) * 100))
 const walletBalance = ref(0)
+/** 星币是否够付这一单；不够时引导去充值 */
+const coinEnough = computed(() => walletBalance.value >= orderCoins.value)
 const qrSize = ref(0)
 const qrModules = ref([])
 const payLink = ref('')
@@ -150,6 +152,12 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
+
+/** 余额不足：关掉弹窗并跳到个人中心的星币钱包 */
+function goRecharge() {
+  close()
+  router.push({ path: '/profile', query: { wallet: '1' } })
+}
 
 function pickPlan(plan) {
   if (creating.value || paying.value) return
@@ -467,8 +475,8 @@ const qrCells = computed(() => {
                   <strong>{{ order?.planName || '—' }} · {{ order?.days || 0 }} 天</strong>
                 </div>
                 <div class="vd-order-row">
-                  <span>应付金额</span>
-                  <strong class="amount">¥{{ orderPrice }}</strong>
+                  <span>应付星币</span>
+                  <strong class="amount">{{ orderCoins }} 星币</strong>
                 </div>
                 <div class="vd-order-row">
                   <span>支付方式</span>
@@ -486,8 +494,12 @@ const qrCells = computed(() => {
                   <strong>{{ walletBalance }} 星币</strong>
                 </div>
                 <p class="vd-coin-note">
-                  1 元 = 100 星币。余额不足请到「个人中心 → 星币钱包」充值，充值支持支付宝/微信。
+                  1 元 = 100 星币，充值支持支付宝/微信。
                 </p>
+                <p v-if="!coinEnough" class="vd-coin-warn">
+                  星币不足，还差 {{ orderCoins - walletBalance }} 星币
+                </p>
+                <button v-if="!coinEnough" class="vd-pay-link" @click="goRecharge">去充值星币</button>
               </div>
             </template>
 
@@ -535,7 +547,7 @@ const qrCells = computed(() => {
                 </button>
               </div>
               <button class="btn btn-ghost" :disabled="paying" @click="close">取消</button>
-              <button class="btn btn-gold" :disabled="paying" @click="confirmPay">
+              <button class="btn btn-gold" :disabled="paying || !coinEnough" @click="confirmPay">
                 {{ paying ? payBusyText : payButtonText }}
               </button>
             </template>
@@ -1278,4 +1290,8 @@ const qrCells = computed(() => {
 .vd-qr.is-real .vd-qr-cell.dark {
   background: #0b0d18;
 }
+</style>
+
+<style scoped>
+.vd-coin-warn { color: #f7b955; font-size: 13px; margin: 6px 0 2px; }
 </style>

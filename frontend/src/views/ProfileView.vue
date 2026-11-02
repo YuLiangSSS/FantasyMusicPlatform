@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { vipApi } from '@/api/vip'
 import { useUserStore } from '@/stores/user'
 import { useLibraryStore } from '@/stores/library'
@@ -15,6 +15,7 @@ import UserAvatar from '@/components/UserAvatar.vue'
 import VipBadge from '@/components/VipBadge.vue'
 
 const router = useRouter()
+const route = useRoute()
 const userStore = useUserStore()
 const library = useLibraryStore()
 const vip = useVipStore()
@@ -294,6 +295,9 @@ async function logout() {
 
 onMounted(async () => {
   loadWallet()
+  if (route.query.wallet) {
+    setTimeout(() => document.getElementById('wallet-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300)
+  }
   const user = await userStore.fetchMe()
   fillForm(user || userStore.user)
   library.loadStats()
@@ -442,7 +446,7 @@ onMounted(async () => {
           </section>
 
           <!-- 星币钱包 -->
-          <section class="form-card glass">
+          <section id="wallet-card" class="form-card glass">
             <header class="form-head">
               <div>
                 <h3>星币钱包</h3>
