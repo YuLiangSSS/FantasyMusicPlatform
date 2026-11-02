@@ -4,7 +4,7 @@
 
 | 存储 | 内容 | 说明 |
 | --- | --- | --- |
-| MySQL（容器 `fantasy-mysql`，端口 3307） | 用户、收藏、歌单、播放记录、评论、VIP 订单、通知设置、站内消息通知、封禁申诉等 12 张表 | 有表结构，可导出建库脚本 |
+| MySQL（容器 `fantasy-mysql`，端口 3307） | 用户、收藏、歌单、播放记录、播放进度、下载记录、评论、VIP/星币订单、收款账户、审计日志、签到记录、通知设置、站内消息通知、封禁申诉等 17 张表 | 有表结构，可导出建库脚本 |
 | Redis（容器 `fantasy-redis`，端口 6380） | 曲库索引、播放量排行、热搜、推荐缓存、JWT 黑名单、**封禁用户 ZSet（score=解封时间）/ 管理员 ID 缓存**等 | 无 schema，属于可重建数据；曲库源头是 `catalog.json`，封禁/管理员缓存由各服务运行时维护（见 `RedisKeys`） |
 
 ## 一、MySQL 建库脚本
@@ -12,7 +12,7 @@
 [`mysql-schema.sql`](mysql-schema.sql) 由 `mysqldump --no-data` 生成，包含：
 
 - `CREATE DATABASE IF NOT EXISTS fantasy_music`
-- 12 张表的 `CREATE TABLE`（含索引、注释）：含 `t_notification` 站内消息通知、`t_appeal` 封禁申诉
+- 17 张表的 `CREATE TABLE`（含索引、注释）：含 `t_notification` 站内消息通知、`t_appeal` 封禁申诉、`t_play_progress` 播放进度、`t_play_download_record` 下载记录、`t_user_third_account` 收款账户、`t_audit_log` 审计日志、`t_sign_in_record` 每日签到
 - 每次导入前会 `DROP TABLE IF EXISTS`，可重复执行
 
 手动导入（只建表，不写演示数据）：
@@ -149,5 +149,6 @@ mysql -uroot -p fantasy_music < database/migrations/20261031-vip-order-trade-no.
 | 迁移文件 | 作用 | 引入版本 |
 | --- | --- | --- |
 | `20261031-vip-order-trade-no.sql` | `t_vip_order` 增加 `trade_no`（支付宝 trade_no / 微信 transaction_id），用于回调幂等与对账 | 支付通道接入 |
+| `20261102-svc01-03-11-new-tables.sql` | SVC-01/03/11 新增 5 张表：`t_play_progress`、`t_play_download_record`、`t_user_third_account`、`t_audit_log`、`t_sign_in_record`（纯新增表，可重复执行；服务启动时也会自动建） | 播放/账户/消息服务需求落地 |
 
 执行完再更新中央建库脚本：`scripts\export-db.ps1 -SchemaOnly`（本机 DB 要先同步执行同一份迁移）。
