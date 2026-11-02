@@ -61,6 +61,22 @@ CREATE TABLE IF NOT EXISTS `t_play_history`
   DEFAULT CHARSET = utf8mb4
   COLLATE = utf8mb4_unicode_ci COMMENT ='播放行为记录表';
 
+CREATE TABLE IF NOT EXISTS `t_play_progress`
+(
+    `id`           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `user_id`      BIGINT UNSIGNED NOT NULL COMMENT '用户ID',
+    `song_id`      BIGINT UNSIGNED NOT NULL COMMENT '歌曲ID',
+    `position_sec` INT             NOT NULL DEFAULT 0 COMMENT '已播放位置(秒)',
+    `duration_sec` INT                      DEFAULT NULL COMMENT '歌曲总时长(秒)',
+    `create_time`  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `update_time`  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_user_song` (`user_id`, `song_id`),
+    KEY `idx_user_time` (`user_id`, `update_time`)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_unicode_ci COMMENT ='播放进度持久化表';
+
 CREATE TABLE IF NOT EXISTS `t_user_dislike`
 (
     `id`          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,

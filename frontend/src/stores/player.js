@@ -28,7 +28,11 @@ export const usePlayerStore = defineStore('player', {
     sleepRemaining: 0,
     reportedCompletion: false,
     /** 试听片段秒数（>0 表示当前歌曲为 VIP 专属且未开通 VIP，后端试听签发） */
-    previewLimit: 0
+    previewLimit: 0,
+    /** 本次播放内试听是否已到点（防止暂停后再播放反复弹提示） */
+    previewEnded: false,
+    /** 上次进度上报时间戳（节流 5 秒） */
+    progressSavedAt: 0
   }),
   getters: {
     current: (s) => (s.currentIndex >= 0 ? s.queue[s.currentIndex] : null),
@@ -45,14 +49,28 @@ export const usePlayerStore = defineStore('player', {
 
       audioEl.addEventListener('timeupdate', () => {
         this.currentTime = audioEl.currentTime || 0
-        // VIP 专属歌曲试听片段：到点暂停并引导开通（后端 /play 权益判定下发）
+        // VIP 专属歌曲试听片段：到点暂停并引导开通（后端 /play 权益判定下发，seek 绕过也会被再次拦下）
         if (
           this.previewLimit > 0 &&
+          !this.previewEnded &&
           this.duration > this.previewLimit + 2 &&
           audioEl.currentTime >= this.previewLimit
         ) {
           this.stopPreview()
           return
+        }
+        // 播放进度持久化：播放中每 5 秒上报一次（SVC-03）
+        if (
+          this.playing &&
+          !this.current?.isLocal &&
+          getToken() &&
+          this.previewLimit === 0 &&
+          Date.now() - this.progressSavedAt > 5000 &&
+          this.currentTime > 3 &&
+          !(this.duration > 0 && this.currentTime > this.duration - 5)
+        ) {
+          this.progressSavedAt = Date.now()
+          this.saveProgress()
         }
         if (!this.reportedCompletion && this.duration > 0 && audioEl.currentTime >= this.duration * 0.92) {
           this.reportedCompletion = true
@@ -115,6 +133,8 @@ export const usePlayerStore = defineStore('player', {
       this.duration = song.duration || 0
       this.reportedCompletion = false
       this.previewLimit = 0
+      this.previewEnded = false
+      this.progressSavedAt = Date.now()
       this.loading = true
       try {
         audioEl.src = song.audioUrl || ''
@@ -123,13 +143,14 @@ export const usePlayerStore = defineStore('player', {
         /* ignore */
       }
       if (song.isLocal) {
-        // 本地歌曲：没有歌词，也不上报播放量 / 播放记录
+        // 本地歌曲：没有歌词，也不上报播放量 / 播放记录 / 播放进度
         this.lyric = []
         this.lyricLoading = false
         this.hasLyric = false
       } else {
         this.loadLyric(song)
         this.reportStart(song)
+        this.restoreProgress(song)
       }
       if (autoplay) {
         try {
@@ -153,7 +174,10 @@ export const usePlayerStore = defineStore('player', {
     },
 
     pause() {
-      if (audioEl) audioEl.pause()
+      if (audioEl) {
+        audioEl.pause()
+        this.saveProgress()
+      }
     },
 
     next(auto = false) {
@@ -292,11 +316,44 @@ export const usePlayerStore = defineStore('player', {
       }
     },
 
-    /** 试听到点：暂停并复位试听标记（保留进度，引导开通 VIP） */
+    /** 试听到点：暂停并标记已结束（seek 绕过也会被 timeupdate 再次拦下），引导开通 VIP */
     stopPreview() {
       if (audioEl) audioEl.pause()
-      this.previewLimit = 0
+      this.previewEnded = true
       useToastStore().info('试听结束，开通 VIP 可继续畅听完整歌曲')
+    },
+
+    /** 保存当前播放进度（节流调用 + 暂停时调用，失败静默） */
+    saveProgress() {
+      const song = this.current
+      if (!song || song.isLocal || !getToken()) return
+      libraryApi
+        .saveProgress({
+          songId: song.id,
+          position: Math.round(this.currentTime),
+          duration: Math.round(this.duration || song.duration || 0)
+        })
+        .catch(() => {})
+    },
+
+    /** 恢复上次播放进度：超过 10 秒且未接近结尾时自动续播（SVC-03 进度持久化） */
+    async restoreProgress(song) {
+      if (!song || song.isLocal || !getToken()) return
+      try {
+        const data = await libraryApi.songProgress(song.id)
+        const position = Number(data?.positionSec || 0)
+        const total = Number(data?.durationSec || 0)
+        if (position < 10 || (total > 0 && position > total - 10)) return
+        const seekTo = () => this.seek(position)
+        if (audioEl && Number.isFinite(audioEl.duration) && audioEl.duration > 0) {
+          seekTo()
+        } else {
+          audioEl?.addEventListener('loadedmetadata', seekTo, { once: true })
+        }
+        useToastStore().info('已恢复上次播放进度')
+      } catch {
+        /* 无进度记录，忽略 */
+      }
     },
 
     reportCompletion() {
