@@ -1,0 +1,21 @@
+import http from './http'
+
+/**
+ * 关注 / 好友 / 私信
+ * 互相关注即好友；好友私信无限制，非好友只能发一条、等对方回复后再发
+ */
+export const socialApi = {
+  summary: () => http.get('/user/social/summary'),
+  friends: () => http.get('/user/social/friends'),
+  following: () => http.get('/user/social/following'),
+  followers: () => http.get('/user/social/followers'),
+  relation: (targetId) => http.get(`/user/social/relation/${targetId}`),
+  follow: (targetId) => http.post(`/user/social/follow/${targetId}`),
+  unfollow: (targetId) => http.delete(`/user/social/follow/${targetId}`),
+  conversations: () => http.get('/user/social/conversations'),
+  messages: (peerId) => http.get(`/user/social/messages/${peerId}`),
+  send: (toId, content) => http.post('/user/social/messages', { toId, content }),
+  unread: () => http.get('/user/social/unread')
+}
+
+export default socialApi

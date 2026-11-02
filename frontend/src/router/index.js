@@ -9,6 +9,7 @@ const routes = [
   { path: '/artist/:id', name: 'artist', component: () => import('@/views/ArtistView.vue') },
   { path: '/forum', name: 'forum', component: () => import('@/views/ForumView.vue'), meta: { requiresAuth: true } },
   { path: '/song/:id', name: 'song-forum', component: () => import('@/views/SongForumView.vue'), meta: { requiresAuth: true } },
+  { path: '/social', name: 'social', component: () => import('@/views/SocialView.vue'), meta: { requiresAuth: true } },
   { path: '/vip', name: 'vip', component: () => import('@/views/VipCenterView.vue'), meta: { requiresAuth: true } },
   { path: '/profile', name: 'profile', component: () => import('@/views/ProfileView.vue'), meta: { requiresAuth: true } },
   { path: '/settings', name: 'settings', component: () => import('@/views/SettingsView.vue'), meta: { requiresAuth: true } },

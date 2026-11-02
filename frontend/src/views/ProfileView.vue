@@ -516,6 +516,23 @@ onMounted(async () => {
             </div>
           </section>
 
+          <!-- 好友与私信 -->
+          <section class="form-card glass">
+            <header class="form-head">
+              <div>
+                <h3>好友与私信</h3>
+                <p>互相关注即为好友，好友私信无限制；单向关注时需等对方回复后才能再发</p>
+              </div>
+              <AppIcon name="heart" :size="18" class="form-icon" />
+            </header>
+            <div class="form-actions">
+              <button class="btn btn-primary btn-sm" @click="router.push('/social')">
+                <AppIcon name="heart" :size="15" />
+                进入好友与私信
+              </button>
+            </div>
+          </section>
+
           <!-- 星币钱包 -->
           <section id="wallet-card" class="form-card glass">
             <header class="form-head">
