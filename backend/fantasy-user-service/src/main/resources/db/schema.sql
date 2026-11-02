@@ -172,3 +172,17 @@ CREATE TABLE IF NOT EXISTS `t_audit_log`
     KEY `idx_operator_time` (`operator_id`, `create_time`),
     KEY `idx_action_time` (`action`, `create_time`)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT ='后台操作审计日志表';
+
+-- 每日签到记录表（SVC-11：每日签到与代币奖励发放）
+CREATE TABLE IF NOT EXISTS `t_sign_in_record`
+(
+    `id`              BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `user_id`         BIGINT UNSIGNED NOT NULL COMMENT '用户ID',
+    `sign_date`       DATE            NOT NULL COMMENT '签到日期',
+    `reward_coins`    BIGINT          NOT NULL DEFAULT 0 COMMENT '本次奖励星币数',
+    `continuous_days` INT             NOT NULL DEFAULT 1 COMMENT '截至当天的连续签到天数',
+    `create_time`     DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_user_date` (`user_id`, `sign_date`),
+    KEY `idx_user_time` (`user_id`, `create_time`)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT ='每日签到记录表';

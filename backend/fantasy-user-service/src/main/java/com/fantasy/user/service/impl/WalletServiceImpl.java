@@ -242,6 +242,19 @@ public class WalletServiceImpl implements WalletService {
         return true;
     }
 
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void earn(Long userId, long coins, String bizNo, String remark) {
+        if (coins <= 0) {
+            return;
+        }
+        ensureWallet(userId);
+        walletMapper.addBalance(userId, coins);
+        long after = balance(userId);
+        writeTx(userId, "REWARD", coins, after, bizNo, remark);
+        log.info("[星币奖励] userId={} coins={} bizNo={} 余额={}", userId, coins, bizNo, after);
+    }
+
     /* ------------------------------------------------------------------ */
 
     private void ensureWallet(Long userId) {
