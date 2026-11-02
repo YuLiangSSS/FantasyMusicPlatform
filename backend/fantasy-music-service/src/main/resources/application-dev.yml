@@ -9,6 +9,12 @@ spring:
         enabled: false
       config:
         enabled: false
+    discovery:
+      client:
+        simple:
+          instances:
+            fantasy-user-service:
+              - uri: http://127.0.0.1:8081
 
 logging:
   level:

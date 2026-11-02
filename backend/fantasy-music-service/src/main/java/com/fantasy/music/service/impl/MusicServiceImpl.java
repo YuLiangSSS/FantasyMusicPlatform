@@ -6,6 +6,8 @@ import com.fantasy.common.model.ArtistVO;
 import com.fantasy.common.model.SongVO;
 import com.fantasy.common.result.ErrorCode;
 import com.fantasy.common.result.PageResult;
+import com.fantasy.common.result.Result;
+import com.fantasy.music.client.UserClient;
 import com.fantasy.music.dto.AlbumDetail;
 import com.fantasy.music.dto.ArtistDetail;
 import com.fantasy.music.dto.HomeResponse;
@@ -19,9 +21,11 @@ import org.springframework.util.StringUtils;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 @Slf4j
@@ -30,6 +34,7 @@ import java.util.Set;
 public class MusicServiceImpl implements MusicService {
 
     private final MusicRepository repository;
+    private final UserClient userClient;
 
     @Override
     public HomeResponse home() {
@@ -233,6 +238,43 @@ public class MusicServiceImpl implements MusicService {
         repository.incrementPlay(id);
         Long count = repository.playCount(id);
         return count == null ? 0 : count;
+    }
+
+    /** 试听片段固定 30 秒（SVC-03 试听片段签发） */
+    private static final int PREVIEW_SECONDS = 30;
+
+    @Override
+    public Map<String, Object> playWithRights(Long id, Long userId) {
+        SongVO song = song(id);
+        long playCount = recordPlay(id);
+        boolean vipOnly = Boolean.TRUE.equals(song.getVipOnly());
+        boolean preview = false;
+        if (vipOnly) {
+            // 未登录 / 查询失败时按非 VIP 处理（fail-safe：宁可少给权益也不放过）
+            preview = !isActiveVip(userId);
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("songId", id);
+        result.put("playCount", playCount);
+        result.put("vipOnly", vipOnly);
+        result.put("preview", preview);
+        result.put("previewLimit", preview ? PREVIEW_SECONDS : null);
+        return result;
+    }
+
+    /** 查询用户 VIP 权益，Feign 失败时按非 VIP 处理并记日志，不影响播放主流程 */
+    private boolean isActiveVip(Long userId) {
+        if (userId == null) {
+            return false;
+        }
+        try {
+            Result<Map<String, Object>> resp = userClient.vipStatus(userId);
+            Map<String, Object> data = resp == null ? null : resp.getData();
+            return data != null && Boolean.TRUE.equals(data.get("vip"));
+        } catch (Exception e) {
+            log.warn("[播放权益] 查询 VIP 状态失败，按非 VIP 处理 userId={}", userId, e);
+            return false;
+        }
     }
 
     // ---------------------------------------------------------------- 私有方法

@@ -9,6 +9,7 @@ import com.fantasy.music.dto.HomeResponse;
 import com.fantasy.music.dto.SearchResult;
 
 import java.util.List;
+import java.util.Map;
 
 public interface MusicService {
 
@@ -41,4 +42,11 @@ public interface MusicService {
     String lyric(Long id);
 
     long recordPlay(Long id);
+
+    /**
+     * 播放上报 + 播放权益判定（SVC-03）：VIP 专属歌曲对非 VIP 用户签发 30 秒试听片段。
+     *
+     * @return { songId, playCount, vipOnly, preview, previewLimit }
+     */
+    Map<String, Object> playWithRights(Long id, Long userId);
 }

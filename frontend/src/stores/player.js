@@ -26,7 +26,9 @@ export const usePlayerStore = defineStore('player', {
     playMode: 'loop',
     sleepEndsAt: 0,
     sleepRemaining: 0,
-    reportedCompletion: false
+    reportedCompletion: false,
+    /** 试听片段秒数（>0 表示当前歌曲为 VIP 专属且未开通 VIP，后端试听签发） */
+    previewLimit: 0
   }),
   getters: {
     current: (s) => (s.currentIndex >= 0 ? s.queue[s.currentIndex] : null),
@@ -43,6 +45,15 @@ export const usePlayerStore = defineStore('player', {
 
       audioEl.addEventListener('timeupdate', () => {
         this.currentTime = audioEl.currentTime || 0
+        // VIP 专属歌曲试听片段：到点暂停并引导开通（后端 /play 权益判定下发）
+        if (
+          this.previewLimit > 0 &&
+          this.duration > this.previewLimit + 2 &&
+          audioEl.currentTime >= this.previewLimit
+        ) {
+          this.stopPreview()
+          return
+        }
         if (!this.reportedCompletion && this.duration > 0 && audioEl.currentTime >= this.duration * 0.92) {
           this.reportedCompletion = true
           this.reportCompletion()
@@ -103,6 +114,7 @@ export const usePlayerStore = defineStore('player', {
       this.currentTime = 0
       this.duration = song.duration || 0
       this.reportedCompletion = false
+      this.previewLimit = 0
       this.loading = true
       try {
         audioEl.src = song.audioUrl || ''
@@ -262,13 +274,29 @@ export const usePlayerStore = defineStore('player', {
       }
     },
 
-    reportStart(song) {
+    async reportStart(song) {
       // 本地歌曲不报播放量、不写播放记录
       if (!song || song.isLocal) return
-      musicApi.reportPlay(song.id).catch(() => {})
+      try {
+        const data = await musicApi.reportPlay(song.id)
+        // 播放权益判定结果：非 VIP 播 VIP 专属歌曲时只发 30 秒试听
+        this.previewLimit = data?.preview && data?.previewLimit > 0 ? Number(data.previewLimit) : 0
+        if (this.previewLimit > 0) {
+          useToastStore().info('VIP 专属歌曲，先免费试听 30 秒，开通 VIP 畅听完整版')
+        }
+      } catch {
+        this.previewLimit = 0
+      }
       if (getToken()) {
         libraryApi.recordPlay({ songId: song.id, isCompleted: false, playDuration: 0 }).catch(() => {})
       }
+    },
+
+    /** 试听到点：暂停并复位试听标记（保留进度，引导开通 VIP） */
+    stopPreview() {
+      if (audioEl) audioEl.pause()
+      this.previewLimit = 0
+      useToastStore().info('试听结束，开通 VIP 可继续畅听完整歌曲')
     },
 
     reportCompletion() {
