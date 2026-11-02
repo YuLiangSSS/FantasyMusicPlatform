@@ -201,7 +201,10 @@ onMounted(loadAll)
 </template>
 
 <style scoped>
-.social-page { padding: 24px 0 60px; }
+/* 注意：本页根节点带全局 .page 类，顶部留白由 .page 提供
+   （calc(var(--header-height) + 28px + var(--safe-top))）。
+   不要再给 .social-page 写 padding 简写，否则会覆盖 .page 的 padding-top，
+   标题就会叠到固定头部下面。 */
 .social-head h1 { font-size: 24px; margin: 0 0 6px; }
 .social-sub { font-size: 13px; opacity: 0.65; margin: 0 0 16px; }
 .social-stats { display: flex; gap: 24px; padding: 14px 18px; font-size: 13px; margin-bottom: 14px; }
