@@ -150,5 +150,8 @@ mysql -uroot -p fantasy_music < database/migrations/20261031-vip-order-trade-no.
 | --- | --- | --- |
 | `20261031-vip-order-trade-no.sql` | `t_vip_order` 增加 `trade_no`（支付宝 trade_no / 微信 transaction_id），用于回调幂等与对账 | 支付通道接入 |
 | `20261102-svc01-03-11-new-tables.sql` | SVC-01/03/11 新增 5 张表：`t_play_progress`、`t_play_download_record`、`t_user_third_account`、`t_audit_log`、`t_sign_in_record`（纯新增表，可重复执行；服务启动时也会自动建） | 播放/账户/消息服务需求落地 |
+| `20261101-coin-wallet.sql` | 星币体系：新增 `t_wallet`、`t_wallet_tx`、`t_coin_order` 三张表 | 星币钱包 |
+| `20261102-follow-message.sql` | 关注与私信：新增 `t_user_follow`、`t_social_message` 两张表 | 好友与私信 |
+| `20261103-user-no.sql` | `t_user` 增加 `user_no`（对外 8 位数字用户 ID，唯一索引 `uk_user_no`），存量用户按「10000000 + id」补号 | 按 ID / 用户名搜人 |
 
 执行完再更新中央建库脚本：`scripts\export-db.ps1 -SchemaOnly`（本机 DB 要先同步执行同一份迁移）。

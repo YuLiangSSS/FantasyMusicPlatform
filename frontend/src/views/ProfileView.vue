@@ -421,6 +421,7 @@ onMounted(async () => {
           </div>
 
           <div class="card-meta">
+            <div><span>用户 ID</span><strong>{{ userStore.user?.userNo || '—' }}</strong></div>
             <div><span>用户名</span><strong>{{ userStore.user?.username }}</strong></div>
             <div><span>角色</span><strong>{{ roleLabel }}</strong></div>
             <div><span>加入时间</span><strong>{{ joinedAt || '—' }}</strong></div>

@@ -14,6 +14,8 @@ import java.time.LocalDateTime;
 public class UserVO implements Serializable {
 
     private Long id;
+    /** 对外用户 ID：注册时自动生成的 8 位数字，可用于搜索加好友 */
+    private String userNo;
     private String username;
     private String nickname;
     private String avatarUrl;

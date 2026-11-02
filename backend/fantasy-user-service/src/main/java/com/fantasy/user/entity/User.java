@@ -21,6 +21,9 @@ public class User implements Serializable {
     @TableId(type = IdType.AUTO)
     private Long id;
 
+    /** 对外用户 ID：注册时自动生成的 8 位数字，可被搜索 */
+    private String userNo;
+
     private String username;
 
     private String password;

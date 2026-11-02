@@ -51,6 +51,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Locale;
@@ -64,6 +65,12 @@ import java.util.concurrent.TimeUnit;
 public class UserServiceImpl implements UserService {
 
     private static final long MAX_AVATAR_SIZE = 5L * 1024 * 1024;
+
+    /** 对外用户 ID（user_no）取值范围：8 位数字，10000000 - 99999999 */
+    private static final int USER_NO_BASE = 10_000_000;
+    private static final int USER_NO_BOUND = 90_000_000;
+    private static final int USER_NO_MAX_RETRY = 20;
+    private static final SecureRandom RANDOM = new SecureRandom();
 
     private final UserMapper userMapper;
     private final PasswordEncoder passwordEncoder;
@@ -97,6 +104,7 @@ public class UserServiceImpl implements UserService {
 
         User user = new User();
         user.setUsername(username);
+        user.setUserNo(generateUserNo());
         user.setPassword(passwordEncoder.encode(request.getPassword()));
         user.setNickname(StringUtils.hasText(request.getNickname()) ? request.getNickname().trim() : username);
         user.setEmail(email);
@@ -524,6 +532,7 @@ public class UserServiceImpl implements UserService {
     private User createPhoneUser(String phone, String nickname) {
         User user = new User();
         user.setUsername(uniquePhoneUsername(phone));
+        user.setUserNo(generateUserNo());
         // 短信登录账号不暴露密码，写入随机 BCrypt 值，后续可通过「隐私与安全」重置
         user.setPassword(passwordEncoder.encode(UUID.randomUUID().toString()));
         user.setNickname(StringUtils.hasText(nickname)
@@ -545,6 +554,26 @@ public class UserServiceImpl implements UserService {
     private void applyExperienceVip(User user) {
         user.setVipType("EXPERIENCE");
         user.setVipExpireTime(LocalDateTime.now().plusDays(3));
+    }
+
+    /**
+     * 生成对外用户 ID（user_no）：8 位数字，创建账号时自动分配。
+     *
+     * <p>用 SecureRandom 而不是自增，避免别人从 ID 推算出平台有多少用户；
+     * 命中已存在的号码时重新抽（8 位空间 9000 万，实际几乎不会重试）。
+     * 库里还有 uk_user_no 唯一索引兜底。</p>
+     */
+    private String generateUserNo() {
+        for (int i = 0; i < USER_NO_MAX_RETRY; i++) {
+            String candidate = String.valueOf(USER_NO_BASE + RANDOM.nextInt(USER_NO_BOUND));
+            boolean taken = userMapper.selectCount(new LambdaQueryWrapper<User>()
+                    .eq(User::getUserNo, candidate)) > 0;
+            if (!taken) {
+                return candidate;
+            }
+        }
+        log.error("[用户ID] 连续 {} 次生成都撞号，请检查 uk_user_no 数据", USER_NO_MAX_RETRY);
+        throw new BizException(5005, "用户ID生成失败，请稍后重试");
     }
 
     private String uniquePhoneUsername(String phone) {
@@ -571,6 +600,7 @@ public class UserServiceImpl implements UserService {
     private User createEmailUser(String email, String nickname) {
         User user = new User();
         user.setUsername(uniqueEmailUsername(email));
+        user.setUserNo(generateUserNo());
         // 邮箱登录账号不暴露密码，写入随机 BCrypt 值，后续可通过「隐私与安全」重置
         user.setPassword(passwordEncoder.encode(UUID.randomUUID().toString()));
         user.setNickname(StringUtils.hasText(nickname) ? nickname.trim() : defaultEmailNickname(email));

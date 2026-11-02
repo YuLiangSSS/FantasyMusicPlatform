@@ -1,7 +1,8 @@
 -- 幻乐 Fantasy Music：用户数据表（MySQL）
 CREATE TABLE IF NOT EXISTS `t_user`
 (
-    `id`                   BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '用户ID',
+    `id`                   BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '用户ID（主键，内部使用）',
+    `user_no`              VARCHAR(12)              DEFAULT NULL COMMENT '对外用户ID（注册时自动生成的 8 位数字，可搜索）',
     `username`             VARCHAR(32)     NOT NULL COMMENT '用户名',
     `password`             VARCHAR(100)    NOT NULL COMMENT 'BCrypt 密码',
     `nickname`             VARCHAR(32)     NOT NULL COMMENT '昵称',
@@ -22,6 +23,7 @@ CREATE TABLE IF NOT EXISTS `t_user`
     `create_time`          DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `update_time`          DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_user_no` (`user_no`),
     UNIQUE KEY `uk_username` (`username`),
     UNIQUE KEY `uk_email` (`email`),
     UNIQUE KEY `uk_phone` (`phone`)
