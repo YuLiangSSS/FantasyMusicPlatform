@@ -138,3 +138,20 @@ CREATE TABLE IF NOT EXISTS `t_coin_order`
     UNIQUE KEY `uk_order_no` (`order_no`),
     KEY `idx_user_time` (`user_id`, `create_time`)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT ='星币充值/提现订单';
+
+-- 第三方收款账户绑定表（SVC-01：支付宝 / 微信 / 银行卡收款账户管理，银行卡为演示用途）
+CREATE TABLE IF NOT EXISTS `t_user_third_account`
+(
+    `id`           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `user_id`      BIGINT UNSIGNED NOT NULL COMMENT '用户ID',
+    `channel`      VARCHAR(20)     NOT NULL COMMENT '收款渠道：ALIPAY/WECHAT/BANK',
+    `bank_name`    VARCHAR(64)              DEFAULT NULL COMMENT '开户行（仅银行卡渠道，演示用途）',
+    `account_name` VARCHAR(64)     NOT NULL COMMENT '收款人姓名',
+    `account_no`   VARCHAR(128)    NOT NULL COMMENT '收款账号（展示时脱敏）',
+    `is_default`   TINYINT(1)      NOT NULL DEFAULT 0 COMMENT '是否默认账户（首个绑定自动设默认）',
+    `create_time`  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `update_time`  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_user_channel_account` (`user_id`, `channel`, `account_no`),
+    KEY `idx_user` (`user_id`)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT ='第三方收款账户绑定表';

@@ -18,7 +18,12 @@ export const walletApi = {
   payRecharge: (orderId, method = 'ALIPAY') =>
     http.post(`/user/wallet/recharge/${orderId}/pay`, null, { params: { method } }),
   /** 提现申请（立即扣星币，等渠道打款） */
-  withdraw: (coins, channel = 'ALIPAY') => http.post('/user/wallet/withdraw', { coins, channel })
+  withdraw: (coins, channel = 'ALIPAY') => http.post('/user/wallet/withdraw', { coins, channel }),
+
+  /** 收款账户绑定（SVC-01）：列表 / 绑定 / 解绑，账号脱敏展示 */
+  payoutAccounts: () => http.get('/user/payout-accounts'),
+  bindPayoutAccount: (data) => http.post('/user/payout-accounts', data),
+  removePayoutAccount: (id) => http.delete(`/user/payout-accounts/${id}`)
 }
 
 export default walletApi
