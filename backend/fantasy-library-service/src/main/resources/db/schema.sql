@@ -77,6 +77,21 @@ CREATE TABLE IF NOT EXISTS `t_play_progress`
   DEFAULT CHARSET = utf8mb4
   COLLATE = utf8mb4_unicode_ci COMMENT ='播放进度持久化表';
 
+CREATE TABLE IF NOT EXISTS `t_play_download_record`
+(
+    `id`          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `user_id`     BIGINT UNSIGNED NOT NULL COMMENT '用户ID',
+    `song_id`     BIGINT UNSIGNED NOT NULL COMMENT '歌曲ID',
+    `expire_time` DATETIME        NOT NULL COMMENT '离线有效期截止时间(VIP 30天/普通7天)',
+    `create_time` DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `update_time` DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_user_song` (`user_id`, `song_id`),
+    KEY `idx_expire` (`expire_time`)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_unicode_ci COMMENT ='歌曲下载记录表';
+
 CREATE TABLE IF NOT EXISTS `t_user_dislike`
 (
     `id`          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,

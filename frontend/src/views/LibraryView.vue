@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { libraryApi } from '@/api/library'
 import { useUserStore } from '@/stores/user'
@@ -28,6 +28,7 @@ const tabs = [
   { key: 'favorites', label: '收藏的单曲' },
   { key: 'playlists', label: '我的歌单' },
   { key: 'recent', label: '最近播放' },
+  { key: 'downloads', label: '我的下载' },
   { key: 'local', label: '本地音乐' }
 ]
 
@@ -38,6 +39,16 @@ const favoritesLoading = ref(false)
 const recent = ref([])
 const recentLoading = ref(false)
 const stats = ref({ favoriteCount: 0, playlistCount: 0, playlistSongCount: 0 })
+
+/* ------------------------------------------------------------ 我的下载（离线有效期） */
+const downloads = ref([])
+const downloadsLoading = ref(false)
+const downloadsLoaded = ref(false)
+
+function formatExpire(item) {
+  if (item.expired) return '已过期'
+  return `剩余 ${item.remainingDays} 天`
+}
 
 const createOpen = ref(false)
 const createForm = ref({ name: '', description: '', isPublic: true })
@@ -84,6 +95,54 @@ async function loadRecent() {
     recent.value = []
   } finally {
     recentLoading.value = false
+  }
+}
+
+async function loadDownloads() {
+  downloadsLoading.value = true
+  try {
+    downloads.value = (await libraryApi.downloads()) || []
+    downloadsLoaded.value = true
+  } catch (e) {
+    toast.error(e.message || '下载列表加载失败')
+  } finally {
+    downloadsLoading.value = false
+  }
+}
+
+/** 记录下载（VIP 专属歌校验 + 刷新离线有效期），随后把音频保存到本机 */
+async function doDownload(item) {
+  const song = item.song
+  try {
+    await libraryApi.download(song.id)
+    triggerSaveAudio(song)
+    toast.success(`已开始保存《${song.title}》，离线有效期已刷新`)
+    await loadDownloads()
+  } catch (e) {
+    toast.error(e.message || '下载失败')
+  }
+}
+
+function triggerSaveAudio(song) {
+  const link = document.createElement('a')
+  link.href = song.audioUrl
+  link.download = `${song.artistName} - ${song.title}`.replace(/[\\/:*?"<>|]/g, '_')
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+}
+
+function playDownload(item) {
+  player.playSong(item.song, downloads.value.map((d) => d.song))
+}
+
+async function removeDownload(item) {
+  try {
+    await libraryApi.removeDownload(item.song.id)
+    downloads.value = downloads.value.filter((d) => d.song.id !== item.song.id)
+    toast.success('已删除下载记录')
+  } catch (e) {
+    toast.error(e.message || '删除失败')
   }
 }
 
@@ -223,6 +282,11 @@ async function confirmRemoveLocal() {
 
 onMounted(async () => {
   await Promise.all([loadFavorites(), loadRecent(), library.loadPlaylists(), loadStats(), localStore.load()])
+})
+
+// 首次切到「我的下载」Tab 时再拉取，之后每次切换都刷新有效期状态
+watch(activeTab, (tab) => {
+  if (tab === 'downloads') loadDownloads()
 })
 </script>
 
@@ -367,6 +431,52 @@ onMounted(async () => {
           description="播放任意一首歌，这里就会留下你的星际航线。"
         >
           <router-link to="/" class="btn btn-primary btn-sm">去听第一首</router-link>
+        </EmptyState>
+      </section>
+
+      <!-- 我的下载：离线有效期管理 -->
+      <section v-else-if="activeTab === 'downloads'" class="tab-panel">
+        <div v-if="downloadsLoading && !downloads.length" class="panel-loading">
+          <div v-for="i in 4" :key="i" class="skeleton row-skeleton" />
+        </div>
+        <template v-else-if="downloads.length">
+          <div class="panel-meta">
+            共 {{ downloads.length }} 首 · VIP 离线有效期 30 天，普通用户 7 天，重新下载自动刷新
+          </div>
+          <div class="song-list">
+            <div v-for="item in downloads" :key="item.song.id" class="download-row" :class="{ expired: item.expired }">
+              <button class="dl-cover" :aria-label="`播放 ${item.song.title}`" @click="playDownload(item)">
+                <img :src="item.song.coverUrl" :alt="item.song.title" loading="lazy" />
+                <span class="dl-play"><AppIcon name="play" :size="14" /></span>
+              </button>
+              <div class="dl-info" @click="playDownload(item)">
+                <strong>{{ item.song.title }}</strong>
+                <em>{{ item.song.artistName }} · {{ item.song.genre }}</em>
+              </div>
+              <span class="dl-expire" :class="{ bad: item.expired }">
+                <AppIcon name="clock" :size="13" />
+                {{ formatExpire(item) }}
+              </span>
+              <div class="dl-actions">
+                <button class="btn btn-ghost btn-sm" @click="doDownload(item)">
+                  <AppIcon name="download" :size="14" />
+                  {{ item.expired ? '重新下载' : '保存到本机' }}
+                </button>
+                <button class="btn btn-ghost btn-sm dl-remove" @click="removeDownload(item)">
+                  <AppIcon name="trash" :size="14" />
+                  删除
+                </button>
+              </div>
+            </div>
+          </div>
+        </template>
+        <EmptyState
+          v-else
+          icon="download"
+          title="还没有下载歌曲"
+          description="在「我的下载」把喜欢的歌存进离线星图，有效期内在无网环境也能安心听。"
+        >
+          <router-link to="/" class="btn btn-primary btn-sm">去挑几首下载</router-link>
         </EmptyState>
       </section>
 
@@ -743,6 +853,128 @@ onMounted(async () => {
   display: flex;
   justify-content: center;
   margin-top: 22px;
+}
+
+/* ------------------------------------------------------------ 我的下载 */
+.download-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  transition: background 0.2s ease;
+}
+
+.download-row:hover {
+  background: var(--surface-glass);
+}
+
+.download-row.expired {
+  opacity: 0.62;
+}
+
+.dl-cover {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  border: none;
+  border-radius: 10px;
+  padding: 0;
+  overflow: hidden;
+  cursor: pointer;
+  background: var(--surface-glass);
+}
+
+.dl-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.dl-play {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  background: rgba(10, 12, 24, 0.38);
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.dl-cover:hover .dl-play {
+  opacity: 1;
+}
+
+.dl-info {
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.dl-info strong {
+  display: block;
+  font-size: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dl-info em {
+  font-style: normal;
+  font-size: 12px;
+  color: var(--text-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dl-expire {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  color: var(--text-dim);
+  background: var(--surface-glass);
+}
+
+.dl-expire.bad {
+  color: var(--danger, #ff6b81);
+}
+
+.dl-actions {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.dl-remove {
+  color: var(--text-faint);
+}
+
+@media (max-width: 720px) {
+  .download-row {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .dl-expire {
+    order: 3;
+  }
+
+  .dl-actions {
+    width: 100%;
+    order: 4;
+  }
+
+  .dl-actions .btn {
+    flex: 1;
+  }
 }
 
 .playlist-grid {
