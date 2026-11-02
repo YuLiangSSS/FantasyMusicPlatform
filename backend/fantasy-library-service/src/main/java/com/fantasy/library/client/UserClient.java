@@ -28,4 +28,8 @@ public interface UserClient {
     /** 查询用户 VIP 权益状态（下载有效期等权益判定用）：{ vip: true/false, vipType } */
     @GetMapping("/vip/internal/status")
     Result<Map<String, Object>> vipStatus(@RequestParam("userId") Long userId);
+
+    /** 审计日志（内部接口）：记录本服务的后台管理动作（如公告发布），操作人显式传入 */
+    @PostMapping("/audit/internal")
+    Result<Void> recordAudit(@RequestBody Map<String, Object> body);
 }

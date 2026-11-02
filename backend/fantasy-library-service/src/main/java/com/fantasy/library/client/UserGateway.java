@@ -58,6 +58,24 @@ public class UserGateway {
         }
     }
 
+    /**
+     * 审计留痕（尽力而为：失败只记 warn，绝不影响公告发布等主流程）
+     */
+    public void recordAudit(String action, String targetType, Long targetId, String detail) {
+        try {
+            Map<String, Object> body = new java.util.HashMap<>();
+            body.put("operatorId", com.fantasy.common.security.UserContext.getUserId());
+            body.put("operatorName", com.fantasy.common.security.UserContext.getUsername());
+            body.put("action", action);
+            body.put("targetType", targetType);
+            body.put("targetId", targetId);
+            body.put("detail", detail);
+            userClient.recordAudit(body);
+        } catch (Exception e) {
+            log.warn("[Feign] 审计日志写入失败 action={}", action, e);
+        }
+    }
+
     /** id -> UserVO 映射（用于消息卡片富化） */
     public Map<Long, UserVO> profileMap(List<Long> ids) {
         return profiles(ids).stream()
