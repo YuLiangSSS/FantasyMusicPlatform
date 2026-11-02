@@ -12,6 +12,8 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
+
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -89,6 +91,46 @@ public class UserSettingsServiceImpl implements UserSettingsService {
                     .last("limit 1"));
             return exists == null ? fresh : exists;
         }
+    }
+
+    @Override
+    public List<Long> filterAllowedByPref(List<Long> userIds, String pref) {
+        if (userIds == null || userIds.isEmpty()) {
+            return List.of();
+        }
+        java.util.function.Function<UserSettings, Boolean> flag = prefFlag(pref);
+        if (flag == null) {
+            // 未知偏好原样放行，避免误吞消息
+            return userIds;
+        }
+        List<UserSettings> settingsList = userSettingsMapper.selectList(new LambdaQueryWrapper<UserSettings>()
+                .in(UserSettings::getUserId, userIds));
+        java.util.Map<Long, UserSettings> byUser = settingsList.stream()
+                .collect(java.util.stream.Collectors.toMap(UserSettings::getUserId, s -> s, (a, b) -> a));
+        List<Long> allowed = new java.util.ArrayList<>();
+        for (Long userId : userIds) {
+            UserSettings settings = byUser.get(userId);
+            // 没有设置记录 = 默认全部开启
+            if (settings == null || Boolean.TRUE.equals(flag.apply(settings))) {
+                allowed.add(userId);
+            }
+        }
+        return allowed;
+    }
+
+    /** pref 字符串 -> 对应偏好开关；无法识别返回 null */
+    private static java.util.function.Function<UserSettings, Boolean> prefFlag(String pref) {
+        if (pref == null) {
+            return null;
+        }
+        return switch (pref.trim().toLowerCase()) {
+            case "comment" -> UserSettings::getNotifyComment;
+            case "like" -> UserSettings::getNotifyLike;
+            case "follow" -> UserSettings::getNotifyFollow;
+            case "msg" -> UserSettings::getNotifyMsg;
+            case "system" -> UserSettings::getNotifySystem;
+            default -> null;
+        };
     }
 
     private NotificationSettingsVO toVO(UserSettings settings) {

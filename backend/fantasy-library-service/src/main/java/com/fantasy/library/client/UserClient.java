@@ -32,4 +32,8 @@ public interface UserClient {
     /** 审计日志（内部接口）：记录本服务的后台管理动作（如公告发布），操作人显式传入 */
     @PostMapping("/audit/internal")
     Result<Void> recordAudit(@RequestBody Map<String, Object> body);
+
+    /** 按通知偏好过滤用户ID（SVC-11 消息发送前查偏好）：body { userIds: [], pref } */
+    @PostMapping("/settings/internal/allowed")
+    Result<List<Long>> settingsAllowed(@RequestBody Map<String, Object> body);
 }
