@@ -1,6 +1,7 @@
 package com.fantasy.library.service;
 
 import com.fantasy.common.model.SongVO;
+import com.fantasy.common.result.PageResult;
 import com.fantasy.library.dto.PlaylistCreateRequest;
 import com.fantasy.library.dto.PlaylistFavoriteState;
 import com.fantasy.library.dto.PlaylistUpdateRequest;
@@ -38,6 +39,14 @@ public interface PlaylistService {
 
     /** 我收藏的歌单列表（按收藏时间倒序） */
     List<PlaylistVO> favorites(Long userId);
+
+    // ---------------------------------------------------------------- SVC-04 公开歌单 / 播放数
+
+    /** 公开歌单分页列表（供「发现歌单」页签，收藏别人的歌单用） */
+    PageResult<PlaylistVO> listPublic(int page, int size);
+
+    /** 播放歌单：play_count 原子自增，返回最新播放数 */
+    long recordPlay(Long userId, Long playlistId);
 
     // ---------------------------------------------------------------- SVC-04 歌单歌曲排序
     /**

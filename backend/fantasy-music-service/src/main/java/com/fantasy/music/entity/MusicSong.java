@@ -37,6 +37,8 @@ public class MusicSong {
     private LocalDate releaseDate;
     private Long playCount;
     private Long favoriteCount;
+    /** VIP 专属（SVC-03 播放权益；发布时写入 SongVO.vipOnly） */
+    private Boolean vipOnly;
     private Integer trackNo;
     private String pinyin;
     private String initials;

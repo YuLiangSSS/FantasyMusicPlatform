@@ -29,6 +29,7 @@ const tabs = [
   { key: 'playlists', label: '我的歌单' },
   // SVC-04：歌单收藏
   { key: 'favoritePlaylists', label: '收藏的歌单' },
+  { key: 'discover', label: '发现歌单' },
   { key: 'recent', label: '最近播放' },
   { key: 'downloads', label: '我的下载' },
   { key: 'local', label: '本地音乐' }
@@ -56,10 +57,32 @@ function formatExpire(item) {
 const favoritePlaylists = ref([])
 const favoritePlaylistsLoading = ref(false)
 
+// SVC-04：公开歌单发现（收藏别人的歌单）
+const discoverPlaylists = ref([])
+const discoverLoading = ref(false)
+const discoverTotal = ref(0)
+
 function selectTab(key) {
   activeTab.value = key
   if (key === 'favoritePlaylists' && !favoritePlaylists.value.length && !favoritePlaylistsLoading.value) {
     loadFavoritePlaylists()
+  }
+  if (key === 'discover' && !discoverPlaylists.value.length && !discoverLoading.value) {
+    loadDiscover()
+  }
+}
+
+async function loadDiscover() {
+  discoverLoading.value = true
+  try {
+    const data = await libraryApi.publicPlaylists({ page: 1, size: 24 })
+    discoverPlaylists.value = data?.records || []
+    discoverTotal.value = data?.total || 0
+  } catch (e) {
+    discoverPlaylists.value = []
+    toast.error(e.message || '公开歌单加载失败')
+  } finally {
+    discoverLoading.value = false
   }
 }
 
@@ -195,6 +218,8 @@ async function playPlaylist(playlist) {
       return
     }
     player.playQueue(songs, 0)
+    // 播放数上报（失败不影响播放）
+    libraryApi.recordPlaylistPlay(playlist.id).catch(() => {})
   } catch (e) {
     toast.error(e.message || '歌单加载失败')
   }
@@ -454,6 +479,31 @@ watch(activeTab, (tab) => {
           icon="queue"
           title="还没有收藏别人的歌单"
           description="在歌单详情页点「收藏歌单」，就能在这里快速找到它们。"
+        />
+      </section>
+
+      <!-- SVC-04 发现歌单（公开歌单） -->
+      <section v-else-if="activeTab === 'discover'" class="tab-panel">
+        <div v-if="discoverLoading" class="panel-loading">
+          <div v-for="i in 6" :key="i" class="skeleton row-skeleton" />
+        </div>
+        <template v-else-if="discoverPlaylists.length">
+          <div class="panel-meta">社区公开歌单，共 {{ discoverTotal }} 个 · 点开可收藏</div>
+          <div class="playlist-grid">
+            <PlaylistCard
+              v-for="item in discoverPlaylists"
+              :key="item.id"
+              :playlist="item"
+              @open="openPlaylist"
+              @play="playPlaylist"
+            />
+          </div>
+        </template>
+        <EmptyState
+          v-else
+          icon="queue"
+          title="还没有公开歌单"
+          description="把自己的歌单设为「公开」，就能出现在这里被其他人收藏。"
         />
       </section>
 

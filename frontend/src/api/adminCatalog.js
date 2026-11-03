@@ -16,6 +16,10 @@ export const adminCatalogApi = {
   publish: (id) => http.post(`/music/admin/songs/${id}/publish`),
   unpublish: (id, remark) => http.post(`/music/admin/songs/${id}/unpublish`, { remark }),
   audits: (id) => http.get(`/music/admin/songs/${id}/audits`),
+  allAudits: (params) => http.get('/music/admin/audits', { params }),
+  rebuildIndex: () => http.post('/music/admin/index/rebuild'),
+  publishAlbum: (id) => http.post(`/music/admin/albums/${id}/publish`),
+  unpublishAlbum: (id) => http.post(`/music/admin/albums/${id}/unpublish`),
   setTags: (id, tags) => http.put(`/music/admin/songs/${id}/tags`, { tags }),
 
   categories: () => http.get('/music/admin/categories'),

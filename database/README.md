@@ -174,5 +174,6 @@ mysql -uroot -p fantasy_music < database/migrations/20261031-vip-order-trade-no.
 | `20261102-svc04-playlist-favorite.sql` | 新增 `pl_playlist_favorite` 歌单收藏关系；`t_playlist` 增加 `favorite_count`（并回填）。歌单歌曲排序用已有的 `t_playlist_song.sort_order`，只补接口不改表 | SVC-04 歌单与收藏服务 |
 | `20261102-svc02-catalog.sql` | 新增曲库后台 7 张表：`cre_singer_info`、`music_category`、`music_album`、`music_song`（含 `review_status` / `publish_status`）、`music_lyric`、`music_song_tag`、`music_song_audit`。music-service 首次启动会自动把 `catalog.json` 的 69 首演示曲库导入（APPROVED + PUBLISHED） | SVC-02 曲库内容服务 |
 | `20261103-user-no.sql` | `t_user` 增加 `user_no`（对外 8 位数字用户 ID，唯一索引 `uk_user_no`），存量用户按「10000000 + id」补号 | 按 ID / 用户名搜人 |
+| `20261104-svc02-vip-only.sql` | `music_song` 增加 `vip_only`（VIP 专属），纳入发布时的 Redis 索引同步；存量 4 首由 music-service 启动时按 `catalog.json` 的 `vipOnly` 自动回填 | SVC-02 曲库内容服务 |
 
 执行完再更新中央建库脚本：`scripts\export-db.ps1 -SchemaOnly`（本机 DB 要先同步执行同一份迁移）。

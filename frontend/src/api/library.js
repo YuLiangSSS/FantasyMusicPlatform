@@ -21,6 +21,9 @@ export const libraryApi = {
   playlistFavoriteState: (id) => http.get(`/library/playlists/${id}/favorite`),
   favoritePlaylists: () => http.get('/library/playlists/favorites'),
   reorderPlaylistSongs: (id, songIds) => http.put(`/library/playlists/${id}/songs/order`, { songIds }),
+  /** 公开歌单发现 + 歌单播放数上报 */
+  publicPlaylists: (params) => http.get('/library/playlists/public', { params }),
+  recordPlaylistPlay: (id) => http.post(`/library/playlists/${id}/play`),
 
   stats: () => http.get('/library/stats'),
   recordPlay: (data) => http.post('/library/history', data),

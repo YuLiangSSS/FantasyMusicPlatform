@@ -28,6 +28,8 @@ public class SongSaveRequest {
     private String pinyin;
     private String initials;
     private Boolean hasLyric;
+    /** VIP 专属（发布后前台需要 VIP 才能完整播放） */
+    private Boolean vipOnly;
     /** 标签，整表覆盖 */
     private List<String> tags;
     /** 歌词（LRC）；null 表示不改，空串表示清空 */

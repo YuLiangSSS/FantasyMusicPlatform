@@ -2,9 +2,11 @@ package com.fantasy.library.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fantasy.common.exception.BizException;
 import com.fantasy.common.model.SongVO;
 import com.fantasy.common.result.ErrorCode;
+import com.fantasy.common.result.PageResult;
 import com.fantasy.library.client.MusicGateway;
 import com.fantasy.library.dto.PlaylistCreateRequest;
 import com.fantasy.library.dto.PlaylistFavoriteState;
@@ -261,6 +263,36 @@ public class PlaylistServiceImpl implements PlaylistService {
         }
         fillCovers(vos);
         return vos;
+    }
+
+    // ---------------------------------------------------------------- SVC-04 公开歌单 / 播放数
+
+    @Override
+    public PageResult<PlaylistVO> listPublic(int page, int size) {
+        Page<Playlist> pageParam = new Page<>(Math.max(page, 1), Math.max(Math.min(size, 50), 1));
+        Page<Playlist> result = playlistMapper.selectPage(pageParam, new LambdaQueryWrapper<Playlist>()
+                .eq(Playlist::getIsPublic, true)
+                .orderByDesc(Playlist::getUpdateTime));
+        List<PlaylistVO> vos = result.getRecords().stream()
+                .map(p -> toVO(p, null))
+                .collect(Collectors.toList());
+        if (!vos.isEmpty()) {
+            List<Long> ids = vos.stream().map(PlaylistVO::getId).toList();
+            Map<Long, Long> favoriteCounts = countFavorites(ids);
+            for (PlaylistVO vo : vos) {
+                vo.setFavoriteCount(favoriteCounts.getOrDefault(vo.getId(), 0L));
+            }
+            fillCovers(vos);
+        }
+        return PageResult.of(vos, result.getTotal(), pageParam.getCurrent(), pageParam.getSize());
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public long recordPlay(Long userId, Long playlistId) {
+        Playlist playlist = requirePlaylist(userId, playlistId, false);
+        playlistMapper.adjustPlayCount(playlistId, 1);
+        return (playlist.getPlayCount() == null ? 0L : playlist.getPlayCount()) + 1;
     }
 
     // ---------------------------------------------------------------- SVC-04 歌单歌曲排序

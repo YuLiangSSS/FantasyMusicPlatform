@@ -42,14 +42,24 @@ const form = reactive({
   pinyin: '',
   initials: '',
   tagsText: '',
-  lyric: ''
+  lyric: '',
+  vipOnly: false
 })
 
 const auditOpen = ref(false)
 const audits = ref([])
 const auditTitle = ref('')
 
+// 全局审核流水
+const allAuditOpen = ref(false)
+const allAudits = ref([])
+const allAuditsLoading = ref(false)
+
+// 索引重建
+const rebuilding = ref(false)
+
 const categoryName = ref('')
+const categoryParentId = ref(null)
 
 const reviewText = { DRAFT: '草稿', PENDING: '待审核', APPROVED: '已通过', REJECTED: '已驳回' }
 const publishText = { DRAFT: '未发布', PUBLISHED: '已发布', UNPUBLISHED: '已下架' }
@@ -128,7 +138,8 @@ function openCreate() {
     pinyin: '',
     initials: '',
     tagsText: '',
-    lyric: ''
+    lyric: '',
+    vipOnly: false
   })
   editOpen.value = true
 }
@@ -152,7 +163,8 @@ async function openEdit(row) {
       pinyin: song.pinyin || '',
       initials: song.initials || '',
       tagsText: (detail?.tags || []).join('，'),
-      lyric: detail?.lyric || ''
+      lyric: detail?.lyric || '',
+      vipOnly: Boolean(song.vipOnly)
     })
     editOpen.value = true
   } catch (e) {
@@ -187,7 +199,8 @@ async function save() {
     pinyin: form.pinyin || null,
     initials: form.initials || null,
     tags: parseTags(),
-    lyric: form.lyric
+    lyric: form.lyric,
+    vipOnly: Boolean(form.vipOnly)
   }
   try {
     if (editingId.value) {
@@ -272,7 +285,11 @@ async function openAudits(row) {
 async function addCategory() {
   if (!categoryName.value.trim()) return
   try {
-    await adminCatalogApi.createCategory({ name: categoryName.value.trim(), sortNo: categories.value.length })
+    await adminCatalogApi.createCategory({
+      name: categoryName.value.trim(),
+      parentId: categoryParentId.value || null,
+      sortNo: categories.value.length
+    })
     categoryName.value = ''
     await loadMeta()
     toast.success('分类已创建')
@@ -291,6 +308,54 @@ async function removeCategory(category) {
   }
 }
 
+// 全局审核流水
+async function openAllAudits() {
+  allAuditOpen.value = true
+  allAuditsLoading.value = true
+  allAudits.value = []
+  try {
+    const data = await adminCatalogApi.allAudits({ page: 1, size: 50 })
+    allAudits.value = data?.records || []
+  } catch (e) {
+    toast.error(e.message || '审核流水加载失败')
+  } finally {
+    allAuditsLoading.value = false
+  }
+}
+
+// 按 MySQL 现状重建 Redis 索引
+async function rebuildIndex() {
+  if (rebuilding.value) return
+  rebuilding.value = true
+  try {
+    const r = await adminCatalogApi.rebuildIndex()
+    toast.success(`索引已重建：同步 ${r?.synced ?? 0} 首、移除 ${r?.removed ?? 0} 首`)
+  } catch (e) {
+    toast.error(e.message || '索引重建失败')
+  } finally {
+    rebuilding.value = false
+  }
+}
+
+// 分类树缩进显示
+const sortedCategories = computed(() => {
+  const byParent = new Map()
+  for (const c of categories.value) {
+    const key = c.parentId || 0
+    if (!byParent.has(key)) byParent.set(key, [])
+    byParent.get(key).push(c)
+  }
+  const out = []
+  const walk = (parentId, depth) => {
+    for (const c of byParent.get(parentId) || []) {
+      out.push({ ...c, depth })
+      walk(c.id, depth + 1)
+    }
+  }
+  walk(0, 0)
+  return out.length ? out : categories.value.map((c) => ({ ...c, depth: 0 }))
+})
+
 onMounted(async () => {
   await Promise.all([load(), loadMeta()])
 })
@@ -305,10 +370,20 @@ onMounted(async () => {
         <h1>曲库内容</h1>
         <p class="faint">SVC-02：歌曲/专辑/歌词/标签/曲风分类/歌手资料维护，审核通过后才能发布，发布即同步到前台曲库。</p>
       </div>
-      <button class="btn btn-primary btn-sm" @click="openCreate">
-        <AppIcon name="music" :size="14" />
-        新建歌曲
-      </button>
+      <div class="head-actions">
+        <button class="btn btn-ghost btn-sm" @click="openAllAudits">
+          <AppIcon name="clock" :size="14" />
+          审核流水
+        </button>
+        <button class="btn btn-ghost btn-sm" :disabled="rebuilding" @click="rebuildIndex">
+          <AppIcon name="refresh" :size="14" />
+          {{ rebuilding ? '重建中…' : '重建索引' }}
+        </button>
+        <button class="btn btn-primary btn-sm" @click="openCreate">
+          <AppIcon name="music" :size="14" />
+          新建歌曲
+        </button>
+      </div>
     </header>
 
     <div class="filters">
@@ -355,7 +430,10 @@ onMounted(async () => {
           <tbody>
             <tr v-for="row in list" :key="row.id">
               <td>
-                <div class="song-title">{{ row.title }}</div>
+                <div class="song-title">
+                  {{ row.title }}
+                  <span v-if="row.vipOnly" class="badge vip">VIP</span>
+                </div>
                 <div class="faint small">ID {{ row.id }} · {{ row.duration }}s</div>
               </td>
               <td>
@@ -394,11 +472,21 @@ onMounted(async () => {
         <span class="faint">共 {{ categories.length }} 个 · 共 {{ tags.length }} 个标签</span>
       </div>
       <div class="cat-row">
-        <input v-model="categoryName" class="input" placeholder="新增一级分类名，如 爵士" @keyup.enter="addCategory" />
+        <input v-model="categoryName" class="input" placeholder="分类名，如 爵士 / 说唱现场" @keyup.enter="addCategory" />
+        <select v-model="categoryParentId" class="input cat-parent">
+          <option :value="null">作为一级分类</option>
+          <option v-for="cat in categories" :key="cat.id" :value="cat.id">挂在「{{ cat.name }}」下</option>
+        </select>
         <button class="btn btn-ghost btn-sm" @click="addCategory">新增分类</button>
       </div>
       <div class="cat-list">
-        <span v-for="cat in categories" :key="cat.id" class="cat-chip">
+        <span
+          v-for="cat in sortedCategories"
+          :key="cat.id"
+          class="cat-chip"
+          :style="{ marginLeft: (cat.depth || 0) * 16 + 'px' }"
+        >
+          <span v-if="cat.depth" class="faint">└</span>
           {{ cat.name }}
           <button class="chip-x" title="删除分类" @click="removeCategory(cat)">×</button>
         </span>
@@ -477,6 +565,10 @@ onMounted(async () => {
           <span class="field-label">歌词（LRC，可留空）</span>
           <textarea v-model="form.lyric" class="input" rows="6" />
         </label>
+        <label class="switch-row span-2">
+          <input v-model="form.vipOnly" type="checkbox" />
+          <span>VIP 专属（前台非 VIP 用户只能试听 30 秒）</span>
+        </label>
       </div>
       <template #footer>
         <button class="btn btn-ghost btn-sm" @click="editOpen = false">取消</button>
@@ -504,6 +596,31 @@ onMounted(async () => {
         </div>
       </div>
       <EmptyState v-else icon="clock" title="暂无记录" description="审核、发布、下架都会留下记录。" />
+    </BaseModal>
+
+    <BaseModal v-model="allAuditOpen" title="最近审核流水（50 条）" width="640px">
+      <div v-if="allAuditsLoading" class="rows">
+        <div v-for="i in 4" :key="i" class="skeleton row-skeleton" />
+      </div>
+      <div v-else-if="allAudits.length" class="audit-list">
+        <div v-for="item in allAudits" :key="item.id" class="audit-item">
+          <div class="audit-top">
+            <span class="badge">{{ item.action }}</span>
+            <span class="faint small">歌曲 #{{ item.songId }} · {{ item.createTime }}</span>
+          </div>
+          <div class="audit-body">
+            <span v-if="item.fromReviewStatus || item.toReviewStatus" class="small">
+              审核：{{ item.fromReviewStatus || '—' }} → {{ item.toReviewStatus || '—' }}
+            </span>
+            <span v-if="item.fromPublishStatus || item.toPublishStatus" class="small">
+              发布：{{ item.fromPublishStatus || '—' }} → {{ item.toPublishStatus || '—' }}
+            </span>
+            <span class="small faint">操作人：{{ item.operatorName || '—' }}</span>
+            <span v-if="item.remark" class="audit-remark">{{ item.remark }}</span>
+          </div>
+        </div>
+      </div>
+      <EmptyState v-else icon="clock" title="还没有审核记录" description="任何提交、审核、发布、下架都会记录在这里。" />
     </BaseModal>
 
     <BaseModal :model-value="Boolean(rejectTarget)" title="驳回歌曲" width="440px" @update:model-value="rejectTarget = null">
@@ -549,6 +666,38 @@ onMounted(async () => {
   font-size: 24px;
   font-weight: 800;
   margin-bottom: 6px;
+}
+
+.head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cat-parent {
+  max-width: 210px;
+}
+
+.switch-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12.5px;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+.switch-row input {
+  width: 16px;
+  height: 16px;
+  accent-color: #a78bfa;
+}
+
+.badge.vip {
+  color: #ffd166;
+  border-color: rgba(255, 209, 102, 0.45);
+  margin-left: 6px;
 }
 
 .filters {

@@ -68,6 +68,7 @@ public class CatalogIndexService {
         vo.setPinyin(song.getPinyin());
         vo.setInitials(song.getInitials());
         vo.setHasLyric(findLyric(id) != null);
+        vo.setVipOnly(Boolean.TRUE.equals(song.getVipOnly()));
 
         redis.opsForValue().set(RedisKeys.song(id), JsonUtils.toJson(vo));
         redis.opsForSet().add(RedisKeys.SONG_IDS, String.valueOf(id));

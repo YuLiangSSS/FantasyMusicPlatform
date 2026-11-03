@@ -89,6 +89,7 @@ CREATE TABLE IF NOT EXISTS `music_song`
     `release_date`   DATE                     DEFAULT NULL COMMENT '发行日期',
     `play_count`     BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '播放量',
     `favorite_count` BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '收藏数',
+    `vip_only`       TINYINT(1)      NOT NULL DEFAULT 0 COMMENT 'VIP 专属（发布后写入 Redis 的 SongVO.vipOnly）',
     `track_no`       INT             NOT NULL DEFAULT 1 COMMENT '专辑内序号',
     `pinyin`         VARCHAR(160)             DEFAULT NULL COMMENT '歌名全拼（检索）',
     `initials`       VARCHAR(60)              DEFAULT NULL COMMENT '歌名首字母（检索）',

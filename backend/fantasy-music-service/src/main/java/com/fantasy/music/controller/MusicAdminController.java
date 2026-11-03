@@ -31,6 +31,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * 曲库后台维护接口（SVC-02）。
@@ -229,6 +230,18 @@ public class MusicAdminController {
         return Result.success("专辑已删除", null);
     }
 
+    @PostMapping("/albums/{id}/publish")
+    public Result<MusicAlbum> publishAlbum(@PathVariable Long id) {
+        requireAdmin();
+        return Result.success("专辑已上架", catalogAdminService.publishAlbum(id));
+    }
+
+    @PostMapping("/albums/{id}/unpublish")
+    public Result<MusicAlbum> unpublishAlbum(@PathVariable Long id) {
+        requireAdmin();
+        return Result.success("专辑已下架", catalogAdminService.unpublishAlbum(id));
+    }
+
     // ---------------------------------------------------------------- 后台检索
 
     @GetMapping("/search")
@@ -238,6 +251,24 @@ public class MusicAdminController {
                                           @RequestParam(defaultValue = "30") int limit) {
         requireAdmin();
         return Result.success(catalogAdminService.search(keyword, tag, categoryId, limit));
+    }
+
+    // ---------------------------------------------------------------- 索引重建 / 全局审核流水
+
+    /** 按 MySQL 现状重建 Redis 曲库索引（Redis 丢数据后的兜底） */
+    @PostMapping("/index/rebuild")
+    public Result<Map<String, Object>> rebuildIndex() {
+        requireAdmin();
+        return Result.success("曲库索引已重建", catalogAdminService.rebuildIndex());
+    }
+
+    @GetMapping("/audits")
+    public Result<PageResult<MusicSongAudit>> audits(@RequestParam(required = false) String action,
+                                                     @RequestParam(required = false) Long songId,
+                                                     @RequestParam(defaultValue = "1") int page,
+                                                     @RequestParam(defaultValue = "20") int size) {
+        requireAdmin();
+        return Result.success(catalogAdminService.pageAudits(action, songId, page, size));
     }
 
     // ---------------------------------------------------------------- 内部

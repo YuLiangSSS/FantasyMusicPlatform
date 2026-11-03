@@ -32,8 +32,10 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -530,6 +532,91 @@ public class CatalogAdminService {
         }
     }
 
+    // ================================================================ 索引重建 / 审核流水 / 专辑上下架
+
+    /**
+     * 按 MySQL 现状重建 Redis 读模型（SVC-02「曲库索引同步」的兜底能力）。
+     *
+     * <p>场景：Redis 被清空/丢数据后，{@code CatalogSeeder} 只能恢复 catalog.json 里的种子，
+     * 后台新增的歌会消失。这里以 MySQL 为准：所有 PUBLISHED 的歌重新写入、所有非发布状态的歌从 Redis 移除，
+     * 歌手/专辑资料也一并重写。</p>
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> rebuildIndex() {
+        List<MusicSong> songs = songMapper.selectList(new LambdaQueryWrapper<>());
+        int synced = 0;
+        int removed = 0;
+        for (MusicSong song : songs) {
+            if (PUBLISH_PUBLISHED.equals(song.getPublishStatus())) {
+                indexService.syncSong(song);
+                synced++;
+            } else {
+                indexService.removeSong(song.getId(), song.getGenre());
+                removed++;
+            }
+        }
+        int singers = 0;
+        for (SingerInfo singer : singerMapper.selectList(new LambdaQueryWrapper<>())) {
+            indexService.syncArtist(singer);
+            singers++;
+        }
+        int albums = 0;
+        for (MusicAlbum album : albumMapper.selectList(new LambdaQueryWrapper<>())) {
+            indexService.syncAlbum(album);
+            albums++;
+        }
+        log.info("[曲库索引] 全量重建完成：同步歌曲 {} 首、移除未发布 {} 首、歌手 {}、专辑 {}",
+                synced, removed, singers, albums);
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("synced", synced);
+        result.put("removed", removed);
+        result.put("singers", singers);
+        result.put("albums", albums);
+        return result;
+    }
+
+    /** 全局审核/发布流水（分页），可按动作、歌曲过滤 */
+    public PageResult<MusicSongAudit> pageAudits(String action, Long songId, int page, int size) {
+        Page<MusicSongAudit> pageParam = new Page<>(Math.max(page, 1), Math.max(Math.min(size, 100), 1));
+        LambdaQueryWrapper<MusicSongAudit> wrapper = new LambdaQueryWrapper<>();
+        if (StringUtils.hasText(action)) {
+            wrapper.eq(MusicSongAudit::getAction, action.trim().toUpperCase());
+        }
+        if (songId != null) {
+            wrapper.eq(MusicSongAudit::getSongId, songId);
+        }
+        wrapper.orderByDesc(MusicSongAudit::getId);
+        Page<MusicSongAudit> result = auditMapper.selectPage(pageParam, wrapper);
+        return PageResult.of(result.getRecords(), result.getTotal(), pageParam.getCurrent(), pageParam.getSize());
+    }
+
+    /** 专辑上架：改状态并写回 Redis 专辑资料 */
+    @Transactional(rollbackFor = Exception.class)
+    public MusicAlbum publishAlbum(Long id) {
+        MusicAlbum album = albumMapper.selectById(id);
+        if (album == null) {
+            throw BizException.of(ErrorCode.ALBUM_NOT_FOUND);
+        }
+        album.setPublishStatus(PUBLISH_PUBLISHED);
+        albumMapper.updateById(album);
+        indexService.syncAlbum(album);
+        log.info("[曲库后台] 专辑上架 id={} operator={}", id, UserContext.getUsername());
+        return album;
+    }
+
+    /** 专辑下架：改状态（旗下歌曲各自按发布状态管理，不联动） */
+    @Transactional(rollbackFor = Exception.class)
+    public MusicAlbum unpublishAlbum(Long id) {
+        MusicAlbum album = albumMapper.selectById(id);
+        if (album == null) {
+            throw BizException.of(ErrorCode.ALBUM_NOT_FOUND);
+        }
+        album.setPublishStatus(PUBLISH_UNPUBLISHED);
+        albumMapper.updateById(album);
+        log.info("[曲库后台] 专辑下架 id={} operator={}", id, UserContext.getUsername());
+        return album;
+    }
+
     // ================================================================ 内部
 
     private MusicSong requireSong(Long id) {
@@ -554,6 +641,10 @@ public class CatalogAdminService {
         song.setInitials(request.getInitials());
         if (request.getHasLyric() != null) {
             song.setHasLyric(request.getHasLyric());
+        }
+        // VIP 专属：不传表示保持原值，避免旧表单把已有标记冲成 false
+        if (request.getVipOnly() != null) {
+            song.setVipOnly(request.getVipOnly());
         }
 
         // 曲风：优先 categoryId（取分类名），否则用请求里的 genre

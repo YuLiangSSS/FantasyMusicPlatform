@@ -23,4 +23,8 @@ public interface PlaylistMapper extends BaseMapper<Playlist> {
      */
     @Update("UPDATE t_playlist SET favorite_count = GREATEST(favorite_count + #{delta}, 0) WHERE id = #{id}")
     int adjustFavoriteCount(@Param("id") Long id, @Param("delta") int delta);
+
+    /** 播放数自增（SVC-04：歌单 play_count 之前只初始化、从不自增） */
+    @Update("UPDATE t_playlist SET play_count = play_count + #{delta} WHERE id = #{id}")
+    int adjustPlayCount(@Param("id") Long id, @Param("delta") int delta);
 }

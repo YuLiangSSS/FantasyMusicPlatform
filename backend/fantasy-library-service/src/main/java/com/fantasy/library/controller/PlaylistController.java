@@ -1,6 +1,7 @@
 package com.fantasy.library.controller;
 
 import com.fantasy.common.model.SongVO;
+import com.fantasy.common.result.PageResult;
 import com.fantasy.common.result.Result;
 import com.fantasy.common.security.UserContext;
 import com.fantasy.library.dto.PlaylistCreateRequest;
@@ -18,6 +19,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -100,6 +102,20 @@ public class PlaylistController {
     @GetMapping("/favorites")
     public Result<List<PlaylistVO>> favorites() {
         return Result.success(playlistService.favorites(UserContext.requireUserId()));
+    }
+
+    // ---------------------------------------------------------------- SVC-04 公开歌单 / 播放数
+
+    @GetMapping("/public")
+    public Result<PageResult<PlaylistVO>> publicList(@RequestParam(defaultValue = "1") int page,
+                                                     @RequestParam(defaultValue = "12") int size) {
+        return Result.success(playlistService.listPublic(page, size));
+    }
+
+    @PostMapping("/{id}/play")
+    public Result<Map<String, Object>> play(@PathVariable Long id) {
+        long playCount = playlistService.recordPlay(UserContext.requireUserId(), id);
+        return Result.success(Map.of("playlistId", id, "playCount", playCount));
     }
 
     // ---------------------------------------------------------------- SVC-04 歌单歌曲排序

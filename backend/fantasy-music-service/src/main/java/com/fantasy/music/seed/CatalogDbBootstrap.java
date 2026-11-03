@@ -29,6 +29,7 @@ import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -59,6 +60,7 @@ public class CatalogDbBootstrap implements ApplicationRunner {
         Long existing = songMapper.selectCount(null);
         if (existing != null && existing > 0) {
             log.info("[曲库DB] music_song 已有 {} 条，跳过种子导入", existing);
+            syncVipOnlyFromSeed();
             return;
         }
         try (InputStream in = new ClassPathResource("data/catalog.json").getInputStream()) {
@@ -72,6 +74,35 @@ public class CatalogDbBootstrap implements ApplicationRunner {
                     singerMapper.selectCount(null), albumMapper.selectCount(null), songs, categories.size());
         } catch (Exception e) {
             log.warn("[曲库DB] 种子导入失败（不影响 Redis 读模型）: {}", e.getMessage(), e);
+        }
+    }
+
+    /**
+     * 存量补丁：把 catalog.json 里 vipOnly=true 的歌曲回填到 music_song.vip_only。
+     *
+     * <p>幂等，只把 0 改成 1，不动后台已手工设置的值；每次启动跑一次，成本是解析一次种子 JSON。</p>
+     */
+    private void syncVipOnlyFromSeed() {
+        try (InputStream in = new ClassPathResource("data/catalog.json").getInputStream()) {
+            JsonNode root = objectMapper.readTree(in);
+            List<Long> vipIds = new java.util.ArrayList<>();
+            for (JsonNode node : root.path("songs")) {
+                if (node.path("vipOnly").asBoolean(false)) {
+                    vipIds.add(node.path("id").asLong());
+                }
+            }
+            if (vipIds.isEmpty()) {
+                return;
+            }
+            int updated = songMapper.update(null, new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<MusicSong>()
+                    .in(MusicSong::getId, vipIds)
+                    .eq(MusicSong::getVipOnly, false)
+                    .set(MusicSong::getVipOnly, true));
+            if (updated > 0) {
+                log.info("[曲库DB] 已按种子回填 vip_only，更新 {} 首（共 {} 首 VIP 专属）", updated, vipIds.size());
+            }
+        } catch (Exception e) {
+            log.warn("[曲库DB] vip_only 回填失败（不影响启动）: {}", e.getMessage());
         }
     }
 
@@ -157,6 +188,7 @@ public class CatalogDbBootstrap implements ApplicationRunner {
             song.setPinyin(text(node, "pinyin"));
             song.setInitials(text(node, "initials"));
             song.setHasLyric(node.path("hasLyric").asBoolean(true));
+            song.setVipOnly(node.path("vipOnly").asBoolean(false));
 
             String genre = text(node, "genre");
             song.setGenre(genre);
