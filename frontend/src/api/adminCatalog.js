@@ -1,0 +1,30 @@
+import http from './http'
+
+/**
+ * SVC-02 曲库后台接口（仅管理员，后端 /api/music/admin/** 会校验角色）。
+ */
+export const adminCatalogApi = {
+  songs: (params) => http.get('/music/admin/songs', { params }),
+  song: (id) => http.get(`/music/admin/songs/${id}`),
+  createSong: (data) => http.post('/music/admin/songs', data),
+  updateSong: (id, data) => http.put(`/music/admin/songs/${id}`, data),
+  deleteSong: (id) => http.delete(`/music/admin/songs/${id}`),
+
+  submit: (id) => http.post(`/music/admin/songs/${id}/submit`),
+  approve: (id, remark) => http.post(`/music/admin/songs/${id}/approve`, { remark }),
+  reject: (id, remark) => http.post(`/music/admin/songs/${id}/reject`, { remark }),
+  publish: (id) => http.post(`/music/admin/songs/${id}/publish`),
+  unpublish: (id, remark) => http.post(`/music/admin/songs/${id}/unpublish`, { remark }),
+  audits: (id) => http.get(`/music/admin/songs/${id}/audits`),
+  setTags: (id, tags) => http.put(`/music/admin/songs/${id}/tags`, { tags }),
+
+  categories: () => http.get('/music/admin/categories'),
+  createCategory: (data) => http.post('/music/admin/categories', data),
+  updateCategory: (id, data) => http.put(`/music/admin/categories/${id}`, data),
+  deleteCategory: (id) => http.delete(`/music/admin/categories/${id}`),
+
+  singers: (keyword) => http.get('/music/admin/singers', { params: { keyword } }),
+  albums: (keyword) => http.get('/music/admin/albums', { params: { keyword } }),
+  tags: () => http.get('/music/admin/tags'),
+  search: (params) => http.get('/music/admin/search', { params })
+}

@@ -19,6 +19,10 @@ const route = useRoute()
       <AppIcon name="clock" :size="14" />
       审计日志
     </router-link>
+    <router-link to="/admin/catalog" class="admin-link" :class="{ active: route.name === 'admin-catalog' }">
+      <AppIcon name="music" :size="14" />
+      曲库内容
+    </router-link>
   </nav>
 </template>
 
