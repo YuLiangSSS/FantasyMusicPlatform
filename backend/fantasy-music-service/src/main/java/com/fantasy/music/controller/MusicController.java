@@ -55,6 +55,19 @@ public class MusicController {
         return Result.success(musicService.songsByIds(request.getIds()));
     }
 
+    // SVC-02：标签 / 曲风分类检索（新增接口，不影响原有 /search 与 /songs 行为）
+    @GetMapping("/songs/by-tag")
+    public Result<List<SongVO>> songsByTag(@RequestParam String tag,
+                                           @RequestParam(defaultValue = "30") int limit) {
+        return Result.success(musicService.songsByTag(tag, limit));
+    }
+
+    @GetMapping("/songs/by-category")
+    public Result<List<SongVO>> songsByCategory(@RequestParam String name,
+                                                @RequestParam(defaultValue = "30") int limit) {
+        return Result.success(musicService.songsByCategory(name, limit));
+    }
+
     @GetMapping("/songs/{id}/lyric")
     public Result<Map<String, Object>> lyric(@PathVariable Long id) {
         SongVO song = musicService.song(id);

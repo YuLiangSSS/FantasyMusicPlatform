@@ -35,9 +35,31 @@ spring:
       port: 6380
       database: 0
       timeout: 3s
+  # SVC-02：曲库后台维护数据（歌曲/专辑/歌词/标签/曲风分类/歌手扩展资料/审核记录）
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://127.0.0.1:3307/fantasy_music?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    username: root
+    password: ${MYSQL_PASSWORD:Fantasy@2026}
+    hikari:
+      maximum-pool-size: 8
+      minimum-idle: 2
+  sql:
+    init:
+      # 曲库后台表随服务启动自动建（CREATE TABLE IF NOT EXISTS，幂等）
+      mode: always
+      schema-locations: classpath:db/schema.sql
   jackson:
     date-format: yyyy-MM-dd HH:mm:ss
     time-zone: Asia/Shanghai
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    db-config:
+      id-type: auto
+      logic-delete-field: null
 
 management:
   endpoints:

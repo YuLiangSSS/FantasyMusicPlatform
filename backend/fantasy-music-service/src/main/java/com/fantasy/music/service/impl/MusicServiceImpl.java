@@ -36,6 +36,31 @@ public class MusicServiceImpl implements MusicService {
     private final MusicRepository repository;
     private final UserClient userClient;
 
+    // ---------------------------------------------------------------- SVC-02 标签 / 分类检索（新增）
+
+    @Override
+    public List<SongVO> songsByTag(String tag, int limit) {
+        if (!StringUtils.hasText(tag)) {
+            return List.of();
+        }
+        String needle = tag.trim();
+        int max = Math.max(1, Math.min(limit, 200));
+        return overlayPlayCount(repository.allSongs().stream()
+                .filter(song -> song.getTags() != null && song.getTags().stream().anyMatch(needle::equals))
+                .sorted(Comparator.comparingLong((SongVO s) -> s.getPlayCount() == null ? 0L : s.getPlayCount()).reversed())
+                .limit(max)
+                .toList());
+    }
+
+    @Override
+    public List<SongVO> songsByCategory(String categoryName, int limit) {
+        if (!StringUtils.hasText(categoryName)) {
+            return List.of();
+        }
+        int max = Math.max(1, Math.min(limit, 200));
+        return overlayPlayCount(repository.byGenre(categoryName.trim(), max));
+    }
+
     @Override
     public HomeResponse home() {
         HomeResponse response = new HomeResponse();

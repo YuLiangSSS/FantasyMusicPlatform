@@ -56,6 +56,13 @@ public enum ErrorCode {
     SONG_NOT_FOUND(2001, "歌曲不存在"),
     ARTIST_NOT_FOUND(2002, "歌手不存在"),
     ALBUM_NOT_FOUND(2003, "专辑不存在"),
+    // 曲库后台维护（SVC-02）
+    SONG_STATUS_INVALID(2004, "歌曲当前状态不允许该操作"),
+    SONG_NOT_APPROVED(2005, "歌曲未通过审核，不能发布"),
+    CATEGORY_NOT_FOUND(2006, "曲风分类不存在"),
+    CATEGORY_HAS_CHILDREN(2007, "该分类下还有子分类，不能删除"),
+    CATEGORY_NAME_DUPLICATE(2008, "同级下已存在同名分类"),
+    SINGER_NAME_DUPLICATE(2009, "已存在同名歌手"),
 
     // 曲库模块
     PLAYLIST_NOT_FOUND(3001, "歌单不存在"),

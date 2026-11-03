@@ -72,6 +72,7 @@
 - **滚动歌词**：LRC 解析、逐句高亮、自动滚动、点击歌词跳转
 - **收藏与歌单**：红心收藏、创建/编辑/删除歌单、添加/移除歌曲（二次确认）、歌单封面自动取首曲、最近播放
 - **歌单收藏与歌单内排序**：歌单可被收藏/取消收藏（表 `pl_playlist_favorite`，「我的音乐」新增「收藏的歌单」页签、歌单详情显示收藏数）；歌单歌曲支持上移/下移调整顺序（`t_playlist_song.sort_order`，整单提交并校验歌曲集合，防止串歌单）
+- **曲库后台维护（SVC-02）**：歌曲/专辑/歌手/歌词/标签/曲风分类落 MySQL（`music_song`、`music_album`、`music_lyric`、`music_song_tag`、`music_category`、`cre_singer_info`），支持草稿新建/编辑、提交审核、审核通过/驳回、发布上线/下架，每次状态变化写 `music_song_audit` 审核记录；发布与下架自动同步 Redis 读模型（`fantasy:music:song:*` 等），因此首页/搜索/榜单无需改动即可生效；新增 `GET /api/music/songs/by-tag`、`GET /api/music/songs/by-category` 两个按标签、按曲风分类检索的接口
 - **移动端 App**：Capacitor + WebView 容器打包为**已签名 APK**，内置前端与音频资源；首启填写电脑局域网地址即可访问后端，换网络无需重装；启动页为固定尺寸居中的品牌标识，不随屏幕比例变形；VIP/论坛/本地音乐等新界面均完成手机端适配
 
 ---

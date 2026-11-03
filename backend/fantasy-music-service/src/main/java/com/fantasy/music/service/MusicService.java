@@ -49,4 +49,12 @@ public interface MusicService {
      * @return { songId, playCount, vipOnly, preview, previewLimit }
      */
     Map<String, Object> playWithRights(Long id, Long userId);
+
+    // ---------------------------------------------------------------- SVC-02 标签 / 分类检索（新增，不影响原接口）
+
+    /** 按标签取歌曲（标签存在 Redis 的 SongVO.tags 里） */
+    List<SongVO> songsByTag(String tag, int limit);
+
+    /** 按曲风分类取歌曲（分类名就是 Redis 的 genre 索引） */
+    List<SongVO> songsByCategory(String categoryName, int limit);
 }
