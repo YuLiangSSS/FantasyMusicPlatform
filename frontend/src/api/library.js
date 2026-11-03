@@ -15,6 +15,12 @@ export const libraryApi = {
   playlistSongs: (id) => http.get(`/library/playlists/${id}/songs`),
   addSongs: (id, songIds) => http.post(`/library/playlists/${id}/songs`, { songIds }),
   removeSong: (id, songId) => http.delete(`/library/playlists/${id}/songs/${songId}`),
+  // SVC-04：歌单收藏 + 歌单内排序
+  favoritePlaylist: (id) => http.post(`/library/playlists/${id}/favorite`),
+  unfavoritePlaylist: (id) => http.delete(`/library/playlists/${id}/favorite`),
+  playlistFavoriteState: (id) => http.get(`/library/playlists/${id}/favorite`),
+  favoritePlaylists: () => http.get('/library/playlists/favorites'),
+  reorderPlaylistSongs: (id, songIds) => http.put(`/library/playlists/${id}/songs/order`, { songIds }),
 
   stats: () => http.get('/library/stats'),
   recordPlay: (data) => http.post('/library/history', data),

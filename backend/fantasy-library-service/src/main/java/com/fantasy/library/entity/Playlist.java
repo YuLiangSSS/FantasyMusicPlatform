@@ -30,6 +30,9 @@ public class Playlist {
 
     private Integer songCount;
 
+    /** 收藏数（SVC-04 歌单收藏，t_playlist.favorite_count） */
+    private Long favoriteCount;
+
     @TableField(fill = FieldFill.INSERT)
     private LocalDateTime createTime;
 

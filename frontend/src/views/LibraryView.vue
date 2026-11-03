@@ -27,6 +27,8 @@ const activeTab = ref('favorites')
 const tabs = [
   { key: 'favorites', label: '收藏的单曲' },
   { key: 'playlists', label: '我的歌单' },
+  // SVC-04：歌单收藏
+  { key: 'favoritePlaylists', label: '收藏的歌单' },
   { key: 'recent', label: '最近播放' },
   { key: 'downloads', label: '我的下载' },
   { key: 'local', label: '本地音乐' }
@@ -48,6 +50,29 @@ const downloadsLoaded = ref(false)
 function formatExpire(item) {
   if (item.expired) return '已过期'
   return `剩余 ${item.remainingDays} 天`
+}
+
+// SVC-04：我收藏的歌单
+const favoritePlaylists = ref([])
+const favoritePlaylistsLoading = ref(false)
+
+function selectTab(key) {
+  activeTab.value = key
+  if (key === 'favoritePlaylists' && !favoritePlaylists.value.length && !favoritePlaylistsLoading.value) {
+    loadFavoritePlaylists()
+  }
+}
+
+async function loadFavoritePlaylists() {
+  favoritePlaylistsLoading.value = true
+  try {
+    favoritePlaylists.value = (await libraryApi.favoritePlaylists()) || []
+  } catch (e) {
+    favoritePlaylists.value = []
+    toast.error(e.message || '收藏的歌单加载失败')
+  } finally {
+    favoritePlaylistsLoading.value = false
+  }
 }
 
 const createOpen = ref(false)
@@ -345,7 +370,7 @@ watch(activeTab, (tab) => {
           :key="tab.key"
           class="tab"
           :class="{ active: activeTab === tab.key }"
-          @click="activeTab = tab.key"
+          @click="selectTab(tab.key)"
         >
           {{ tab.label }}
           <span v-if="tab.key === 'local' && localStore.count" class="tab-count">{{ localStore.count }}</span>
@@ -405,6 +430,31 @@ watch(activeTab, (tab) => {
         >
           <button class="btn btn-primary btn-sm" @click="openCreate">创建第一个歌单</button>
         </EmptyState>
+      </section>
+
+      <!-- SVC-04 我收藏的歌单 -->
+      <section v-else-if="activeTab === 'favoritePlaylists'" class="tab-panel">
+        <div v-if="favoritePlaylistsLoading" class="panel-loading">
+          <div v-for="i in 4" :key="i" class="skeleton row-skeleton" />
+        </div>
+        <template v-else-if="favoritePlaylists.length">
+          <div class="panel-meta">按收藏时间排序，共 {{ favoritePlaylists.length }} 个歌单</div>
+          <div class="playlist-grid">
+            <PlaylistCard
+              v-for="item in favoritePlaylists"
+              :key="item.id"
+              :playlist="item"
+              @open="openPlaylist"
+              @play="playPlaylist"
+            />
+          </div>
+        </template>
+        <EmptyState
+          v-else
+          icon="queue"
+          title="还没有收藏别人的歌单"
+          description="在歌单详情页点「收藏歌单」，就能在这里快速找到它们。"
+        />
       </section>
 
       <!-- 最近播放 -->

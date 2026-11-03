@@ -262,11 +262,12 @@ CREATE TABLE `t_playlist` (
   `is_public` tinyint(1) NOT NULL DEFAULT '1' COMMENT '是否公开',
   `play_count` bigint unsigned NOT NULL DEFAULT '0' COMMENT '播放次数',
   `song_count` int NOT NULL DEFAULT '0' COMMENT '歌曲数',
+  `favorite_count` bigint unsigned NOT NULL DEFAULT '0' COMMENT '收藏数（冗余计数，明细见 pl_playlist_favorite）',
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `idx_user` (`user_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=6 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='歌单表';
+) ENGINE=InnoDB AUTO_INCREMENT=10 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='歌单表';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -513,6 +514,24 @@ CREATE TABLE `t_wallet_tx` (
 --
 -- Dumping routines for database 'fantasy_music'
 --
+--
+-- Table structure for table `pl_playlist_favorite`
+--
+
+DROP TABLE IF EXISTS `pl_playlist_favorite`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `pl_playlist_favorite` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `user_id` bigint unsigned NOT NULL COMMENT '收藏人ID',
+  `playlist_id` bigint unsigned NOT NULL COMMENT '被收藏歌单ID',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_user_playlist` (`user_id`,`playlist_id`),
+  KEY `idx_playlist` (`playlist_id`)
+) ENGINE=InnoDB AUTO_INCREMENT=2 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='歌单收藏关系';
+/*!40101 SET character_set_client = @saved_cs_client */;
+
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;
 
 /*!40101 SET SQL_MODE=@OLD_SQL_MODE */;

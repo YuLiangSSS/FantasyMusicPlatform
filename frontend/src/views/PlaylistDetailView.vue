@@ -28,6 +28,13 @@ const confirmRemove = ref(null)
 const confirmDelete = ref(false)
 const deleting = ref(false)
 
+// SVC-04：歌单收藏 + 歌单内排序
+const favorited = ref(false)
+const favoriteCount = ref(0)
+const favoriting = ref(false)
+const sortMode = ref(false)
+const sorting = ref(false)
+
 const seed = computed(() => {
   const text = playlist.value?.name || '幻乐'
   let hash = 0
@@ -46,6 +53,8 @@ async function load() {
     ])
     playlist.value = detail
     songs.value = list || []
+    favorited.value = Boolean(detail?.favorited)
+    favoriteCount.value = Number(detail?.favoriteCount || 0)
   } catch (e) {
     toast.error(e.message || '歌单加载失败')
     router.replace('/library')
@@ -116,6 +125,44 @@ async function doRemove() {
   }
 }
 
+async function toggleFavoritePlaylist() {
+  if (favoriting.value) return
+  favoriting.value = true
+  try {
+    const state = await library.togglePlaylistFavorite(playlistId.value, favorited.value)
+    favorited.value = Boolean(state?.favorited)
+    favoriteCount.value = Number(state?.favoriteCount || 0)
+  } catch (e) {
+    toast.error(e.message || '收藏操作失败')
+  } finally {
+    favoriting.value = false
+  }
+}
+
+/**
+ * SVC-04 歌单内排序：先本地换位，再整单提交（后端要求提交歌单当前全部歌曲）。
+ * 失败时回滚本地顺序，避免界面与服务端不一致。
+ */
+async function moveSong(index, delta) {
+  const target = index + delta
+  if (sorting.value || target < 0 || target >= songs.value.length) return
+  const previous = songs.value
+  const next = songs.value.slice()
+  const [moved] = next.splice(index, 1)
+  next.splice(target, 0, moved)
+  songs.value = next
+  sorting.value = true
+  try {
+    await libraryApi.reorderPlaylistSongs(playlistId.value, next.map((item) => item.id))
+    toast.success('顺序已保存')
+  } catch (e) {
+    songs.value = previous
+    toast.error(e.message || '排序保存失败')
+  } finally {
+    sorting.value = false
+  }
+}
+
 async function doDelete() {
   deleting.value = true
   try {
@@ -160,6 +207,7 @@ onMounted(load)
             <p class="pl-desc">{{ playlist.description || '这个歌单还没有简介，去编辑一下让它更有故事吧。' }}</p>
             <div class="pl-meta">
               <span><AppIcon name="music" :size="13" /> {{ songs.length }} 首歌曲</span>
+              <span>{{ favoriteCount }} 人收藏</span>
               <span><AppIcon name="clock" :size="13" /> 创建于 {{ formatDate(playlist.createTime) }}</span>
               <span class="pl-badge">{{ playlist.isPublic ? '公开' : '私密' }}</span>
             </div>
@@ -167,6 +215,12 @@ onMounted(load)
               <button class="btn btn-primary" @click="playAll(0)">
                 <AppIcon name="play" :size="16" filled />
                 播放全部
+              </button>
+              <button class="btn btn-ghost" :disabled="favoriting" @click="toggleFavoritePlaylist">
+                {{ favorited ? '已收藏' : '收藏歌单' }}
+              </button>
+              <button class="btn btn-ghost" @click="sortMode = !sortMode">
+                {{ sortMode ? '完成排序' : '调整顺序' }}
               </button>
               <button class="btn btn-ghost" @click="openEdit">
                 <AppIcon name="edit" :size="15" />
@@ -186,16 +240,32 @@ onMounted(load)
             <span class="faint">共 {{ songs.length }} 首</span>
           </div>
 
-          <div v-if="songs.length" class="song-list">
-            <SongRow
-              v-for="(song, index) in songs"
-              :key="song.id"
-              :song="song"
-              :index="index"
-              removable
-              @play="playSong"
-              @remove="confirmRemove = $event"
-            />
+          <div v-if="songs.length">
+            <!-- SVC-04 排序模式：不替换原列表，只在开启时展示可上移/下移的紧凑列表 -->
+            <div v-if="sortMode" class="sort-list">
+              <div v-for="(song, index) in songs" :key="song.id" class="sort-row">
+                <span class="sort-index">{{ index + 1 }}</span>
+                <span class="sort-title">{{ song.title }}</span>
+                <span class="sort-artist faint">{{ song.artistName }}</span>
+                <button class="sort-btn" :disabled="index === 0 || sorting" title="上移"
+                        @click="moveSong(index, -1)">↑</button>
+                <button class="sort-btn" :disabled="index === songs.length - 1 || sorting" title="下移"
+                        @click="moveSong(index, 1)">↓</button>
+              </div>
+              <p class="sort-tip faint">每次调整都会立即保存；「完成排序」恢复普通列表。</p>
+            </div>
+
+            <div v-else class="song-list">
+              <SongRow
+                v-for="(song, index) in songs"
+                :key="song.id"
+                :song="song"
+                :index="index"
+                removable
+                @play="playSong"
+                @remove="confirmRemove = $event"
+              />
+            </div>
           </div>
 
           <EmptyState
@@ -418,6 +488,81 @@ onMounted(load)
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+/* SVC-04 排序模式 */
+.sort-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sort-row {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) minmax(0, 150px) 34px 34px;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  background: var(--surface-soft);
+}
+
+.sort-index {
+  font-size: 12px;
+  color: var(--text-dim);
+  text-align: center;
+}
+
+.sort-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sort-artist {
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sort-btn {
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid var(--line-soft);
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1;
+}
+
+.sort-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.sort-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.sort-tip {
+  margin-top: 6px;
+  font-size: 12px;
+}
+
+@media (max-width: 860px) {
+  .sort-row {
+    grid-template-columns: 26px minmax(0, 1fr) 30px 30px;
+  }
+
+  .sort-artist {
+    display: none;
+  }
 }
 
 .edit-form {

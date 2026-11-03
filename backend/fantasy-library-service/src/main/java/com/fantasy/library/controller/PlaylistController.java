@@ -4,6 +4,7 @@ import com.fantasy.common.model.SongVO;
 import com.fantasy.common.result.Result;
 import com.fantasy.common.security.UserContext;
 import com.fantasy.library.dto.PlaylistCreateRequest;
+import com.fantasy.library.dto.PlaylistFavoriteState;
 import com.fantasy.library.dto.PlaylistUpdateRequest;
 import com.fantasy.library.dto.PlaylistVO;
 import com.fantasy.library.dto.SongIdsRequest;
@@ -75,5 +76,37 @@ public class PlaylistController {
     public Result<Void> removeSong(@PathVariable Long id, @PathVariable Long songId) {
         playlistService.removeSong(UserContext.requireUserId(), id, songId);
         return Result.success("已移出歌单", null);
+    }
+
+    // ---------------------------------------------------------------- SVC-04 歌单收藏
+
+    @PostMapping("/{id}/favorite")
+    public Result<PlaylistFavoriteState> favorite(@PathVariable Long id) {
+        PlaylistFavoriteState state = playlistService.favorite(UserContext.requireUserId(), id);
+        return Result.success("已收藏歌单", state);
+    }
+
+    @DeleteMapping("/{id}/favorite")
+    public Result<PlaylistFavoriteState> unfavorite(@PathVariable Long id) {
+        PlaylistFavoriteState state = playlistService.unfavorite(UserContext.requireUserId(), id);
+        return Result.success("已取消收藏", state);
+    }
+
+    @GetMapping("/{id}/favorite")
+    public Result<PlaylistFavoriteState> favoriteState(@PathVariable Long id) {
+        return Result.success(playlistService.favoriteState(UserContext.requireUserId(), id));
+    }
+
+    @GetMapping("/favorites")
+    public Result<List<PlaylistVO>> favorites() {
+        return Result.success(playlistService.favorites(UserContext.requireUserId()));
+    }
+
+    // ---------------------------------------------------------------- SVC-04 歌单歌曲排序
+
+    @PutMapping("/{id}/songs/order")
+    public Result<Void> reorderSongs(@PathVariable Long id, @Valid @RequestBody SongIdsRequest request) {
+        playlistService.reorderSongs(UserContext.requireUserId(), id, request.getSongIds());
+        return Result.success("歌单顺序已更新", null);
     }
 }

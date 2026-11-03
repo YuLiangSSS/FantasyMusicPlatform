@@ -16,6 +16,10 @@ public class PlaylistVO implements Serializable {
     private Boolean isPublic;
     private Integer songCount;
     private Long playCount;
+    /** 收藏数（SVC-04 歌单收藏） */
+    private Long favoriteCount;
+    /** 当前用户是否已收藏该歌单（仅详情/收藏列表中回填，列表接口可能为 null） */
+    private Boolean favorited;
     private LocalDateTime createTime;
     private LocalDateTime updateTime;
 }

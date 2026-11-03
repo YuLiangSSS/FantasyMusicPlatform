@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS `t_playlist`
     `is_public`   TINYINT(1)      NOT NULL DEFAULT 1 COMMENT '是否公开',
     `play_count`  BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '播放次数',
     `song_count`  INT             NOT NULL DEFAULT 0 COMMENT '歌曲数',
+    `favorite_count` BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '收藏数（冗余计数，明细见 pl_playlist_favorite）',
     `create_time` DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `update_time` DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (`id`),
@@ -163,3 +164,17 @@ CREATE TABLE IF NOT EXISTS `t_notification`
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4
   COLLATE = utf8mb4_unicode_ci COMMENT ='站内消息通知';
+
+-- SVC-04：歌单收藏关系（新增，表名对齐需求规格 pl_playlist_favorite）
+CREATE TABLE IF NOT EXISTS `pl_playlist_favorite`
+(
+    `id`          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `user_id`     BIGINT UNSIGNED NOT NULL COMMENT '收藏人ID',
+    `playlist_id` BIGINT UNSIGNED NOT NULL COMMENT '被收藏歌单ID',
+    `create_time` DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_user_playlist` (`user_id`, `playlist_id`),
+    KEY `idx_playlist` (`playlist_id`)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_unicode_ci COMMENT ='歌单收藏关系';

@@ -16,4 +16,11 @@ public interface PlaylistMapper extends BaseMapper<Playlist> {
      */
     @Update("UPDATE t_playlist SET song_count = GREATEST(song_count + #{delta}, 0) WHERE id = #{id}")
     int adjustSongCount(@Param("id") Long id, @Param("delta") int delta);
+
+    /**
+     * 原子调整歌单收藏数（SVC-04）。理由同 {@link #adjustSongCount}：
+     * 并发收藏/取消时不能「先查再写回」，否则计数会互相覆盖。
+     */
+    @Update("UPDATE t_playlist SET favorite_count = GREATEST(favorite_count + #{delta}, 0) WHERE id = #{id}")
+    int adjustFavoriteCount(@Param("id") Long id, @Param("delta") int delta);
 }

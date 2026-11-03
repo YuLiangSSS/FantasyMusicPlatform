@@ -6,6 +6,7 @@ export const useLibraryStore = defineStore('library', {
   state: () => ({
     favoriteIds: [],
     playlists: [],
+    favoritePlaylists: [],
     stats: { favoriteCount: 0, playlistCount: 0, playlistSongCount: 0 },
     loaded: false
   }),
@@ -65,9 +66,32 @@ export const useLibraryStore = defineStore('library', {
       await this.loadPlaylists()
       return result
     },
+    // ---------------------------------------------------------------- SVC-04 歌单收藏
+    async loadFavoritePlaylists() {
+      try {
+        this.favoritePlaylists = (await libraryApi.favoritePlaylists()) || []
+      } catch {
+        this.favoritePlaylists = []
+      }
+      return this.favoritePlaylists
+    },
+    async togglePlaylistFavorite(playlistId, favorited) {
+      const toast = useToastStore()
+      const data = favorited
+        ? await libraryApi.unfavoritePlaylist(playlistId)
+        : await libraryApi.favoritePlaylist(playlistId)
+      await this.loadFavoritePlaylists()
+      if (data.favorited) {
+        toast.success('已收藏歌单')
+      } else {
+        toast.info('已取消收藏')
+      }
+      return data
+    },
     reset() {
       this.favoriteIds = []
       this.playlists = []
+      this.favoritePlaylists = []
       this.stats = { favoriteCount: 0, playlistCount: 0, playlistSongCount: 0 }
       this.loaded = false
     }
