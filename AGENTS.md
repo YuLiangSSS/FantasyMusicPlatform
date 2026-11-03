@@ -1,14 +1,35 @@
 # AGENTS.md
 
 本文件是给后续 AI 编码代理的项目约束。**优先级：用户当前明确指令 > 本文件 > 通用习惯。**
-开始任务前请先通读本文件；如果项目工作流发生变化，同步更新本文件并提交。
+开始任务前请先通读本文件；如果项目工作流发生变化，同步更新本文件并提交推送。
 
-## 1. 必须自动提交 Git（不需要用户再提醒）
+## 1. Git 工作流：写代码前先变基拉取，写完后提交并推送（不需要用户再提醒）
 
-完成任何一个功能、修复、脚本、文档或数据库改动，并且验证通过后，**直接执行 `git add` + `git commit`**：
+### 1.1 写代码之前：必须先变基拉取
 
-- 不要问“要不要提交”，不要等用户说“提交 git”。
-- **不要 `git push`**：用户自己推送；除非用户当次明确要求推送。
+动手改任何代码前，先把远端最新提交同步下来，禁止基于过期代码直接开发：
+
+```powershell
+git status --short                     # 确认工作区状态
+git fetch origin
+git pull --rebase origin <当前分支>     # 本项目默认 master
+```
+
+- 工作区有未提交改动时，先 `git stash`/`git stash -u` 暂存（或先提交），不要带着脏工作区变基。
+- 拉取一律用 `--rebase`，不要用默认 merge 制造无意义的 merge 提交。
+- **出现冲突必须解决完再写代码**：
+  1. `git status` 列出冲突文件，逐个打开解决；保留双方意图，不要图省事整段覆盖别人的改动；
+  2. 解决后 `git add <冲突文件>`，执行 `git rebase --continue`；
+  3. 冲突解决后先跑对应验证（编译、接口、冒烟测试），通过后再继续；
+  4. 确实无法安全解决时执行 `git rebase --abort` 回到变基前状态，并在回复中说明冲突点，不要强推或删除别人的提交。
+- 变基完成、无冲突、工作区干净之后，才开始写代码。
+- 即使是纯文档/配置改动，也先执行这一步；本次任务完全不需要改代码时同样先拉取。
+
+### 1.2 写代码之后：必须提交并推送
+
+完成任何一个功能、修复、脚本、文档或数据库改动，并且验证通过后，**直接执行 `git add` + `git commit` + `git push`**：
+
+- 不要问“要不要提交/推送”，不要等用户说“提交 git”。
 - 提交前：
   1. 运行对应验证（见第 5 节）；
   2. `git status --short` 检查改动，只 `git add` 本次相关文件；
@@ -16,9 +37,12 @@
   4. commit message 用中文 + Conventional Commits 前缀：`feat(auth): ...`、`fix(ui): ...`、`chore(db): ...`、`docs: ...`；
   5. commit 正文写清「改了什么、为什么、验证了什么」。
 - 一次任务包含多个独立变更时拆成多个 commit；不要混入无关改动。
-- 提交后工作区应干净（`git status --short` 为空，或只剩明确说明的本地生成物）。
-- 最终回复必须包含 commit hash，并注明“未推送”。
-- 例外：用户明确说“先不提交/不要提交”时，遵从用户。
+- 提交后立即推送：`git push origin HEAD`（首次推送新分支用 `git push -u origin HEAD`）。
+  - 推送失败（非快进/权限/网络）必须处理：遇到非快进先重新 `git pull --rebase`，解决后再推；处理不了就明确报告失败原因，不能静默跳过。
+  - 不要用 `git push --force`；确需强推时先告知用户，并改用 `git push --force-with-lease`。
+- 推送后工作区应干净（`git status --short` 为空，或只剩明确说明的本地生成物），`git status -sb` 与 origin 同步。
+- 最终回复必须包含 commit hash 和推送结果（目标分支 + 是否推送成功）；确实未推送时必须说明原因。
+- 例外：用户明确说“先不提交/不要提交/不要推送”时，遵从用户。
 
 ## 2. 改数据库必须同时改建库脚本（硬性要求）
 
@@ -165,7 +189,8 @@ powershell -ExecutionPolicy Bypass -File frontend\android\build-apk.ps1 -NoOpen
 
 ## 6. 明确不要做
 
-- 不要 `git push`、不要改写历史、不要强推。
+- 不要改写已推送的历史、不要 `git push --force` / 强推（确需强推时先告知用户并改用 `--force-with-lease`）。
+- 不要在没完成第 1.2 节提交推送的情况下结束任务；推送失败要如实报告，不要静默跳过。
 - 不要删除 MySQL/Redis 容器或数据卷；不要把 `database/backup`、`docs`、日志、APK、构建产物提交进 git。
 - 不要把真实短信/邮件 Webhook 用于非用户本人手机号/邮箱的测试。
 - 不要在没有备份的情况下重置数据库或清空 Redis。
@@ -173,9 +198,10 @@ powershell -ExecutionPolicy Bypass -File frontend\android\build-apk.ps1 -NoOpen
 
 ## 7. 完成检查清单
 
+- [ ] 写代码前已完成 `git pull --rebase` 变基拉取；有冲突已解决且冲突解决后验证通过
 - [ ] 功能/修复已实现，并跑过对应验证（编译、接口、UI、冒烟测试）
 - [ ] 数据库改动已同步 `schema.sql`、`database/mysql-schema.sql`、迁移/重置/种子脚本和 `database/README.md`
 - [ ] 相关 README / 本地架构文档已更新
 - [ ] 测试数据、测试账号、测试 Redis key 已清理
 - [ ] `git status` 已检查，只包含本次相关文件
-- [ ] 已 `git commit`，并在最终回复中给出 commit hash 和“未推送”
+- [ ] 已 `git commit` 并 `git push` 到 origin 当前分支，最终回复给出 commit hash 和推送结果；确实未推送的已说明原因
