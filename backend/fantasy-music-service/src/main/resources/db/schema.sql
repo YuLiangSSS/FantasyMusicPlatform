@@ -277,3 +277,49 @@ CREATE TABLE IF NOT EXISTS `t_ad_view_record`
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4
   COLLATE = utf8mb4_unicode_ci COMMENT ='广告观看与单曲解锁记录';
+
+-- 歌手动态（SRS CRE-05 发布动态）
+CREATE TABLE IF NOT EXISTS `t_moment`
+(
+    `id`          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `user_id`     BIGINT UNSIGNED NOT NULL COMMENT '发布人（歌手账号）',
+    `singer_id`   BIGINT UNSIGNED NOT NULL COMMENT '所属歌手',
+    `singer_name` VARCHAR(80)              DEFAULT NULL COMMENT '歌手名快照',
+    `content`     VARCHAR(1000)   NOT NULL COMMENT '正文（1~1000 字）',
+    `images`      VARCHAR(2000)            DEFAULT NULL COMMENT '图片地址，逗号分隔，最多 9 张',
+    `song_id`     BIGINT UNSIGNED          DEFAULT NULL COMMENT '关联歌曲',
+    `song_title`  VARCHAR(120)             DEFAULT NULL COMMENT '关联歌曲名快照',
+    `status`      VARCHAR(16)     NOT NULL DEFAULT 'PUBLISHED' COMMENT 'PUBLISHED/DELETED',
+    `create_time` DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `update_time` DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    KEY `idx_singer_time` (`singer_id`, `create_time`),
+    KEY `idx_user_time` (`user_id`, `create_time`),
+    KEY `idx_status_time` (`status`, `create_time`)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_unicode_ci COMMENT ='歌手动态';
+
+-- 推广委托（SRS CRE-06 委托平台进行宣传）
+CREATE TABLE IF NOT EXISTS `t_promotion_apply`
+(
+    `id`           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `user_id`      BIGINT UNSIGNED NOT NULL COMMENT '申请人（歌手账号）',
+    `singer_id`    BIGINT UNSIGNED NOT NULL COMMENT '所属歌手',
+    `title`        VARCHAR(80)     NOT NULL COMMENT '委托标题',
+    `song_id`      BIGINT UNSIGNED NOT NULL COMMENT '推广歌曲',
+    `song_title`   VARCHAR(120)             DEFAULT NULL COMMENT '歌曲名快照',
+    `budget_coin`  BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '推广预算（星币）',
+    `status`       VARCHAR(16)     NOT NULL DEFAULT 'PENDING' COMMENT 'PENDING/APPROVED/REJECTED',
+    `note`         VARCHAR(200)             DEFAULT NULL COMMENT '歌手填写的说明',
+    `handle_note`  VARCHAR(200)             DEFAULT NULL COMMENT '审核备注',
+    `operator_id`  BIGINT UNSIGNED          DEFAULT NULL COMMENT '审核人',
+    `handle_time`  DATETIME                 DEFAULT NULL COMMENT '审核时间',
+    `trade_no`     VARCHAR(40)              DEFAULT NULL COMMENT '钱包扣费流水号（驳回退款复用）',
+    `create_time`  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    KEY `idx_status_id` (`status`, `id`),
+    KEY `idx_user_time` (`user_id`, `create_time`)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_unicode_ci COMMENT ='推广委托';

@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { musicApi } from '@/api/music'
+import { momentApi } from '@/api/moments'
 import { usePlayerStore } from '@/stores/player'
 import { useToastStore } from '@/stores/toast'
 import { formatCount, initialOf } from '@/utils/format'
@@ -80,6 +81,7 @@ const hotSongs = ref([])
 const albums = ref([])
 const albumOpen = ref(null)
 const albumSongs = ref([])
+const moments = ref([])
 
 const artistId = computed(() => Number(route.params.id))
 
@@ -87,17 +89,43 @@ async function load() {
   loading.value = true
   albumOpen.value = null
   albumSongs.value = []
+  moments.value = []
   try {
     const data = await musicApi.artist(artistId.value)
     artist.value = data.artist
     loadTipSummary()
     hotSongs.value = data.hotSongs || []
     albums.value = data.albums || []
+    loadMoments()
   } catch (e) {
     toast.error(e.message || '歌手信息加载失败')
     router.replace('/')
   } finally {
     loading.value = false
+  }
+}
+
+/** 歌手动态（SRS CRE-05）：公开接口，失败静默降级 */
+async function loadMoments() {
+  try {
+    const data = await momentApi.bySinger({ singerId: artistId.value, page: 1, size: 6 })
+    moments.value = (data?.records || []).map((m) => ({ ...m }))
+  } catch {
+    moments.value = []
+  }
+}
+
+function momentImages(moment) {
+  return (moment.images || '').split(',').map((s) => s.trim()).filter(Boolean)
+}
+
+async function playLinkedSong(moment) {
+  if (!moment.songId) return
+  try {
+    const song = await musicApi.song(moment.songId)
+    if (song) player.playQueue([song], 0)
+  } catch (e) {
+    toast.error(e?.message || '歌曲播放失败')
   }
 }
 
@@ -251,6 +279,32 @@ onMounted(load)
             </div>
           </transition>
         </section>
+
+        <!-- 歌手动态（SRS CRE-05） -->
+        <section v-if="moments.length" class="section">
+          <div class="section-head">
+            <div>
+              <h2 class="section-title">动态</h2>
+              <p class="section-sub">歌手发布的最新图文</p>
+            </div>
+          </div>
+          <div class="moment-list">
+            <article v-for="item in moments" :key="item.id" class="moment-card glass">
+              <header class="moment-head">
+                <span class="moment-name">{{ item.singerName || artist.name }}</span>
+                <span class="faint">{{ (item.createTime || '').replace('T', ' ').slice(0, 16) }}</span>
+              </header>
+              <p class="moment-content">{{ item.content }}</p>
+              <div v-if="momentImages(item).length" class="moment-images">
+                <img v-for="(src, i) in momentImages(item)" :key="i" :src="src" :alt="`动态图片 ${i + 1}`" loading="lazy" />
+              </div>
+              <button v-if="item.songId" class="moment-song" @click="playLinkedSong(item)">
+                <AppIcon name="music" :size="13" />
+                {{ item.songTitle || '关联歌曲' }}
+              </button>
+            </article>
+          </div>
+        </section>
       </div>
     </template>
 
@@ -301,6 +355,74 @@ onMounted(load)
 </template>
 
 <style scoped>
+/* 歌手动态（SRS CRE-05） */
+.moment-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.moment-card {
+  border-radius: 18px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.moment-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+}
+
+.moment-name {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.moment-content {
+  font-size: 13.5px;
+  line-height: 1.75;
+  color: var(--text-dim);
+  white-space: pre-wrap;
+}
+
+.moment-images {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 8px;
+}
+
+.moment-images img {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+}
+
+.moment-song {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 99px;
+  font-size: 12px;
+  color: var(--text-dim);
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.04);
+  transition: all 0.2s;
+}
+
+.moment-song:hover {
+  color: var(--text);
+  border-color: var(--line-strong);
+}
+
 /* 打赏弹窗（SRS SET-01） */
 .tip-form {
   display: flex;

@@ -24,7 +24,11 @@ public interface UserClient {
     @PostMapping("/artist/internal/upgrade")
     Result<Map<String, Object>> upgradeToArtist(@RequestParam("userId") Long userId);
 
-    /** 内部扣星币（购买收费单曲）：成功返回 { paid: true, balance } */
+    /** 内部扣星币（购买收费单曲 / 打赏 / 推广预算）：成功返回 { paid: true, balance } */
     @PostMapping("/wallet/internal/spend")
     Result<Map<String, Object>> spend(@RequestBody Map<String, Object> body);
+
+    /** 内部入账（推广委托驳回退款）：返回 { earned: true, balance } */
+    @PostMapping("/wallet/internal/earn")
+    Result<Map<String, Object>> earn(@RequestBody Map<String, Object> body);
 }

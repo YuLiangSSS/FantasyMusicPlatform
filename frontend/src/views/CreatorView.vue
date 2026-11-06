@@ -2,6 +2,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { creatorApi } from '@/api/creator'
 import { incomeApi } from '@/api/income'
+import { momentApi, promotionApi } from '@/api/moments'
 import { useToastStore } from '@/stores/toast'
 import { useUserStore } from '@/stores/user'
 import AppIcon from '@/components/AppIcon.vue'
@@ -105,7 +106,7 @@ async function load() {
     dashboard.value = await creatorApi.dashboard()
     if (dashboard.value?.enrolled) {
       songs.value = (await creatorApi.songs()) || []
-      await loadIncome()
+      await Promise.all([loadIncome(), loadContent()])
     }
   } catch (e) {
     toast.error(e.message || '创作者中心加载失败')
@@ -128,6 +129,112 @@ const withdrawing = ref(false)
 const minTier = computed(() => incomeSummary.value?.tiers?.[0]?.coins || 1000)
 const canWithdraw = computed(() => (incomeSummary.value?.withdrawable || 0) >= minTier.value)
 
+/** 动态与推广委托（SRS CRE-05 / CRE-06） */
+const moments = ref([])
+const promotions = ref([])
+
+const momentForm = reactive({ open: false, saving: false, content: '', imagesText: '', songId: '', error: '' })
+const promoForm = reactive({ open: false, saving: false, title: '', songId: '', budgetCoin: 100, note: '', error: '' })
+
+async function loadContent() {
+  try {
+    const [momentPage, promoPage] = await Promise.all([
+      momentApi.mine({ page: 1, size: 10 }),
+      promotionApi.mine({ page: 1, size: 10 })
+    ])
+    moments.value = momentPage?.records || []
+    promotions.value = promoPage?.records || []
+  } catch {
+    moments.value = []
+    promotions.value = []
+  }
+}
+
+function momentImages(item) {
+  return (item.images || '').split(',').map((s) => s.trim()).filter(Boolean)
+}
+
+function promotionStatusText(status) {
+  return { PENDING: '待审核', APPROVED: '已通过', REJECTED: '已驳回' }[status] || status || '—'
+}
+
+function openMoment() {
+  Object.assign(momentForm, { open: true, saving: false, content: '', imagesText: '', songId: '', error: '' })
+}
+
+async function publishMoment() {
+  momentForm.error = ''
+  if (!momentForm.content.trim()) {
+    momentForm.error = '请填写动态正文'
+    return
+  }
+  const images = momentForm.imagesText.split('\n').map((s) => s.trim()).filter(Boolean)
+  if (images.length > 9) {
+    momentForm.error = '最多 9 张图片'
+    return
+  }
+  momentForm.saving = true
+  try {
+    await momentApi.publish({
+      content: momentForm.content.trim(),
+      images,
+      songId: momentForm.songId || null
+    })
+    toast.success('动态已发布，已同步到你的歌手主页')
+    momentForm.open = false
+    await loadContent()
+  } catch (e) {
+    momentForm.error = e.message || '发布失败'
+  } finally {
+    momentForm.saving = false
+  }
+}
+
+async function removeMoment(item) {
+  try {
+    await momentApi.remove(item.id)
+    toast.success('动态已删除')
+    await loadContent()
+  } catch (e) {
+    toast.error(e.message || '删除失败')
+  }
+}
+
+function openPromotion() {
+  Object.assign(promoForm, { open: true, saving: false, title: '', songId: '', budgetCoin: 100, note: '', error: '' })
+}
+
+async function submitPromotion() {
+  promoForm.error = ''
+  if (!promoForm.title.trim()) {
+    promoForm.error = '请填写委托标题'
+    return
+  }
+  if (!promoForm.songId) {
+    promoForm.error = '请选择要推广的歌曲'
+    return
+  }
+  if (Number(promoForm.budgetCoin) < 100) {
+    promoForm.error = '推广预算至少 100 星币'
+    return
+  }
+  promoForm.saving = true
+  try {
+    await promotionApi.create({
+      title: promoForm.title.trim(),
+      songId: promoForm.songId,
+      budgetCoin: Number(promoForm.budgetCoin),
+      note: promoForm.note.trim() || null
+    })
+    toast.success('推广委托已提交，等待平台审核')
+    promoForm.open = false
+    await loadContent()
+  } catch (e) {
+    promoForm.error = e.message || '提交失败'
+  } finally {
+    promoForm.saving = false
+  }
+}
 async function loadIncome() {
   try {
     const [summary, income, records] = await Promise.all([
@@ -631,6 +738,80 @@ onMounted(load)
           </table>
         </div>
       </section>
+
+      <!-- 我的动态（SRS CRE-05） -->
+      <section class="panel glass">
+        <header class="panel-head">
+          <h2>我的动态</h2>
+          <button class="btn btn-primary btn-sm" @click="openMoment">
+            <AppIcon name="plus" :size="14" />
+            发布动态
+          </button>
+        </header>
+        <EmptyState
+          v-if="!moments.length"
+          icon="message"
+          title="还没有动态"
+          description="发布图文动态，介绍你的新歌或创作日常，会展示在前台歌手主页"
+        />
+        <div v-else class="moment-list">
+          <article v-for="item in moments" :key="item.id" class="moment-item">
+            <div class="moment-main">
+              <p class="moment-content">{{ item.content }}</p>
+              <div v-if="momentImages(item).length" class="moment-images">
+                <img v-for="(src, i) in momentImages(item)" :key="i" :src="src" :alt="`动态图片 ${i + 1}`" />
+              </div>
+              <p class="faint moment-meta">
+                {{ (item.createTime || '').replace('T', ' ').slice(0, 16) }}
+                <span v-if="item.songTitle"> · 关联《{{ item.songTitle }}》</span>
+              </p>
+            </div>
+            <button class="btn btn-ghost btn-xs danger" @click="removeMoment(item)">删除</button>
+          </article>
+        </div>
+      </section>
+
+      <!-- 推广委托（SRS CRE-06） -->
+      <section class="panel glass">
+        <header class="panel-head">
+          <h2>推广委托</h2>
+          <button class="btn btn-primary btn-sm" :disabled="!songs.length" @click="openPromotion">
+            <AppIcon name="sparkles" :size="14" />
+            新建委托
+          </button>
+        </header>
+        <EmptyState
+          v-if="!promotions.length"
+          icon="sparkles"
+          title="还没有推广委托"
+          description="选一首自己的作品、填写预算提交委托，平台审核通过后开始推广（驳回会退还预算）"
+        />
+        <div v-else class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>委托</th>
+                <th>歌曲</th>
+                <th class="num">预算</th>
+                <th>状态</th>
+                <th class="sm-hide">提交时间</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="item in promotions" :key="item.id">
+                <td>{{ item.title }}</td>
+                <td>{{ item.songTitle || '—' }}</td>
+                <td class="num">{{ formatCount(item.budgetCoin) }} 星币</td>
+                <td>
+                  <span class="status" :class="{ muted: item.status !== 'APPROVED' }">{{ promotionStatusText(item.status) }}</span>
+                  <p v-if="item.handleNote" class="faint">{{ item.handleNote }}</p>
+                </td>
+                <td class="sm-hide">{{ (item.createTime || '').replace('T', ' ').slice(0, 16) }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
     </template>
 
     <!-- 开通 / 编辑资料 -->
@@ -765,6 +946,77 @@ onMounted(load)
       @confirm="confirmRemove"
     />
 
+    <!-- 发布动态（SRS CRE-05） -->
+    <BaseModal
+      v-model="momentForm.open"
+      title="发布动态"
+      subtitle="发布后展示在前台你的歌手主页；可关联自己的作品"
+      width="600px"
+    >
+      <div class="form-grid">
+        <div class="field full">
+          <label class="field-label">正文 *</label>
+          <textarea v-model="momentForm.content" class="input textarea" rows="5" maxlength="1000" placeholder="聊聊新歌、创作日常或演出信息…" />
+          <span class="level-hint">{{ momentForm.content.length }} / 1000</span>
+        </div>
+        <div class="field full">
+          <label class="field-label">图片地址（每行一张，最多 9 张）</label>
+          <textarea v-model="momentForm.imagesText" class="input textarea" rows="3" placeholder="/covers/c01.svg" />
+        </div>
+        <div class="field full">
+          <label class="field-label">关联歌曲（选填）</label>
+          <select v-model="momentForm.songId" class="input">
+            <option value="">不关联</option>
+            <option v-for="song in songs" :key="song.id" :value="song.id">{{ song.title }}</option>
+          </select>
+        </div>
+      </div>
+      <p v-if="momentForm.error" class="form-error">{{ momentForm.error }}</p>
+      <template #footer>
+        <button class="btn btn-ghost btn-sm" @click="momentForm.open = false">取消</button>
+        <button class="btn btn-primary btn-sm" :disabled="momentForm.saving" @click="publishMoment">
+          {{ momentForm.saving ? '发布中…' : '发布' }}
+        </button>
+      </template>
+    </BaseModal>
+
+    <!-- 新建推广委托（SRS CRE-06） -->
+    <BaseModal
+      v-model="promoForm.open"
+      title="新建推广委托"
+      subtitle="委托平台推广你的作品，提交时按预算扣除星币；审核驳回会原路退还"
+      width="600px"
+    >
+      <div class="form-grid">
+        <div class="field full">
+          <label class="field-label">委托标题 *</label>
+          <input v-model="promoForm.title" class="input" maxlength="80" placeholder="例如：新歌首发推广" />
+        </div>
+        <div class="field">
+          <label class="field-label">推广歌曲 *</label>
+          <select v-model="promoForm.songId" class="input">
+            <option value="">请选择</option>
+            <option v-for="song in songs" :key="song.id" :value="song.id">{{ song.title }}</option>
+          </select>
+        </div>
+        <div class="field">
+          <label class="field-label">预算（星币，至少 100）*</label>
+          <input v-model.number="promoForm.budgetCoin" class="input" type="number" min="100" step="100" />
+        </div>
+        <div class="field full">
+          <label class="field-label">说明（选填）</label>
+          <textarea v-model="promoForm.note" class="input textarea" rows="3" maxlength="200" placeholder="期望的投放形式、目标人群…" />
+        </div>
+      </div>
+      <p v-if="promoForm.error" class="form-error">{{ promoForm.error }}</p>
+      <template #footer>
+        <button class="btn btn-ghost btn-sm" @click="promoForm.open = false">取消</button>
+        <button class="btn btn-primary btn-sm" :disabled="promoForm.saving" @click="submitPromotion">
+          {{ promoForm.saving ? '提交中…' : '提交委托' }}
+        </button>
+      </template>
+    </BaseModal>
+
     <BaseModal
       v-model="withdrawOpen"
       title="申请提现"
@@ -814,6 +1066,56 @@ onMounted(load)
 </template>
 
 <style scoped>
+/* 动态列表（SRS CRE-05） */
+.moment-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.moment-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--line-soft);
+}
+
+.moment-main {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.moment-content {
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--text-dim);
+  white-space: pre-wrap;
+}
+
+.moment-images {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.moment-images img {
+  width: 64px;
+  height: 64px;
+  border-radius: 8px;
+  object-fit: cover;
+  border: 1px solid var(--line);
+}
+
+.moment-meta {
+  font-size: 11.5px;
+}
+
 /* 收益与提现（SRS SET-02 / SET-03） */
 .income-panel {
   padding-bottom: 18px;

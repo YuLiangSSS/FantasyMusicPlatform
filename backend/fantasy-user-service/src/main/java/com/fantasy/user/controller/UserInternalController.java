@@ -134,6 +134,24 @@ public class UserInternalController {
         return Result.success(Map.of("paid", true, "balance", walletService.balance(userId)));
     }
 
+    /** 内部入账（推广委托驳回退款等）：返回 { earned: true, balance } */
+    @PostMapping("/wallet/internal/earn")
+    public Result<Map<String, Object>> earn(
+            @RequestHeader(value = CommonConstants.HEADER_INTERNAL_KEY, required = false) String key,
+            @RequestBody Map<String, Object> body) {
+        if (!StringUtils.hasText(key) || !internalKey.equals(key)) {
+            return Result.error(403, "内部接口禁止访问");
+        }
+        Long userId = asLong(body == null ? null : body.get("userId"));
+        Long coins = asLong(body == null ? null : body.get("coins"));
+        if (userId == null || coins == null || coins <= 0) {
+            return Result.error(400, "入账参数不合法");
+        }
+        String bizNo = body.get("bizNo") == null ? null : String.valueOf(body.get("bizNo"));
+        String remark = body.get("remark") == null ? "内部入账" : String.valueOf(body.get("remark"));
+        walletService.earn(userId, coins, bizNo, remark);
+        return Result.success(Map.of("earned", true, "balance", walletService.balance(userId)));
+    }
     private Long asLong(Object value) {
         if (value instanceof Number n) {
             return n.longValue();
