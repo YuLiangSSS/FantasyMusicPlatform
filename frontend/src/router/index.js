@@ -20,6 +20,8 @@ const routes = [
   { path: '/settings', name: 'settings', component: () => import('@/views/SettingsView.vue'), meta: { requiresAuth: true } },
   { path: '/notifications', name: 'notifications', component: () => import('@/views/NotificationsView.vue'), meta: { requiresAuth: true } },
   { path: '/appeal', name: 'appeal', component: () => import('@/views/AppealView.vue'), meta: { requiresAuth: true } },
+  // SRS ADM-01 平台经营数据看板
+  { path: '/admin/dashboard', name: 'admin-dashboard', component: () => import('@/views/AdminDashboardView.vue'), meta: { requiresAuth: true, requiresAdmin: true } },
   { path: '/admin/appeals', name: 'admin-appeals', component: () => import('@/views/AdminAppealsView.vue'), meta: { requiresAuth: true, requiresAdmin: true } },
   // SVC-02 曲库内容管理
   { path: '/admin/catalog', name: 'admin-catalog', component: () => import('@/views/AdminCatalogView.vue'), meta: { requiresAuth: true, requiresAdmin: true } },

@@ -64,7 +64,7 @@ git pull --rebase origin <当前分支>     # 本项目默认 master
 
 应用启动时会以 `spring.sql.init.mode: always` 自动执行。中央建库脚本：
 
-- `database/mysql-schema.sql`（由 `mysqldump --no-data` 生成，当前 45 张表）
+- `database/mysql-schema.sql`（由 `mysqldump --no-data` 生成，当前 46 张表）
 
 **任何新增/修改表、字段、索引、外键、字段注释，必须同时完成：**
 

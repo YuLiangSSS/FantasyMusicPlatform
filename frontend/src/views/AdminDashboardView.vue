@@ -1,0 +1,430 @@
+<script setup>
+import { computed, onMounted, ref } from 'vue'
+import http from '@/api/http'
+import { useToastStore } from '@/stores/toast'
+import AppIcon from '@/components/AppIcon.vue'
+import AdminNav from '@/components/AdminNav.vue'
+import { formatCount } from '@/utils/format'
+
+const toast = useToastStore()
+const loading = ref(true)
+const data = ref(null)
+const refreshing = ref(false)
+
+const today = computed(() => data.value?.today || {})
+const totals = computed(() => data.value?.totals || {})
+const trend = computed(() => data.value?.trend || [])
+const pending = computed(() => data.value?.pending || {})
+const topSongs = computed(() => data.value?.topSongs || [])
+
+const maxPlays = computed(() => Math.max(1, ...trend.value.map((d) => d.playCount || 0)))
+const pendingTotal = computed(() =>
+  Object.values(pending.value).reduce((sum, n) => sum + (Number(n) || 0), 0)
+)
+
+const money = (value) => `¥${Number(value || 0).toFixed(2)}`
+
+async function load() {
+  loading.value = true
+  try {
+    data.value = await http.get('/user/admin/dashboard')
+  } catch (e) {
+    toast.error(e.message || '看板加载失败')
+  } finally {
+    loading.value = false
+  }
+}
+
+async function refreshSnapshot() {
+  refreshing.value = true
+  try {
+    await http.post('/user/admin/dashboard/refresh')
+    toast.success('今日快照已刷新')
+    await load()
+  } catch (e) {
+    toast.error(e.message || '刷新失败')
+  } finally {
+    refreshing.value = false
+  }
+}
+
+onMounted(load)
+</script>
+
+<template>
+  <div class="admin-dashboard page">
+    <header class="head">
+      <div>
+        <p class="eyebrow">ADMIN · 经营看板</p>
+        <h1>平台数据看板</h1>
+        <p class="sub">今日经营指标、近 7 天趋势、内容与工单待办、热门歌曲；每次打开自动刷新今日快照。</p>
+      </div>
+      <button class="btn btn-ghost btn-sm" :disabled="refreshing" @click="refreshSnapshot">
+        <AppIcon name="refresh" :size="14" />
+        {{ refreshing ? '刷新中…' : '刷新今日快照' }}
+      </button>
+    </header>
+
+    <AdminNav />
+
+    <p v-if="loading" class="placeholder">加载中…</p>
+
+    <template v-else>
+      <!-- 今日指标 -->
+      <section class="stat-grid">
+        <div class="stat-card glass">
+          <em>今日收入</em>
+          <strong>{{ money(today.revenueAmount) }}</strong>
+          <span class="faint">充值 {{ money(today.rechargeAmount) }} · 会员 {{ money(today.vipAmount) }}</span>
+        </div>
+        <div class="stat-card glass">
+          <em>今日新增 / 活跃</em>
+          <strong>{{ today.newUsers || 0 }} / {{ today.activeUsers || 0 }}</strong>
+          <span class="faint">新增用户 / 有播放的用户</span>
+        </div>
+        <div class="stat-card glass">
+          <em>今日播放</em>
+          <strong>{{ formatCount(today.playCount) }}</strong>
+          <span class="faint">收费单曲成交 {{ today.purchaseCount || 0 }} 笔</span>
+        </div>
+        <div class="stat-card glass">
+          <em>待处理工单</em>
+          <strong>{{ pendingTotal }}</strong>
+          <span class="faint">审核 / 举报 / 申诉 / 推广 / 提现</span>
+        </div>
+      </section>
+
+      <!-- 累计 -->
+      <section class="panel glass">
+        <header class="panel-head"><h2>累计经营数据</h2></header>
+        <div class="total-grid">
+          <div class="total-item"><em>用户总数</em><strong>{{ formatCount(totals.totalUsers) }}</strong></div>
+          <div class="total-item"><em>VIP 用户</em><strong>{{ formatCount(totals.activeVipUsers) }}</strong></div>
+          <div class="total-item"><em>累计播放</em><strong>{{ formatCount(totals.totalPlays) }}</strong></div>
+          <div class="total-item"><em>累计充值</em><strong>{{ money(totals.totalRechargeAmount) }}</strong></div>
+          <div class="total-item"><em>累计会员收入</em><strong>{{ money(totals.totalVipAmount) }}</strong></div>
+          <div class="total-item"><em>累计打赏</em><strong>{{ formatCount(totals.totalTipCoins) }} 星币</strong></div>
+          <div class="total-item"><em>收费单曲成交</em><strong>{{ formatCount(totals.totalPurchaseCount) }}</strong></div>
+          <div class="total-item"><em>已发布歌曲 / 歌手</em><strong>{{ totals.publishedSongs || 0 }} / {{ totals.totalSingers || 0 }}</strong></div>
+        </div>
+      </section>
+
+      <!-- 7 日趋势 -->
+      <section class="panel glass">
+        <header class="panel-head">
+          <h2>近 7 天播放趋势</h2>
+          <span class="faint">每日快照</span>
+        </header>
+        <div class="trend-bars">
+          <div v-for="day in trend" :key="day.date" class="trend-item">
+            <span class="trend-count">{{ day.playCount || '' }}</span>
+            <div class="trend-bar" :style="{ height: Math.max(6, Math.round(((day.playCount || 0) / maxPlays) * 100)) + '%' }" />
+            <span class="trend-date">{{ day.date.slice(5) }}</span>
+            <span class="trend-meta">{{ day.newUsers || 0 }} 新增 · {{ money((day.rechargeAmount || 0) + (day.vipAmount || 0)) }}</span>
+          </div>
+        </div>
+      </section>
+
+      <div class="bottom-grid">
+        <!-- 待办 -->
+        <section class="panel glass">
+          <header class="panel-head"><h2>待处理工单</h2></header>
+          <ul class="todo-list">
+            <li>
+              <router-link to="/admin/catalog" class="todo-link">
+                <span>待审核歌曲</span><em>{{ pending.songAudits || 0 }}</em>
+              </router-link>
+            </li>
+            <li>
+              <router-link to="/admin/reports" class="todo-link">
+                <span>待处理举报</span><em>{{ pending.reports || 0 }}</em>
+              </router-link>
+            </li>
+            <li>
+              <router-link to="/admin/appeals" class="todo-link">
+                <span>待处理申诉</span><em>{{ pending.appeals || 0 }}</em>
+              </router-link>
+            </li>
+            <li>
+              <router-link to="/admin/promotions" class="todo-link">
+                <span>待审核推广</span><em>{{ pending.promotions || 0 }}</em>
+              </router-link>
+            </li>
+            <li>
+              <router-link to="/admin/withdrawals" class="todo-link">
+                <span>待打款提现</span><em>{{ pending.withdrawals || 0 }}</em>
+              </router-link>
+            </li>
+          </ul>
+        </section>
+
+        <!-- 热门歌曲 -->
+        <section class="panel glass">
+          <header class="panel-head"><h2>近 7 天热门歌曲</h2></header>
+          <ul class="top-list">
+            <li v-for="(song, i) in topSongs" :key="song.songId">
+              <span class="rank">{{ i + 1 }}</span>
+              <span class="top-title">{{ song.title || `#${song.songId}` }}</span>
+              <em>{{ song.playCount }} 次</em>
+            </li>
+          </ul>
+          <p v-if="!topSongs.length" class="faint">近 7 天还没有播放数据</p>
+        </section>
+      </div>
+    </template>
+  </div>
+</template>
+
+<style scoped>
+.admin-dashboard {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding-left: 24px;
+  padding-right: 24px;
+}
+
+.head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: 18px;
+  flex-wrap: wrap;
+}
+
+.eyebrow {
+  font-size: 12px;
+  letter-spacing: 0.16em;
+  color: var(--text-faint);
+  margin-bottom: 8px;
+}
+
+.head h1 {
+  font-size: 26px;
+  margin-bottom: 10px;
+}
+
+.sub {
+  max-width: 720px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--text-dim);
+}
+
+.placeholder {
+  padding: 40px;
+  text-align: center;
+  color: var(--text-dim);
+}
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.stat-card {
+  border-radius: 16px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.stat-card em {
+  font-style: normal;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.stat-card strong {
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-card .faint {
+  font-size: 11.5px;
+}
+
+.panel {
+  border-radius: 20px;
+  padding: 18px 20px;
+  margin-bottom: 16px;
+}
+
+.panel-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.panel-head h2 {
+  font-size: 16px;
+}
+
+.total-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.total-item {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--line-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.total-item em {
+  font-style: normal;
+  font-size: 11.5px;
+  color: var(--text-dim);
+}
+
+.total-item strong {
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+}
+
+.trend-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  height: 170px;
+  padding-top: 10px;
+}
+
+.trend-item {
+  flex: 1;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+}
+
+.trend-count {
+  font-size: 11px;
+  color: var(--text-faint);
+}
+
+.trend-bar {
+  width: 100%;
+  max-width: 46px;
+  border-radius: 8px 8px 4px 4px;
+  background: var(--accent-gradient);
+  transition: height 0.4s var(--ease);
+}
+
+.trend-date {
+  font-size: 11.5px;
+  color: var(--text-faint);
+}
+
+.trend-meta {
+  font-size: 10.5px;
+  color: var(--text-faint);
+  text-align: center;
+}
+
+.bottom-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.todo-list,
+.top-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.todo-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border-radius: 10px;
+  color: var(--text-dim);
+  transition: background 0.2s, color 0.2s;
+}
+
+.todo-link:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text);
+}
+
+.todo-link em {
+  font-style: normal;
+  font-weight: 700;
+  color: #f5d76e;
+}
+
+.top-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.top-list li:last-child {
+  border-bottom: none;
+}
+
+.rank {
+  width: 20px;
+  color: var(--text-faint);
+  font-size: 12px;
+}
+
+.top-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.top-list em {
+  font-style: normal;
+  color: var(--text-faint);
+  font-size: 12px;
+}
+
+@media (max-width: 960px) {
+  .stat-grid,
+  .total-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .bottom-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 720px) {
+  .admin-dashboard {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .trend-bars {
+    gap: 6px;
+    height: 140px;
+  }
+
+  .trend-meta {
+    display: none;
+  }
+}
+</style>

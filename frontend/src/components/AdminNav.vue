@@ -7,7 +7,10 @@ const route = useRoute()
 
 <template>
   <nav class="admin-nav">
-    <router-link to="/admin/appeals" class="admin-link" :class="{ active: route.name === 'admin-appeals' }">
+    <router-link to="/admin/dashboard" class="admin-link" :class="{ active: route.name === 'admin-dashboard' }">
+      <AppIcon name="chart" :size="14" />
+      经营看板
+    </router-link>    <router-link to="/admin/appeals" class="admin-link" :class="{ active: route.name === 'admin-appeals' }">
       <AppIcon name="shield" :size="14" />
       申诉管理
     </router-link>
