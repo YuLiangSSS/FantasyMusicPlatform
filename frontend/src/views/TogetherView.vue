@@ -32,6 +32,12 @@ const lastEventId = ref(0)
 
 const joinNo = ref('')
 const createTitle = ref('')
+/** 我的固定房间号（第一次开房时分配，之后一直不变） */
+const myRoomNo = ref('')
+const myRoomStatus = ref('')
+
+const renaming = ref(false)
+const renameTitle = ref('')
 
 const friends = ref([])
 const friendsLoading = ref(false)
@@ -69,6 +75,18 @@ async function loadCurrent() {
     if (e.code !== 4035) errorMessage.value = e.message || '房间信息加载失败'
   } finally {
     loading.value = false
+  }
+}
+
+/** 拉一次我的固定房间号，用于创建面板提示 */
+async function loadMine() {
+  try {
+    const data = await listenRoomApi.mine()
+    myRoomNo.value = data?.roomNo || ''
+    myRoomStatus.value = data?.status || ''
+  } catch {
+    myRoomNo.value = ''
+    myRoomStatus.value = ''
   }
 }
 
@@ -222,9 +240,10 @@ async function createRoom() {
     const data = await listenRoomApi.create(createTitle.value.trim() || undefined, player.current?.id)
     applyState(data, { reset: true })
     createTitle.value = ''
+    await loadMine()
     startPolling()
     startSync()
-    toast.success('房间已创建，把房间号发给好友吧')
+    toast.success(myRoomNo.value ? `房间已开好，房间号 ${myRoomNo.value}` : '房间已创建，把房间号发给好友吧')
   } catch (e) {
     errorMessage.value = e.message || '创建房间失败'
   } finally {
@@ -288,6 +307,30 @@ function resetRoom() {
   lastEventId.value = 0
   pickerResults.value = []
   showPicker.value = false
+  renaming.value = false
+  loadMine()
+}
+
+/* ---- 房主改房间名（房间号不变）---- */
+function startRename() {
+  renameTitle.value = room.value?.title || ''
+  renaming.value = true
+}
+
+async function saveRename() {
+  const title = renameTitle.value.trim()
+  if (!room.value?.roomNo || !title) {
+    renaming.value = false
+    return
+  }
+  try {
+    const data = await listenRoomApi.rename(room.value.roomNo, title)
+    applyState(data, { reset: true })
+    renaming.value = false
+    toast.success('房间名已更新')
+  } catch (e) {
+    toast.error(e.message || '改名失败')
+  }
 }
 
 async function loadFriends() {
@@ -368,6 +411,7 @@ function togglePlay() {
 
 onMounted(async () => {
   await loadCurrent()
+  await loadMine()
   await loadFriends()
   if (room.value?.roomNo) {
     startPolling()
@@ -398,17 +442,24 @@ onBeforeUnmount(stopPolling)
       <template v-else-if="!room">
         <div class="tg-grid">
           <section class="tg-card glass">
-            <h2>创建房间</h2>
-            <p class="tg-card-tip">当前播放器里正在听的歌会成为房间的第一首歌</p>
+            <h2>{{ myRoomNo ? '重新开房' : '创建房间' }}</h2>
+            <p class="tg-card-tip">
+              给房间起个名字；房间号由系统随机分配，<strong>之后一直是这个号</strong>，好友可以长期记住。
+            </p>
+            <label class="tg-label" for="tg-title">房间名</label>
             <input
               id="tg-title"
               v-model="createTitle"
               class="tg-input"
               maxlength="40"
-              placeholder="房间名（可留空，默认用你的昵称）"
+              placeholder="例如：深夜一起听"
             />
+            <p v-if="myRoomNo" class="tg-fixed">
+              我的固定房间号 <strong>{{ myRoomNo }}</strong>
+              <span>{{ myRoomStatus === 'OPEN' ? '（房间正在进行中）' : '（当前没开房，重新开房还是这个号）' }}</span>
+            </p>
             <button class="btn btn-primary" :disabled="busy" @click="createRoom">
-              {{ busy ? '创建中…' : '创建房间' }}
+              {{ busy ? '创建中…' : myRoomNo ? '重新开房' : '创建房间' }}
             </button>
           </section>
 
@@ -437,14 +488,28 @@ onBeforeUnmount(stopPolling)
         <section class="tg-room glass">
           <header class="tg-room-head">
             <div class="tg-room-title">
-              <h2>{{ room.title }}</h2>
+              <h2>
+                {{ room.title }}
+                <button v-if="isOwner" class="tg-rename" type="button" @click="startRename">改名</button>
+              </h2>
+              <form v-if="renaming" class="tg-rename-form" @submit.prevent="saveRename">
+                <input
+                  id="tg-rename"
+                  v-model="renameTitle"
+                  class="tg-input"
+                  maxlength="40"
+                  placeholder="新的房间名"
+                />
+                <button class="tg-mini" type="submit">保存</button>
+                <button class="tg-mini" type="button" @click="renaming = false">取消</button>
+              </form>
               <p class="tg-room-meta">
                 房主 {{ room.ownerName }} · {{ memberCount }}/{{ room.memberLimit }} 人 ·
                 <span :class="['tg-live', { on: room.playing }]">{{ room.playing ? '播放中' : '已暂停' }}</span>
               </p>
             </div>
             <div class="tg-room-no">
-              <em>房间号</em>
+              <em>固定房间号</em>
               <strong>{{ room.roomNo }}</strong>
               <button class="tg-mini" @click="copyRoomNo">复制</button>
             </div>
@@ -583,7 +648,17 @@ onBeforeUnmount(stopPolling)
 .tg-empty-sm { font-size: 12px; opacity: 0.55; margin: 8px 0 0; }
 .tg-room { padding: 18px; border-radius: 16px; margin-bottom: 14px; }
 .tg-room-head { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: flex-start; }
-.tg-room-title h2 { font-size: 18px; margin: 0 0 6px; }
+.tg-room-title h2 { font-size: 18px; margin: 0 0 6px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tg-rename {
+  padding: 2px 10px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.22);
+  background: transparent; color: inherit; font-size: 11px; cursor: pointer; font-family: inherit;
+}
+.tg-rename-form { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; flex-wrap: wrap; }
+.tg-rename-form .tg-input { margin-bottom: 0; flex: 1 1 200px; min-width: 0; max-width: 320px; }
+.tg-label { display: block; font-size: 12px; opacity: 0.6; margin-bottom: 6px; }
+.tg-fixed { font-size: 12px; opacity: 0.75; margin: 0 0 12px; }
+.tg-fixed strong { color: #f0c878; font-size: 15px; letter-spacing: 0.06em; }
+.tg-fixed span { opacity: 0.7; }
 .tg-room-meta { font-size: 12px; opacity: 0.65; margin: 0; }
 .tg-live { color: #f0c878; }
 .tg-live.on::before { content: '● '; }

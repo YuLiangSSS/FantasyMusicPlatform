@@ -75,33 +75,80 @@ public class ListenRoomService {
 
     /* ------------------------------------------------------------ 房间生命周期 */
 
-    /** 创建房间：房主自动成为第一个成员 */
+    /**
+     * 创建房间：房主自动成为第一个成员。
+     *
+     * <p>房间号对每个房主是<b>固定</b>的：第一次创建时随机分配，之后换房间名、重新开房都用同一个号，
+     * 好友可以长期记住这个号。</p>
+     */
     @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> create(Long userId, String rawTitle, Long songId) {
-        // 一个人只保留一个自己的房间：再创建时先把之前开的关掉，避免刷出大量僵尸房
-        closeOwnedRooms(userId);
-        ListenRoom room = new ListenRoom();
-        room.setRoomNo(generateRoomNo());
-        room.setOwnerId(userId);
-        room.setTitle(StringUtils.hasText(rawTitle) ? trim(rawTitle, 40) : defaultTitle(userId));
-        room.setSongId(songId);
-        room.setPlaying(0);
-        room.setPositionSec(0);
-        room.setStateTime(LocalDateTime.now());
-        room.setStatus("OPEN");
-        roomMapper.insert(room);
-        // 房主自己也是房间成员（成员列表里能看到自己）
+        String title = StringUtils.hasText(rawTitle) ? trim(rawTitle, 40) : defaultTitle(userId);
+        LocalDateTime now = LocalDateTime.now();
+        ListenRoom room = latestOwnedRoom(userId);
+        if (room == null) {
+            room = new ListenRoom();
+            room.setRoomNo(generateRoomNo());
+            room.setOwnerId(userId);
+            room.setTitle(title);
+            room.setSongId(songId);
+            room.setPlaying(0);
+            room.setPositionSec(0);
+            room.setStateTime(now);
+            room.setStatus("OPEN");
+            roomMapper.insert(room);
+        } else {
+            // 复用同一个房间号：只重置房间名、歌曲与播放状态（历史数据里若有多条进行中的房间也会被关掉）
+            room.setTitle(title);
+            room.setSongId(songId);
+            room.setPlaying(0);
+            room.setPositionSec(0);
+            room.setStateTime(now);
+            room.setStatus("OPEN");
+            roomMapper.updateById(room);
+        }
+        closeOtherOwnedRooms(userId, room.getId());
+        // 新一次开房从干净状态开始：旧成员和旧动态都清掉
+        memberMapper.delete(new LambdaQueryWrapper<ListenRoomMember>()
+                .eq(ListenRoomMember::getRoomId, room.getId()));
+        eventMapper.delete(new LambdaQueryWrapper<ListenRoomEvent>()
+                .eq(ListenRoomEvent::getRoomId, room.getId()));
         ListenRoomMember ownerMember = new ListenRoomMember();
         ownerMember.setRoomId(room.getId());
         ownerMember.setUserId(userId);
-        LocalDateTime now = LocalDateTime.now();
         ownerMember.setJoinTime(now);
         ownerMember.setLastActiveTime(now);
         memberMapper.insert(ownerMember);
         insertEvent(room.getId(), userId, ListenRoomEvent.ACTION_JOIN, displayName(userId) + " 创建了房间");
-        log.info("[一起听歌] 创建房间 id={} roomNo={} owner={}", room.getId(), room.getRoomNo(), userId);
+        log.info("[一起听歌] 创建/重开房间 id={} roomNo={} owner={}", room.getId(), room.getRoomNo(), userId);
         return state(userId, room.getRoomNo(), null);
     }
+
+    /** 我的固定房间号（没开过房间时返回 null），用于创建面板提示「下次还是这个号」 */
+    public Map<String, Object> mine(Long userId) {
+        ListenRoom room = latestOwnedRoom(userId);
+        if (room == null) {
+            return null;
+        }
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("roomNo", room.getRoomNo());
+        data.put("title", room.getTitle());
+        data.put("status", room.getStatus());
+        return data;
+    }
+
+    /** 房主改房间名（房间号不变） */
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> rename(Long userId, String roomNo, String rawTitle) {
+        if (!StringUtils.hasText(rawTitle)) {
+            throw new BizException(CODE_FORBIDDEN, "房间名不能为空");
+        }
+        ListenRoom room = requireOwner(userId, roomNo);
+        room.setTitle(trim(rawTitle, 40));
+        roomMapper.updateById(room);
+        return state(userId, room.getRoomNo(), null);
+    }
+
 
     /** 我当前所在的房间（没有则返回 null，前端据此显示创建/加入面板） */
     public Map<String, Object> current(Long userId) {
@@ -342,10 +389,20 @@ public class ListenRoomService {
         }
     }
 
-    private void closeOwnedRooms(Long userId) {
+    /** 房主最近一次的房间（房间号固定就靠这条记录复用） */
+    private ListenRoom latestOwnedRoom(Long userId) {
+        return roomMapper.selectOne(new LambdaQueryWrapper<ListenRoom>()
+                .eq(ListenRoom::getOwnerId, userId)
+                .orderByDesc(ListenRoom::getId)
+                .last("limit 1"));
+    }
+
+    /** 关掉房主名下除 keepRoomId 之外的其它进行中房间（历史数据兜底） */
+    private void closeOtherOwnedRooms(Long userId, Long keepRoomId) {
         List<ListenRoom> rooms = roomMapper.selectList(new LambdaQueryWrapper<ListenRoom>()
                 .eq(ListenRoom::getOwnerId, userId)
-                .eq(ListenRoom::getStatus, "OPEN"));
+                .eq(ListenRoom::getStatus, "OPEN")
+                .ne(ListenRoom::getId, keepRoomId));
         for (ListenRoom r : rooms) {
             memberMapper.delete(new LambdaQueryWrapper<ListenRoomMember>()
                     .eq(ListenRoomMember::getRoomId, r.getId()));
@@ -459,12 +516,17 @@ public class ListenRoomService {
         return (int) Math.max(0, base + Math.max(0, seconds));
     }
 
+    /**
+     * 生成 6 位房间号。
+     *
+     * <p>房间号对房主是长期固定的（房间关闭也不回收），所以这里要检查<b>所有</b>状态的房间，
+     * 不能只看 OPEN，否则会跟已关闭房间的号撞上、撞唯一索引。</p>
+     */
     private String generateRoomNo() {
         for (int i = 0; i < ROOM_NO_MAX_RETRY; i++) {
             String candidate = String.valueOf(ROOM_NO_BASE + RANDOM.nextInt(ROOM_NO_BOUND));
             long count = roomMapper.selectCount(new LambdaQueryWrapper<ListenRoom>()
-                    .eq(ListenRoom::getRoomNo, candidate)
-                    .eq(ListenRoom::getStatus, "OPEN"));
+                    .eq(ListenRoom::getRoomNo, candidate));
             if (count == 0) {
                 return candidate;
             }

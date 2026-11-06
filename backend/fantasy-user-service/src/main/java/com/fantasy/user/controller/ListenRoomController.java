@@ -35,6 +35,12 @@ public class ListenRoomController {
         return Result.success(listenRoomService.current(UserContext.requireUserId()));
     }
 
+    /** 我的固定房间号（开过一次房间后一直不变，房间没开时也能拿到） */
+    @GetMapping("/mine")
+    public Result<Map<String, Object>> mine() {
+        return Result.success(listenRoomService.mine(UserContext.requireUserId()));
+    }
+
     /** 创建房间，房主自动在里面 */
     @PostMapping
     public Result<Map<String, Object>> create(@RequestBody(required = false) CreateRequest request) {
@@ -70,6 +76,13 @@ public class ListenRoomController {
         return Result.success("房间已关闭", null);
     }
 
+    /** 房主改房间名（房间号不变） */
+    @PostMapping("/{roomNo}/title")
+    public Result<Map<String, Object>> rename(@PathVariable String roomNo, @RequestBody TitleRequest request) {
+        return Result.success("房间名已更新", listenRoomService.rename(
+                UserContext.requireUserId(), roomNo, request.getTitle()));
+    }
+
     /** 房主换歌 */
     @PostMapping("/{roomNo}/song")
     public Result<Map<String, Object>> changeSong(@PathVariable String roomNo, @RequestBody SongRequest request) {
@@ -102,6 +115,11 @@ public class ListenRoomController {
     public static class SongRequest {
         private Long songId;
         private String songTitle;
+    }
+
+    @Data
+    public static class TitleRequest {
+        private String title;
     }
 
     @Data

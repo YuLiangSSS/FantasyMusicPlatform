@@ -9,7 +9,11 @@ import http from './http'
 export const listenRoomApi = {
   /** 我当前所在的房间（不在任何房间时返回 undefined） */
   current: () => http.get('/user/listen-room/current'),
+  /** 我的固定房间号（第一次开房时分配，以后一直用这个号；没开过房时返回 undefined） */
+  mine: () => http.get('/user/listen-room/mine'),
   create: (title, songId) => http.post('/user/listen-room', { title, songId }),
+  /** 房主改房间名（房间号不变） */
+  rename: (roomNo, title) => http.post(`/user/listen-room/${roomNo}/title`, { title }),
   join: (roomNo) => http.post(`/user/listen-room/${roomNo}/join`),
   state: (roomNo, sinceEventId) =>
     http.get(`/user/listen-room/${roomNo}/state`, { params: sinceEventId ? { sinceEventId } : {} }),
