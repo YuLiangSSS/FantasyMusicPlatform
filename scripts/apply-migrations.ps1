@@ -22,6 +22,10 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $migrationsDir = Join-Path $root 'database\migrations'
 
+# 把 SQL 通过管道喂给 docker exec 的原生 stdin 时，PowerShell 5.1 按 $OutputEncoding 编码，
+# 默认不是 UTF-8，会导致迁移脚本里的中文（字段注释、种子数据）在入库时变成「?」。
+$OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+
 if (-not (Test-Path $migrationsDir)) {
     throw "找不到迁移目录：$migrationsDir"
 }
