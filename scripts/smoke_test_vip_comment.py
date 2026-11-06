@@ -103,16 +103,24 @@ def main():
     check("套餐字段完整（id/name/days/price/recommended）", plan_ok)
     default_plan = next((p for p in plans if p.get("days") == 30), plans[0] if plans else None)
 
-    # ---------------------------------------------------------------- 下单 / 模拟支付
+    # ---------------------------------------------------------------- 下单 / 星币支付
     order_body = api("POST", "/api/user/vip/orders", {"planId": default_plan["id"]}, token=vip_token)
     order = order_body.get("data") or {}
     check("创建 VIP 订单返回 PENDING", order.get("status") == "PENDING" and bool(order.get("orderNo")),
           order.get("orderNo"))
 
-    pay_body = api("POST", "/api/user/vip/orders/%s/pay" % order.get("id"), token=vip_token)
+    # 会员改为只接受星币支付（人民币侧只用于充值星币）：先充值再付，1 元 = 100 星币
+    recharge_coins = int(float(order.get("price") or 0) * 100) + 1000
+    recharge = api("POST", "/api/user/wallet/recharge",
+                   {"coins": recharge_coins, "method": "MOCK"}, token=vip_token)
+    check("星币充值成功", recharge.get("code") == 200,
+          "coins=%s code=%s" % (recharge_coins, recharge.get("code")))
+
+    pay_body = api("POST", "/api/user/vip/orders/%s/pay?method=COIN" % order.get("id"), token=vip_token)
     pay = pay_body.get("data") or {}
     vip_after = pay.get("vip") or {}
-    check("模拟支付成功并返回 PAID", pay.get("status") == "PAID" and bool(pay.get("payTime")))
+    check("星币支付成功并返回 PAID", pay.get("status") == "PAID" and bool(pay.get("payTime")),
+          "code=%s msg=%s" % (pay_body.get("code"), pay_body.get("message")))
     check("支付后 VIP 到期时间延长", vip_after.get("active") is True and vip_after.get("remainingDays", 0) >= default_plan.get("days", 30),
           "剩余 %s 天" % vip_after.get("remainingDays"))
 
@@ -122,7 +130,7 @@ def main():
     orders = api("GET", "/api/user/vip/orders?limit=5", token=vip_token).get("data") or []
     check("最近订单列表包含已支付订单", any(o.get("id") == order.get("id") for o in orders), "%d 条" % len(orders))
 
-    bad_order = api("POST", "/api/user/vip/orders/99999999/pay", token=vip_token)
+    bad_order = api("POST", "/api/user/vip/orders/99999999/pay?method=COIN", token=vip_token)
     check("支付不存在/他人的订单被拒绝", bad_order.get("code") != 200, "code=%s" % bad_order.get("code"))
 
     # ---------------------------------------------------------------- 内测账号特权
