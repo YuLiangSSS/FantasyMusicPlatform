@@ -1,9 +1,11 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { socialApi } from '@/api/social'
 import { useToastStore } from '@/stores/toast'
 import AppIcon from '@/components/AppIcon.vue'
 
+const router = useRouter()
 const toast = useToastStore()
 
 const loading = ref(true)
@@ -152,7 +154,12 @@ onMounted(loadAll)
   <div class="social-page page">
     <div class="container">
       <header class="social-head">
-        <h1>好友与私信</h1>
+        <div class="social-head-row">
+          <h1>好友与私信</h1>
+          <button class="social-btn primary" type="button" @click="router.push('/together')">
+            一起听歌
+          </button>
+        </div>
         <p class="social-sub">
           互相关注即为好友，好友私信无限制；只是单向关注时，发一条后要等对方回复才能再发。
         </p>
@@ -308,6 +315,9 @@ onMounted(loadAll)
    不要再给 .social-page 写 padding 简写，否则会覆盖 .page 的 padding-top，
    标题就会叠到固定头部下面。 */
 .social-head h1 { font-size: 24px; margin: 0 0 6px; }
+.social-head-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.social-head-row h1 { margin: 0; }
+.social-head-row .social-btn { margin-left: 0; margin-bottom: 6px; }
 .social-sub { font-size: 13px; opacity: 0.65; margin: 0 0 16px; }
 /* 搜索行：桌面一行排开，手机自动换行 */
 .social-search { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }

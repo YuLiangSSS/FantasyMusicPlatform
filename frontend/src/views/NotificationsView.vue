@@ -35,10 +35,21 @@ const publishForm = reactive({ title: '', content: '', expireDays: 7 })
 
 const hasMore = computed(() => pager.page < pager.pages)
 
-const typeText = { reply: '回复了你', like: '赞了你的评论', appeal: '申诉结果通知' }
+const typeText = {
+  reply: '回复了你',
+  like: '赞了你的评论',
+  appeal: '申诉结果通知',
+  listen_invite: '邀请你一起听歌'
+}
 
 function tabCount(key) {
   return key === 'interact' ? notificationStore.interact : notificationStore.system
+}
+
+/** 能点开跳转的消息：一起听歌邀请、带歌曲的互动消息 */
+function isClickable(item) {
+  if (item.type === 'listen_invite') return true
+  return item.type !== 'system' && !!item.songId
 }
 
 async function loadPage(page = 1) {
@@ -82,6 +93,10 @@ async function openItem(item) {
     }
   } catch {
     // 已读状态失败不阻断跳转
+  }
+  if (item.type === 'listen_invite' && item.bizId) {
+    router.push({ path: '/together', query: { room: String(item.bizId) } })
+    return
   }
   if (item.songId && item.type !== 'system') {
     router.push(`/song/${item.songId}`)
@@ -262,7 +277,7 @@ onMounted(() => {
             v-for="item in list"
             :key="item.id"
             class="msg-item"
-            :class="{ unread: !item.isRead, clickable: item.type !== 'system' && item.songId }"
+            :class="{ unread: !item.isRead, clickable: isClickable(item) }"
             @click="openItem(item)"
           >
             <div class="msg-avatar">
@@ -303,7 +318,7 @@ onMounted(() => {
               </p>
             </div>
 
-            <AppIcon v-if="item.type !== 'system' && item.songId" name="chevron-right" :size="16" class="msg-arrow" />
+            <AppIcon v-if="isClickable(item)" name="chevron-right" :size="16" class="msg-arrow" />
           </article>
         </template>
         <div v-else class="empty">

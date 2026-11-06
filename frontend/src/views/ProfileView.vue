@@ -522,7 +522,7 @@ onMounted(async () => {
             <header class="form-head">
               <div>
                 <h3>好友与私信</h3>
-                <p>互相关注即为好友，好友私信无限制；单向关注时需等对方回复后才能再发</p>
+                <p>互相关注即为好友，好友私信无限制；还能开个房间一起听歌</p>
               </div>
               <AppIcon name="heart" :size="18" class="form-icon" />
             </header>
@@ -530,6 +530,10 @@ onMounted(async () => {
               <button class="btn btn-primary btn-sm" @click="router.push('/social')">
                 <AppIcon name="heart" :size="15" />
                 进入好友与私信
+              </button>
+              <button class="btn btn-ghost btn-sm" @click="router.push('/together')">
+                <AppIcon name="music" :size="15" />
+                一起听歌
               </button>
             </div>
           </section>
