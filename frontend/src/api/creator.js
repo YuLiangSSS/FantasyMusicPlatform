@@ -12,6 +12,7 @@ export const creatorApi = {
   createSong: (data) => http.post('/music/creator/songs', data),
   updateSong: (id, data) => http.put(`/music/creator/songs/${id}`, data),
   submitSong: (id) => http.post(`/music/creator/songs/${id}/submit`),
+  deleteSong: (id) => http.delete(`/music/creator/songs/${id}`),
   /** 上传歌手头像 / 主页封面（本地图片文件），返回 { url } */
   uploadImage: (file, kind = 'avatar') => {
     const form = new FormData()

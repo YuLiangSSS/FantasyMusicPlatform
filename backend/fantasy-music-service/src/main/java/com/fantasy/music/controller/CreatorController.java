@@ -9,6 +9,7 @@ import com.fantasy.music.entity.SingerInfo;
 import com.fantasy.music.service.CreatorService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -73,5 +74,12 @@ public class CreatorController {
     @PostMapping("/songs/{id}/submit")
     public Result<MusicSong> submitSong(@PathVariable Long id) {
         return Result.success("已提交审核，等待平台审核", creatorService.submitSong(UserContext.requireUserId(), id));
+    }
+
+    /** 删除自己的作品（已发布的会同时从曲库与检索中移除） */
+    @DeleteMapping("/songs/{id}")
+    public Result<Void> deleteSong(@PathVariable Long id) {
+        creatorService.deleteSong(UserContext.requireUserId(), id);
+        return Result.success("作品已删除", null);
     }
 }

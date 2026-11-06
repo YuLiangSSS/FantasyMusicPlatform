@@ -169,6 +169,16 @@ public class CreatorService {
         return catalogAdminService.submit(song.getId());
     }
 
+    /** 删除自己的作品（CRE-03）：只能删自己名下，已发布的作品会同步从曲库与检索中移除 */
+    @Transactional(rollbackFor = Exception.class)
+    public void deleteSong(Long userId, Long songId) {
+        SingerInfo singer = requireSinger(userId);
+        MusicSong song = requireMySong(singer, songId);
+        catalogAdminService.delete(song.getId());
+        log.info("[创作者中心] 歌手 {}（id={}）删除作品 id={} title={}",
+                singer.getName(), singer.getId(), song.getId(), song.getTitle());
+    }
+
     // ---------------------------------------------------------------- 私有方法
 
     private List<MusicSong> songsOf(Long singerId) {

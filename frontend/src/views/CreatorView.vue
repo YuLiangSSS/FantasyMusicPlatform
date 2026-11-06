@@ -6,6 +6,7 @@ import { useUserStore } from '@/stores/user'
 import AppIcon from '@/components/AppIcon.vue'
 import BaseModal from '@/components/BaseModal.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import { formatCount } from '@/utils/format'
 
 const toast = useToastStore()
@@ -203,6 +204,29 @@ async function submitSong(song) {
   }
 }
 
+/** 删除自己的作品（已发布的会同时从曲库与检索中移除） */
+const removeTarget = ref(null)
+const removing = ref(false)
+
+function askRemove(song) {
+  removeTarget.value = song
+}
+
+async function confirmRemove() {
+  if (!removeTarget.value) return
+  removing.value = true
+  try {
+    await creatorApi.deleteSong(removeTarget.value.id)
+    toast.success('作品已删除')
+    removeTarget.value = null
+    await load()
+  } catch (e) {
+    toast.error(e.message || '删除失败')
+  } finally {
+    removing.value = false
+  }
+}
+
 function reviewText(status) {
   return { DRAFT: '草稿', PENDING: '待审核', APPROVED: '已通过', REJECTED: '已驳回' }[status] || status || '—'
 }
@@ -380,15 +404,20 @@ onMounted(load)
                 </td>
                 <td class="sm-hide"><span class="status" :class="{ muted: song.publishStatus !== 'PUBLISHED' }">{{ publishText(song.publishStatus) }}</span></td>
                 <td class="ops">
-                  <button
-                    v-if="song.reviewStatus === 'DRAFT' || song.reviewStatus === 'REJECTED'"
-                    class="btn btn-ghost btn-xs"
-                    @click="submitSong(song)"
-                  >
-                    <span class="lb-full">提交审核</span>
-                    <span class="lb-short">提交</span>
-                  </button>
-                  <span v-else class="faint">—</span>
+                  <div class="ops-group">
+                    <button
+                      v-if="song.reviewStatus === 'DRAFT' || song.reviewStatus === 'REJECTED'"
+                      class="btn btn-ghost btn-xs"
+                      @click="submitSong(song)"
+                    >
+                      <span class="lb-full">提交审核</span>
+                      <span class="lb-short">提交</span>
+                    </button>
+                    <button class="btn btn-ghost btn-xs danger" @click="askRemove(song)">
+                      <span class="lb-full">删除</span>
+                      <span class="lb-short">删</span>
+                    </button>
+                  </div>
                 </td>
               </tr>
             </tbody>
@@ -501,6 +530,17 @@ onMounted(load)
         </button>
       </template>
     </BaseModal>
+
+    <ConfirmDialog
+      :model-value="!!removeTarget"
+      title="删除作品"
+      :message="removeTarget ? `确定删除《${removeTarget.title}》吗？删除后不可恢复${removeTarget.publishStatus === 'PUBLISHED' ? '，且会立即从曲库与检索中移除' : ''}。` : ''"
+      confirm-text="删除"
+      danger
+      :loading="removing"
+      @update:model-value="(v) => { if (!v) removeTarget = null }"
+      @confirm="confirmRemove"
+    />
   </div>
 </template>
 
@@ -748,6 +788,12 @@ onMounted(load)
     display: inline;
   }
 
+  .ops-group {
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+  }
+
   .xs-only {
     display: inline-block;
   }
@@ -784,6 +830,21 @@ onMounted(load)
 .ops {
   text-align: right;
   white-space: nowrap;
+}
+
+.ops-group {
+  display: inline-flex;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+.btn-xs.danger {
+  color: #f9a8b4;
+}
+
+.btn-xs.danger:hover {
+  color: #ff6b81;
+  background: rgba(255, 107, 129, 0.12);
 }
 
 .status {
