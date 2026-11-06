@@ -197,7 +197,24 @@ powershell -ExecutionPolicy Bypass -File frontend\android\build-apk.ps1 -NoOpen
 - `docs/` 是本地目录（已 gitignore）：需求任务清单 `docs/需求任务清单.xlsx`、架构文档、交付说明都不提交。实现需求后按用户习惯更新本地 Excel，但不要覆盖用户已有行/状态。
 - 新增/修改功能后同步更新 `README.md`；涉及接口、表结构、Redis key 时同步更新 `docs/架构与接口说明.md`（本地）。
 
-## 6. 明确不要做
+## 6. 收尾：任务完成后停掉占用端口的测试进程（硬性要求）
+
+任务（功能开发、修复、验证、打包）一结束，**必须把自己为验证而启动的一切占端口进程停掉**，不要留在后台占着端口等用户来问：
+
+1. 停止顺序与命令：
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File scripts\stop-backend.ps1   # 8080~8083 四个服务
+   ```
+   - 前端 dev server（5173，`npm run dev` / `vite`）用 `Get-NetTCPConnection -State Listen -LocalPort 5173` 找到 PID 后停止；
+   - Playwright / e2e 跑完残留的无头浏览器（`msedge.exe` / `chrome.exe` 且命令行含 `--headless` 或临时 `scoped_dir` 用户目录）用 `taskkill /T /F /PID <pid>` 连同子进程一起结束；
+   - 临时测试脚本（放在 `frontend/node_modules/` 下的 `*_check.mjs`、`e2e_*`、`_m.mjs` 等）用完删除，不要留在工作区。
+2. 结束前逐个确认端口已释放（`8080`、`8081`、`8082`、`8083`、`5173` 应为 free），并在最终回复里说明「已停止哪些进程、哪些端口已释放」。
+3. **不要误停**：
+   - 用户自己开的 IDE（`java.exe` 且命令行含 `idea` / `IntelliJ`）、编辑器、正常打开的浏览器（无 `--headless`）一律不动；
+   - `fantasy-mysql`（3307）、`fantasy-redis`（6380）这类基础设施容器是项目依赖，不是测试进程，默认保留运行；只有用户明确要求时才 `docker stop`（不要 `docker rm`、不要删数据卷）。
+4. 只停自己启动的进程：停止前先核对 PID / 命令行 / 工作目录，不要按名字批量杀 `java.exe`、`node.exe`，避免误伤用户或其他项目。
+
+## 7. 明确不要做
 
 - 不要改写已推送的历史、不要 `git push --force` / 强推（确需强推时先告知用户并改用 `--force-with-lease`）。
 - 不要在拉取/推送失败时自行跳过或静默忽略：必须按第 1.1/1.2 节的失败处理规则询问用户重试或跳过，第二次仍失败才跳过，并在最终回复中说明。
@@ -205,14 +222,16 @@ powershell -ExecutionPolicy Bypass -File frontend\android\build-apk.ps1 -NoOpen
 - 不要把真实短信/邮件 Webhook 用于非用户本人手机号/邮箱的测试。
 - 不要在没有备份的情况下重置数据库或清空 Redis。
 - 不要只改数据库而不同步建库脚本、迁移说明和重置/种子脚本。
+- 不要在任务结束后把验证用的后端服务、dev server、无头浏览器留在后台占端口（见第 6 节）。
 
-## 7. 完成检查清单
+## 8. 完成检查清单
 
 - [ ] 写代码前已完成 `git pull --rebase` 变基拉取；有冲突已解决且冲突解决后验证通过
 - [ ] 功能/修复已实现，并跑过对应验证（编译、接口、UI、冒烟测试）
 - [ ] 数据库改动已同步 `schema.sql`、`database/mysql-schema.sql`、迁移/重置/种子脚本和 `database/README.md`
 - [ ] 相关 README / 本地架构文档已更新
 - [ ] 测试数据、测试账号、测试 Redis key 已清理
+- [ ] 已停掉自己启动的占端口测试进程（8080~8083 / 5173 / 无头浏览器），确认端口释放，并在最终回复说明
 - [ ] `git status` 已检查，只包含本次相关文件
 - [ ] 拉取/推送如失败，已按规则询问用户重试或跳过；第二次仍失败的已跳过并在最终回复中说明
 - [ ] 已 `git commit` 并 `git push` 到 origin 当前分支，最终回复给出 commit hash 和推送结果；确实未推送的已说明原因
