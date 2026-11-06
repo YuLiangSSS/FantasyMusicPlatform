@@ -80,7 +80,16 @@ public class AuthGlobalFilter implements GlobalFilter, Ordered {
         ServerHttpRequest clean = stripIdentityHeaders(request);
 
         if (HttpMethod.OPTIONS.equals(method) || isPublic(method, path)) {
-            return chain.filter(exchange.mutate().request(clean).build());
+            // 公开接口不强制登录，但**带了合法 token 时仍要转发身份**：
+            // 播放权益（VIP / 已购收费单曲）、个性化推荐都依赖 X-User-*；
+            // 之前整段剥掉身份，导致 VIP 用户播 VIP 歌也只拿到 30 秒试听
+            String token = request.getHeaders().getFirst(jwtProperties.getHeader());
+            JwtUser user = jwtUtil.parse(token);
+            if (user == null) {
+                return chain.filter(exchange.mutate().request(clean).build());
+            }
+            return canForwardIdentity(user).flatMap(ok -> chain.filter(exchange.mutate()
+                    .request(ok ? withIdentity(clean, user) : clean).build()));
         }
 
         String token = request.getHeaders().getFirst(jwtProperties.getHeader());
@@ -120,21 +129,48 @@ public class AuthGlobalFilter implements GlobalFilter, Ordered {
                 if (Boolean.TRUE.equals(isBanned) && !isAppealAllowed(path)) {
                     return forbidden(exchange, "账号已被封禁，仅可提交申诉或退出登录");
                 }
-                ServerHttpRequest mutated = clean.mutate()
-                        .header(CommonConstants.HEADER_USER_ID, String.valueOf(user.getUserId()))
-                        .header(CommonConstants.HEADER_USERNAME, safe(user.getUsername()))
-                        .header(CommonConstants.HEADER_ROLE, safe(user.getRole()))
-                        .headers(headers -> {
-                            // 身份头必须带签名：下游只认网关签过的 X-User-*，直连业务端口伪造无效
-                            long timestamp = IdentitySigner.nowSeconds();
-                            headers.set(CommonConstants.HEADER_USER_TS, String.valueOf(timestamp));
-                            headers.set(CommonConstants.HEADER_USER_SIGN, IdentitySigner.sign(internalKey,
-                                    user.getUserId(), safe(user.getUsername()), safe(user.getRole()), timestamp));
-                        })
-                        .build();
-                return chain.filter(exchange.mutate().request(mutated).build());
+                return chain.filter(exchange.mutate().request(withIdentity(clean, user)).build());
             });
         });
+    }
+
+    /**
+     * 公开接口上「能否安全转发身份」：token 已登出（黑名单）或账号被封禁时不转发，
+     * 退化为匿名访问；Redis 异常时同样退化为匿名，不阻塞公开接口。
+     */
+    private Mono<Boolean> canForwardIdentity(JwtUser user) {
+        Mono<Boolean> blacklisted = user.getJti() == null
+                ? Mono.just(false)
+                : redisTemplate.hasKey(RedisKeys.tokenBlacklist(user.getJti()))
+                        .map(Boolean.TRUE::equals)
+                        .onErrorReturn(true);
+        return blacklisted.flatMap(black -> {
+            if (Boolean.TRUE.equals(black)) {
+                return Mono.just(false);
+            }
+            long nowSeconds = java.time.Instant.now().getEpochSecond();
+            return redisTemplate.opsForZSet()
+                    .score(RedisKeys.BANNED_USERS, String.valueOf(user.getUserId()))
+                    .map(score -> score == null || score <= nowSeconds)
+                    .defaultIfEmpty(true)
+                    .onErrorReturn(true);
+        });
+    }
+
+    /** 把已解析的用户身份写进带签名的 X-User-* 头 */
+    private ServerHttpRequest withIdentity(ServerHttpRequest request, JwtUser user) {
+        return request.mutate()
+                .header(CommonConstants.HEADER_USER_ID, String.valueOf(user.getUserId()))
+                .header(CommonConstants.HEADER_USERNAME, safe(user.getUsername()))
+                .header(CommonConstants.HEADER_ROLE, safe(user.getRole()))
+                .headers(headers -> {
+                    // 身份头必须带签名：下游只认网关签过的 X-User-*，直连业务端口伪造无效
+                    long timestamp = IdentitySigner.nowSeconds();
+                    headers.set(CommonConstants.HEADER_USER_TS, String.valueOf(timestamp));
+                    headers.set(CommonConstants.HEADER_USER_SIGN, IdentitySigner.sign(internalKey,
+                            user.getUserId(), safe(user.getUsername()), safe(user.getRole()), timestamp));
+                })
+                .build();
     }
 
     /** 出现这些片段的路径一律拒绝（路径穿越 / 重复斜杠 / 反斜杠 / 编码后的点 / 空字节） */
@@ -173,10 +209,13 @@ public class AuthGlobalFilter implements GlobalFilter, Ordered {
             return true;
         }
         if (path.startsWith("/api/music/")) {
-            // 曲库后台（/api/music/admin/**）与创作者中心（/api/music/creator/**）必须带登录态：
-            // 整段放行的话网关不会透传 X-User-*，后台会一直 403、创作者中心也拿不到「我」；
+            // 曲库后台（/api/music/admin/**）、创作者中心（/api/music/creator/**）与
+            // 收费单曲购买（/api/music/purchase/**）必须带登录态：
+            // 整段放行的话网关不会透传 X-User-*，后台会一直 403、购买也拿不到「我」；
             // 其余曲库读接口保持公开
-            return !path.startsWith("/api/music/admin/") && !path.startsWith("/api/music/creator/");
+            return !path.startsWith("/api/music/admin/")
+                    && !path.startsWith("/api/music/creator/")
+                    && !path.startsWith("/api/music/purchase/");
         }
         if (path.startsWith("/uploads/")) {
             return true;
