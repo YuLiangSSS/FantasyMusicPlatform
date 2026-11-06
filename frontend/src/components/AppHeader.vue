@@ -297,6 +297,9 @@ onBeforeUnmount(() => {
                 <router-link to="/creator" class="menu-item creator" @click="menuOpen = false">
                   <AppIcon name="sparkles" :size="16" /> {{ userStore.isArtist ? '创作者中心' : '成为音乐人' }}
                 </router-link>
+                <router-link to="/report" class="menu-item" @click="menuOpen = false">
+                  <AppIcon name="headphones" :size="16" /> 听歌报告
+                </router-link>
                 <router-link to="/vip" class="menu-item" @click="menuOpen = false">
                   <AppIcon name="crown" :size="16" /> VIP 会员
                 </router-link>

@@ -203,3 +203,35 @@ CREATE TABLE IF NOT EXISTS `t_report`
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4
   COLLATE = utf8mb4_unicode_ci COMMENT ='内容举报工单';
+
+-- 成就定义（SRS REC-04 查看听歌成就）
+CREATE TABLE IF NOT EXISTS `t_achievement`
+(
+    `id`          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `code`        VARCHAR(40)     NOT NULL COMMENT '唯一编码',
+    `name`        VARCHAR(40)     NOT NULL COMMENT '成就名称',
+    `description` VARCHAR(120)             DEFAULT NULL COMMENT '说明',
+    `icon`        VARCHAR(30)              DEFAULT NULL COMMENT '前端图标名',
+    `metric`      VARCHAR(30)     NOT NULL COMMENT '统计口径：PLAY_COUNT/LISTEN_MINUTES/FAVORITE_COUNT/COMMENT_COUNT/GENRE_COUNT/ARTIST_COUNT',
+    `threshold`   BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '解锁门槛',
+    `sort_no`     INT             NOT NULL DEFAULT 0 COMMENT '排序',
+    `enabled`     TINYINT(1)      NOT NULL DEFAULT 1 COMMENT '是否启用',
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_code` (`code`)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_unicode_ci COMMENT ='成就定义';
+
+-- 用户已解锁成就（SRS REC-04）
+CREATE TABLE IF NOT EXISTS `t_user_achievement`
+(
+    `id`             BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `user_id`        BIGINT UNSIGNED NOT NULL COMMENT '用户ID',
+    `achievement_id` BIGINT UNSIGNED NOT NULL COMMENT '成就ID',
+    `unlocked_at`    DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '解锁时间',
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_user_achievement` (`user_id`, `achievement_id`),
+    KEY `idx_user_time` (`user_id`, `unlocked_at`)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_unicode_ci COMMENT ='用户成就解锁记录';
