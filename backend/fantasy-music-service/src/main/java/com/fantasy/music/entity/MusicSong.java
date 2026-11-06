@@ -37,7 +37,11 @@ public class MusicSong {
     private LocalDate releaseDate;
     private Long playCount;
     private Long favoriteCount;
-    /** VIP 专属（SVC-03 播放权益；发布时写入 SongVO.vipOnly） */
+    /** 曲目级别：0 免费 / 1 会员 / 2 超级会员 / 3 收费单曲（SRS song_level） */
+    private Integer songLevel;
+    /** 收费单曲价格（星币，song_level=3 时有效） */
+    private Long priceCoin;
+    /** 兼容字段：等价于 songLevel ∈ {1,2}，保留给旧前端与旧数据 */
     private Boolean vipOnly;
     private Integer trackNo;
     private String pinyin;

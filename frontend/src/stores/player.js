@@ -306,7 +306,11 @@ export const usePlayerStore = defineStore('player', {
         // 播放权益判定结果：非 VIP 播 VIP 专属歌曲时只发 30 秒试听
         this.previewLimit = data?.preview && data?.previewLimit > 0 ? Number(data.previewLimit) : 0
         if (this.previewLimit > 0) {
-          useToastStore().info('VIP 专属歌曲，先免费试听 30 秒，开通 VIP 畅听完整版')
+          if (data?.songLevel === 3) {
+            useToastStore().info('收费单曲，购买后可听完整版，先试听 30 秒')
+          } else {
+            useToastStore().info('VIP 专属歌曲，先免费试听 30 秒，开通 VIP 畅听完整版')
+          }
         }
       } catch {
         this.previewLimit = 0
@@ -316,11 +320,12 @@ export const usePlayerStore = defineStore('player', {
       }
     },
 
-    /** 试听到点：暂停并标记已结束（seek 绕过也会被 timeupdate 再次拦下），引导开通 VIP */
+    /** 试听到点：暂停并标记已结束（seek 绕过也会被 timeupdate 再次拦下），引导开通 VIP / 购买 */
     stopPreview() {
       if (audioEl) audioEl.pause()
       this.previewEnded = true
-      useToastStore().info('试听结束，开通 VIP 可继续畅听完整歌曲')
+      const level = this.current?.songLevel
+      useToastStore().info(level === 3 ? '试听结束，购买单曲可继续畅听' : '试听结束，开通 VIP 可继续畅听完整歌曲')
     },
 
     /** 保存当前播放进度（节流调用 + 暂停时调用，失败静默） */

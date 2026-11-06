@@ -82,9 +82,21 @@ const songForm = reactive({
   duration: 120,
   audioUrl: '',
   coverUrl: '',
-  releaseDate: ''
+  releaseDate: '',
+  /** 曲目级别：0 免费 / 1 会员 / 2 超级会员 / 3 收费单曲（SRS song_level） */
+  songLevel: 0,
+  /** 收费单曲价格（星币） */
+  priceCoin: 0
 })
 const songError = ref('')
+
+/** 曲目级别选项（与后端 CatalogAdminService 一致） */
+const SONG_LEVELS = [
+  { value: 0, label: '免费' },
+  { value: 1, label: '会员' },
+  { value: 2, label: '超级会员' },
+  { value: 3, label: '收费单曲' }
+]
 
 async function load() {
   loading.value = true
@@ -164,6 +176,8 @@ function openPublish() {
   songForm.audioUrl = ''
   songForm.coverUrl = profile.value?.coverUrl || ''
   songForm.releaseDate = ''
+  songForm.songLevel = 0
+  songForm.priceCoin = 0
   songError.value = ''
   songForm.open = true
 }
@@ -174,6 +188,10 @@ async function createSong() {
     songError.value = '请填写歌名'
     return
   }
+  if (Number(songForm.songLevel) === 3 && Number(songForm.priceCoin) <= 0) {
+    songError.value = '收费单曲必须设置大于 0 的价格（星币）'
+    return
+  }
   songForm.saving = true
   try {
     await creatorApi.createSong({
@@ -182,7 +200,9 @@ async function createSong() {
       duration: Number(songForm.duration) || 0,
       audioUrl: songForm.audioUrl.trim() || null,
       coverUrl: songForm.coverUrl.trim() || null,
-      releaseDate: songForm.releaseDate || null
+      releaseDate: songForm.releaseDate || null,
+      songLevel: Number(songForm.songLevel) || 0,
+      priceCoin: Number(songForm.songLevel) === 3 ? Number(songForm.priceCoin) || 0 : 0
     })
     toast.success('歌曲草稿已创建，提交审核后由平台审核发布')
     songForm.open = false
@@ -233,6 +253,13 @@ function reviewText(status) {
 
 function publishText(status) {
   return { DRAFT: '未发布', PUBLISHED: '已发布', OFFLINE: '已下架' }[status] || status || '—'
+}
+
+/** 曲目级别展示：免费 / 会员 / 超级会员 / 收费 N 币 */
+function levelText(song) {
+  const level = song.songLevel ?? (song.vipOnly ? 1 : 0)
+  if (level === 3) return `收费 ${song.priceCoin || 0} 币`
+  return { 0: '免费', 1: '会员', 2: '超级会员' }[level] || '免费'
 }
 
 onMounted(load)
@@ -385,6 +412,7 @@ onMounted(load)
               <tr>
                 <th>歌曲</th>
                 <th class="sm-hide">曲风</th>
+                <th class="sm-hide">级别</th>
                 <th class="num sm-hide">时长</th>
                 <th class="num sm-hide">播放</th>
                 <th>审核</th>
@@ -396,6 +424,7 @@ onMounted(load)
               <tr v-for="song in songs" :key="song.id">
                 <td>{{ song.title }}</td>
                 <td class="sm-hide">{{ song.genre || '—' }}</td>
+                <td class="sm-hide">{{ levelText(song) }}</td>
                 <td class="num sm-hide">{{ Math.floor((song.duration || 0) / 60) }}:{{ String((song.duration || 0) % 60).padStart(2, '0') }}</td>
                 <td class="num sm-hide">{{ formatCount(song.playCount) }}</td>
                 <td>
@@ -513,6 +542,22 @@ onMounted(load)
           <label class="field-label">发行日期</label>
           <input v-model="songForm.releaseDate" class="input" type="date" />
         </div>
+        <div class="field">
+          <label class="field-label">收听级别</label>
+          <select v-model.number="songForm.songLevel" class="input">
+            <option v-for="item in SONG_LEVELS" :key="item.value" :value="item.value">{{ item.label }}</option>
+          </select>
+        </div>
+        <div v-if="songForm.songLevel === 3" class="field">
+          <label class="field-label">价格（星币）*</label>
+          <input v-model.number="songForm.priceCoin" class="input" type="number" min="1" step="1" placeholder="例如：300" />
+        </div>
+        <p v-if="songForm.songLevel === 3" class="field-label full level-hint">
+          收费单曲：用户需用星币购买后才能完整播放与下载（未购买仅 30 秒试听）
+        </p>
+        <p v-else-if="songForm.songLevel > 0" class="field-label full level-hint">
+          {{ songForm.songLevel === 2 ? '超级会员' : '会员' }}专属：非会员仅 30 秒试听
+        </p>
         <div class="field full">
           <label class="field-label">音频地址</label>
           <input v-model="songForm.audioUrl" class="input" placeholder="/audio/preview-1.mp3" />
@@ -886,6 +931,15 @@ onMounted(load)
 .field-label {
   font-size: 12.5px;
   color: var(--text-dim);
+}
+
+.field-label.full {
+  grid-column: 1 / -1;
+}
+
+.level-hint {
+  color: var(--text-faint);
+  line-height: 1.6;
 }
 
 .textarea {

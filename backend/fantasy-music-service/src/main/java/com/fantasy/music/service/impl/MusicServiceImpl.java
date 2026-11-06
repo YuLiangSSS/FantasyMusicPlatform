@@ -8,6 +8,7 @@ import com.fantasy.common.result.ErrorCode;
 import com.fantasy.common.result.PageResult;
 import com.fantasy.common.result.Result;
 import com.fantasy.music.client.UserClient;
+import com.fantasy.music.service.SongPurchaseService;
 import com.fantasy.music.dto.AlbumDetail;
 import com.fantasy.music.dto.ArtistDetail;
 import com.fantasy.music.dto.HomeResponse;
@@ -35,6 +36,7 @@ public class MusicServiceImpl implements MusicService {
 
     private final MusicRepository repository;
     private final UserClient userClient;
+    private final SongPurchaseService purchaseService;
 
     // ---------------------------------------------------------------- SVC-02 标签 / 分类检索（新增）
 
@@ -272,16 +274,26 @@ public class MusicServiceImpl implements MusicService {
     public Map<String, Object> playWithRights(Long id, Long userId) {
         SongVO song = song(id);
         long playCount = recordPlay(id);
-        boolean vipOnly = Boolean.TRUE.equals(song.getVipOnly());
+        int level = song.getSongLevel() == null ? 0 : song.getSongLevel();
+        long price = song.getPriceCoin() == null ? 0L : song.getPriceCoin();
+        boolean vipOnly = level == 1 || level == 2;
         boolean preview = false;
+        boolean owned = false;
         if (vipOnly) {
             // 未登录 / 查询失败时按非 VIP 处理（fail-safe：宁可少给权益也不放过）
             preview = !isActiveVip(userId);
+        } else if (level == 3) {
+            // 收费单曲：已购可完整播放，未购仅下发试听片段
+            owned = purchaseService.owned(userId, id);
+            preview = !owned;
         }
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("songId", id);
         result.put("playCount", playCount);
+        result.put("songLevel", level);
+        result.put("priceCoin", price);
         result.put("vipOnly", vipOnly);
+        result.put("owned", owned);
         result.put("preview", preview);
         result.put("previewLimit", preview ? PREVIEW_SECONDS : null);
         return result;

@@ -43,7 +43,8 @@ const form = reactive({
   initials: '',
   tagsText: '',
   lyric: '',
-  vipOnly: false
+  songLevel: 0,
+  priceCoin: 0
 })
 
 const auditOpen = ref(false)
@@ -139,7 +140,8 @@ function openCreate() {
     initials: '',
     tagsText: '',
     lyric: '',
-    vipOnly: false
+    songLevel: 0,
+    priceCoin: 0
   })
   editOpen.value = true
 }
@@ -164,7 +166,8 @@ async function openEdit(row) {
       initials: song.initials || '',
       tagsText: (detail?.tags || []).join('，'),
       lyric: detail?.lyric || '',
-      vipOnly: Boolean(song.vipOnly)
+      songLevel: Number(song.songLevel ?? (song.vipOnly ? 1 : 0)),
+      priceCoin: Number(song.priceCoin || 0)
     })
     editOpen.value = true
   } catch (e) {
@@ -200,7 +203,8 @@ async function save() {
     initials: form.initials || null,
     tags: parseTags(),
     lyric: form.lyric,
-    vipOnly: Boolean(form.vipOnly)
+    songLevel: Number(form.songLevel) || 0,
+    priceCoin: Number(form.songLevel) === 3 ? Number(form.priceCoin) || 0 : 0
   }
   try {
     if (editingId.value) {
@@ -565,9 +569,18 @@ onMounted(async () => {
           <span class="field-label">歌词（LRC，可留空）</span>
           <textarea v-model="form.lyric" class="input" rows="6" />
         </label>
-        <label class="switch-row span-2">
-          <input v-model="form.vipOnly" type="checkbox" />
-          <span>VIP 专属（前台非 VIP 用户只能试听 30 秒）</span>
+        <label class="field">
+          <span class="field-label">收听级别</span>
+          <select v-model.number="form.songLevel" class="input">
+            <option :value="0">免费</option>
+            <option :value="1">会员（VIP 专属）</option>
+            <option :value="2">超级会员</option>
+            <option :value="3">收费单曲</option>
+          </select>
+        </label>
+        <label v-if="Number(form.songLevel) === 3" class="field">
+          <span class="field-label">价格（星币）*</span>
+          <input v-model.number="form.priceCoin" class="input" type="number" min="1" step="1" />
         </label>
       </div>
       <template #footer>

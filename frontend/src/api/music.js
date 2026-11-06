@@ -16,5 +16,8 @@ export const musicApi = {
   artists: (params) => http.get('/music/artists', { params }),
   artist: (id) => http.get(`/music/artists/${id}`),
   album: (id) => http.get(`/music/albums/${id}`),
-  genres: () => http.get('/music/genres')
+  genres: () => http.get('/music/genres'),
+  /** 收费单曲购买（SRS VIP-03） */
+  purchase: (songId) => http.post(`/music/purchase/${songId}`),
+  purchasedIds: (ids) => http.get('/music/purchase/owned', { params: { ids: ids.join(',') } })
 }

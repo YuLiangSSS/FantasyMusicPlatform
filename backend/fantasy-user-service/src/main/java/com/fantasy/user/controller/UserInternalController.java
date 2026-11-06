@@ -6,6 +6,7 @@ import com.fantasy.user.dto.VipStatusVO;
 import com.fantasy.user.entity.User;
 import com.fantasy.user.mapper.UserMapper;
 import com.fantasy.user.service.UserSettingsService;
+import com.fantasy.user.service.WalletService;
 import com.fantasy.user.service.VipService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -35,6 +36,7 @@ public class UserInternalController {
     private final VipService vipService;
     private final UserSettingsService userSettingsService;
     private final UserMapper userMapper;
+    private final WalletService walletService;
 
     @Value("${fantasy.internal.key}")
     private String internalKey;
@@ -106,5 +108,43 @@ public class UserInternalController {
             userMapper.updateById(update);
         }
         return Result.success(Map.of("role", CommonConstants.ROLE_ARTIST, "changed", changed));
+    }
+
+    /**
+     * 内部扣星币（曲库服务购买收费单曲时调用）：成功返回 { paid: true, balance }。
+     * <p>钱包是唯一写入口仍在 user-service，这里只暴露给内部服务（X-Internal-Key 校验）。</p>
+     */
+    @PostMapping("/wallet/internal/spend")
+    public Result<Map<String, Object>> spend(
+            @RequestHeader(value = CommonConstants.HEADER_INTERNAL_KEY, required = false) String key,
+            @RequestBody Map<String, Object> body) {
+        if (!StringUtils.hasText(key) || !internalKey.equals(key)) {
+            return Result.error(403, "内部接口禁止访问");
+        }
+        Long userId = asLong(body == null ? null : body.get("userId"));
+        Long coins = asLong(body == null ? null : body.get("coins"));
+        if (userId == null || coins == null || coins <= 0) {
+            return Result.error(400, "扣费参数不合法");
+        }
+        String bizNo = body.get("bizNo") == null ? null : String.valueOf(body.get("bizNo"));
+        String remark = body.get("remark") == null ? "内部扣费" : String.valueOf(body.get("remark"));
+        if (!walletService.spend(userId, coins, bizNo, remark)) {
+            return Result.error(1006, "星币余额不足，请先充值");
+        }
+        return Result.success(Map.of("paid", true, "balance", walletService.balance(userId)));
+    }
+
+    private Long asLong(Object value) {
+        if (value instanceof Number n) {
+            return n.longValue();
+        }
+        if (value != null && StringUtils.hasText(String.valueOf(value))) {
+            try {
+                return Long.parseLong(String.valueOf(value).trim());
+            } catch (NumberFormatException ignored) {
+                return null;
+            }
+        }
+        return null;
     }
 }

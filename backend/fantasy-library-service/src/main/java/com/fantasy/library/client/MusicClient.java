@@ -32,4 +32,9 @@ public interface MusicClient {
 
     @GetMapping("/recommend/hot")
     Result<List<SongVO>> hot(@RequestParam("limit") int limit);
+
+    /** 内部接口：用户是否已购买该收费单曲（下载权益判定） */
+    @GetMapping("/internal/purchase/owned")
+    Result<java.util.Map<String, Object>> purchaseOwned(@RequestParam("userId") Long userId,
+                                                        @RequestParam("songId") Long songId);
 }

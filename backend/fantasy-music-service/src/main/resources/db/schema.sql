@@ -91,7 +91,9 @@ CREATE TABLE IF NOT EXISTS `music_song`
     `release_date`   DATE                     DEFAULT NULL COMMENT '发行日期',
     `play_count`     BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '播放量',
     `favorite_count` BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '收藏数',
-    `vip_only`       TINYINT(1)      NOT NULL DEFAULT 0 COMMENT 'VIP 专属（发布后写入 Redis 的 SongVO.vipOnly）',
+    `vip_only`       TINYINT(1)      NOT NULL DEFAULT 0 COMMENT 'VIP 专属（兼容字段，等价 song_level ∈ 1,2）',
+    `song_level`     TINYINT         NOT NULL DEFAULT 0 COMMENT '曲目级别：0 免费/1 会员/2 超级会员/3 收费单曲（SRS song_level）',
+    `price_coin`     BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '收费单曲价格（星币，song_level=3 时有效）',
     `track_no`       INT             NOT NULL DEFAULT 1 COMMENT '专辑内序号',
     `pinyin`         VARCHAR(160)             DEFAULT NULL COMMENT '歌名全拼（检索）',
     `initials`       VARCHAR(60)              DEFAULT NULL COMMENT '歌名首字母（检索）',
@@ -160,3 +162,19 @@ CREATE TABLE IF NOT EXISTS `music_song_audit`
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4
   COLLATE = utf8mb4_unicode_ci COMMENT ='曲库审核/发布记录';
+
+-- 收费单曲购买记录（SRS VIP-03「购买收费歌曲」）
+CREATE TABLE IF NOT EXISTS `t_song_purchase`
+(
+    `id`          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `user_id`     BIGINT UNSIGNED NOT NULL COMMENT '购买人ID',
+    `song_id`     BIGINT UNSIGNED NOT NULL COMMENT '歌曲ID',
+    `price_coin`  BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '成交价格（星币）',
+    `trade_no`    VARCHAR(40)              DEFAULT NULL COMMENT '钱包流水号（t_wallet_tx.biz_no）',
+    `create_time` DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_user_song` (`user_id`, `song_id`),
+    KEY `idx_song` (`song_id`)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_unicode_ci COMMENT ='收费单曲购买记录';

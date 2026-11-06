@@ -28,8 +28,12 @@ public class SongSaveRequest {
     private String pinyin;
     private String initials;
     private Boolean hasLyric;
-    /** VIP 专属（发布后前台需要 VIP 才能完整播放） */
+    /** VIP 专属（兼容字段；等价于 songLevel ∈ {1,2}） */
     private Boolean vipOnly;
+    /** 曲目级别（SRS song_level）：0 免费 / 1 会员 / 2 超级会员 / 3 收费单曲 */
+    private Integer songLevel;
+    /** 收费单曲价格（星币）；songLevel=3 时必填且 > 0 */
+    private Long priceCoin;
     /** 标签，整表覆盖 */
     private List<String> tags;
     /** 歌词（LRC）；null 表示不改，空串表示清空 */

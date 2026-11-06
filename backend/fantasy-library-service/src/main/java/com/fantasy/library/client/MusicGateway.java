@@ -87,6 +87,21 @@ public class MusicGateway {
         }
     }
 
+    /** 是否已购买该收费单曲（下载权益判定；查询失败按未购买处理） */
+    public boolean purchased(Long userId, Long songId) {
+        if (userId == null || songId == null) {
+            return false;
+        }
+        try {
+            Result<Map<String, Object>> result = musicClient.purchaseOwned(userId, songId);
+            Map<String, Object> data = result == null ? null : result.getData();
+            return data != null && Boolean.TRUE.equals(data.get("owned"));
+        } catch (FeignException e) {
+            log.warn("[Feign] 查询单曲购买状态失败 userId={} songId={} status={}", userId, songId, e.status());
+            return false;
+        }
+    }
+
     private int clamp(int limit) {
         return Math.max(1, Math.min(limit, 100));
     }

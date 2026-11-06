@@ -41,8 +41,12 @@ public class DownloadServiceImpl implements DownloadService {
     public void download(Long userId, Long songId) {
         SongVO song = musicGateway.song(songId);
         boolean vip = isActiveVip(userId);
-        if (Boolean.TRUE.equals(song.getVipOnly()) && !vip) {
+        int level = song.getSongLevel() == null ? 0 : song.getSongLevel();
+        if ((level == 1 || level == 2) && !vip) {
             throw new BizException(403, "VIP 专属歌曲，开通 VIP 后可下载");
+        }
+        if (level == 3 && !musicGateway.purchased(userId, songId)) {
+            throw new BizException(403, "收费单曲，购买后可下载");
         }
         LocalDateTime expire = LocalDateTime.now().plusDays(vip ? VALIDITY_VIP_DAYS : VALIDITY_NORMAL_DAYS);
         PlayDownloadRecord exist = downloadRecordMapper.selectOne(new LambdaQueryWrapper<PlayDownloadRecord>()

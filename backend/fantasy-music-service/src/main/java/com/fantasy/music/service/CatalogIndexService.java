@@ -68,7 +68,11 @@ public class CatalogIndexService {
         vo.setPinyin(song.getPinyin());
         vo.setInitials(song.getInitials());
         vo.setHasLyric(findLyric(id) != null);
-        vo.setVipOnly(Boolean.TRUE.equals(song.getVipOnly()));
+        // 四档级别：0 免费 / 1 会员 / 2 超级会员 / 3 收费单曲（vipOnly 为兼容旧前端的派生字段）
+        int level = song.getSongLevel() == null ? 0 : song.getSongLevel();
+        vo.setSongLevel(level);
+        vo.setPriceCoin(song.getPriceCoin() == null ? 0L : song.getPriceCoin());
+        vo.setVipOnly(level == 1 || level == 2);
 
         redis.opsForValue().set(RedisKeys.song(id), JsonUtils.toJson(vo));
         redis.opsForSet().add(RedisKeys.SONG_IDS, String.valueOf(id));

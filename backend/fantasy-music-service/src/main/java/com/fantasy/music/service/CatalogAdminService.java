@@ -54,6 +54,12 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class CatalogAdminService {
 
+    /** 曲目级别（SRS song_level）：0 免费 / 1 会员 / 2 超级会员 / 3 收费单曲 */
+    private static final int LEVEL_FREE = 0;
+    private static final int LEVEL_VIP = 1;
+    private static final int LEVEL_SUPER_VIP = 2;
+    private static final int LEVEL_PAID = 3;
+
     public static final String REVIEW_DRAFT = "DRAFT";
     public static final String REVIEW_PENDING = "PENDING";
     public static final String REVIEW_APPROVED = "APPROVED";
@@ -644,10 +650,30 @@ public class CatalogAdminService {
         if (request.getHasLyric() != null) {
             song.setHasLyric(request.getHasLyric());
         }
-        // VIP 专属：不传表示保持原值，避免旧表单把已有标记冲成 false
-        if (request.getVipOnly() != null) {
-            song.setVipOnly(request.getVipOnly());
+        // 曲目级别（SRS song_level）：0 免费 / 1 会员 / 2 超级会员 / 3 收费单曲
+        // 兼容旧表单：只传 vipOnly 时按 会员(1) / 免费(0) 处理
+        Integer level = request.getSongLevel();
+        if (level == null) {
+            if (request.getVipOnly() != null) {
+                level = request.getVipOnly() ? LEVEL_VIP : LEVEL_FREE;
+            } else {
+                level = song.getSongLevel() == null ? LEVEL_FREE : song.getSongLevel();
+            }
         }
+        if (level < LEVEL_FREE || level > LEVEL_PAID) {
+            throw new BizException("曲目级别只能是 0（免费）/1（会员）/2（超级会员）/3（收费单曲）");
+        }
+        long price = request.getPriceCoin() == null ? 0L : request.getPriceCoin();
+        if (level == LEVEL_PAID) {
+            if (price <= 0) {
+                throw new BizException("收费单曲必须设置大于 0 的价格（星币）");
+            }
+        } else {
+            price = 0L;
+        }
+        song.setSongLevel(level);
+        song.setPriceCoin(price);
+        song.setVipOnly(level == LEVEL_VIP || level == LEVEL_SUPER_VIP);
 
         // 曲风：优先 categoryId（取分类名），否则用请求里的 genre
         Long categoryId = request.getCategoryId();

@@ -35,6 +35,10 @@ public class SongVO implements Serializable {
     /** 标题首字母，用于拼音搜索 */
     private String initials;
     private Boolean hasLyric = true;
-    /** VIP 专属：非 VIP 仅可试听片段（播放权益判定由 music-service /play 下发） */
+    /** 曲目级别：0 免费 / 1 会员 / 2 超级会员 / 3 收费单曲（SRS song_level） */
+    private Integer songLevel = 0;
+    /** 收费单曲价格（星币，songLevel=3 时有效） */
+    private Long priceCoin = 0L;
+    /** 会员以上（0/1 之外）——为兼容旧前端保留，等价于 songLevel ∈ {1,2} */
     private Boolean vipOnly = false;
 }

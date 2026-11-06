@@ -6,6 +6,7 @@ import { musicApi } from '@/api/music'
 import { userApi } from '@/api/user'
 import { usePlayerStore } from '@/stores/player'
 import { useToastStore } from '@/stores/toast'
+import { useUserStore } from '@/stores/user'
 import { formatTime, formatCount } from '@/utils/format'
 import AppIcon from '@/components/AppIcon.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
@@ -16,6 +17,8 @@ import ReportDialog from '@/components/ReportDialog.vue'
 const route = useRoute()
 const player = usePlayerStore()
 const toast = useToastStore()
+const userStore = useUserStore()
+const purchased = ref(false)
 
 const MAX_LEN = 500
 const PAGE_SIZE = 10
@@ -187,11 +190,46 @@ async function loadSong() {
   try {
     song.value = await musicApi.song(id)
     if (!song.value) songError.value = '歌曲不存在或已下架'
+    await refreshOwned()
   } catch (e) {
     song.value = null
     songError.value = e?.message || '歌曲加载失败'
   } finally {
     songLoading.value = false
+  }
+}
+
+/** 收费单曲：查询当前用户是否已购买，决定显示「购买」还是「已购买」 */
+async function refreshOwned() {
+  purchased.value = false
+  const level = song.value?.songLevel ?? 0
+  if (level !== 3 || !userStore.isLoggedIn) return
+  try {
+    const ids = await musicApi.purchasedIds([song.value.id])
+    purchased.value = Array.isArray(ids) && ids.map(Number).includes(Number(song.value.id))
+  } catch {
+    purchased.value = false
+  }
+}
+
+const buying = ref(false)
+
+/** 购买收费单曲（星币扣费由后端曲库服务调用钱包完成） */
+async function buySong() {
+  if (!song.value || buying.value) return
+  if (!userStore.isLoggedIn) {
+    toast.info('请先登录后再购买')
+    return
+  }
+  buying.value = true
+  try {
+    const data = await musicApi.purchase(song.value.id)
+    purchased.value = true
+    toast.success(`购买成功，已解锁《${song.value.title}》${data?.balance != null ? '，余额 ' + data.balance + ' 星币' : ''}`)
+  } catch (e) {
+    toast.error(e?.message || '购买失败，请稍后再试')
+  } finally {
+    buying.value = false
   }
 }
 
@@ -488,6 +526,22 @@ onMounted(loadAll)
             <span v-if="song.genre" class="chip tiny song-genre">{{ song.genre }}</span>
             <span class="faint">{{ formatCount(song.playCount) }} 次播放</span>
             <span class="faint">{{ total }} 条乐评</span>
+            <button
+              v-if="(song.songLevel ?? 0) === 3 && !purchased"
+              class="buy-btn"
+              :disabled="buying"
+              @click="buySong"
+            >
+              <AppIcon name="gem" :size="13" />
+              {{ buying ? '购买中…' : `${song.priceCoin || 0} 星币购买` }}
+            </button>
+            <span v-else-if="(song.songLevel ?? 0) === 3 && purchased" class="owned-tag">
+              <AppIcon name="check" :size="13" />
+              已购买
+            </span>
+            <span v-else-if="(song.songLevel ?? 0) > 0" class="level-tag">
+              {{ song.songLevel === 2 ? '超级会员' : '会员' }}专属
+            </span>
             <button class="report-link" @click="askReportSong">
               <AppIcon name="shield" :size="13" />
               举报歌曲
@@ -875,6 +929,52 @@ onMounted(loadAll)
 
 .report-link:hover {
   color: #f9a8b4;
+}
+
+/* 收费单曲购买 / 已购买 / 会员专属标签（SRS VIP-03） */
+.buy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 12px;
+  border-radius: 99px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #2a1c02;
+  background: linear-gradient(135deg, #fde68a 0%, #f5d76e 46%, #fbbf24 100%);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  transition: transform 0.2s, box-shadow 0.2s;
+}
+
+.buy-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px -8px rgba(245, 215, 110, 0.9);
+}
+
+.buy-btn:disabled {
+  opacity: 0.7;
+}
+
+.owned-tag,
+.level-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border-radius: 99px;
+  font-size: 11.5px;
+}
+
+.owned-tag {
+  color: #a7f3d0;
+  background: rgba(16, 185, 129, 0.14);
+  border: 1px solid rgba(16, 185, 129, 0.3);
+}
+
+.level-tag {
+  color: #e8d79a;
+  background: rgba(245, 215, 110, 0.12);
+  border: 1px solid rgba(245, 215, 110, 0.3);
 }
 
 .song-genre {

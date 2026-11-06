@@ -4,6 +4,7 @@ import com.fantasy.common.result.Result;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 
 import java.util.Map;
@@ -22,4 +23,8 @@ public interface UserClient {
     /** 把用户升级为歌手（ARTIST）身份：歌手本质是用户，多一个音乐人身份（幂等） */
     @PostMapping("/artist/internal/upgrade")
     Result<Map<String, Object>> upgradeToArtist(@RequestParam("userId") Long userId);
+
+    /** 内部扣星币（购买收费单曲）：成功返回 { paid: true, balance } */
+    @PostMapping("/wallet/internal/spend")
+    Result<Map<String, Object>> spend(@RequestBody Map<String, Object> body);
 }
