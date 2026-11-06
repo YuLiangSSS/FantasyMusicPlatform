@@ -317,6 +317,13 @@ npm run mobile:apk
 > 没有先 sync 就点 Gradle Sync，会报
 > `Could not read script '.../capacitor-cordova-android-plugins/cordova.variables.gradle' as it does not exist`。
 
+首次同步 Android 工程还需要两样东西（国内网络最容易卡在这里）：
+
+| 依赖 | 现状 / 处理 |
+| --- | --- |
+| Gradle 发行版 8.14.3（约 130MB） | `gradle/wrapper/gradle-wrapper.properties` 已改用**腾讯云镜像**（`services.gradle.org` 在国内常报 `Connect timed out`），超时从 10s 调到 60s；依赖仓库同样走阿里云镜像（见根 `build.gradle`） |
+| Android SDK（compileSdk 36 / build-tools 36.0.0 / minSdk 24） | 默认路径 `%LOCALAPPDATA%\Android\Sdk`。**没装的话** Gradle 会报 `SDK location not found. Define a valid SDK location with an ANDROID_HOME ... or by setting the sdk.dir path in local.properties`。用 Android Studio 的 SDK Manager 装，或 `sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"`，之后在 `frontend/android/local.properties`（已 gitignore）写 `sdk.dir=...` |
+
 ### 7. 部署到服务器
 
 一键部署脚本与预编译部署包见 **`deploy/README.md`**（含 Docker 与 Ubuntu 原生两套方案、
