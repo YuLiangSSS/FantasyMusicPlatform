@@ -1,4 +1,4 @@
-# AGENTS.md
+﻿# AGENTS.md
 
 本文件是给后续 AI 编码代理的项目约束。**优先级：用户当前明确指令 > 本文件 > 通用习惯。**
 开始任务前请先通读本文件；如果项目工作流发生变化，同步更新本文件并提交推送。
@@ -64,7 +64,7 @@ git pull --rebase origin <当前分支>     # 本项目默认 master
 
 应用启动时会以 `spring.sql.init.mode: always` 自动执行。中央建库脚本：
 
-- `database/mysql-schema.sql`（由 `mysqldump --no-data` 生成，当前 34 张表）
+- `database/mysql-schema.sql`（由 `mysqldump --no-data` 生成，当前 35 张表）
 
 **任何新增/修改表、字段、索引、外键、字段注释，必须同时完成：**
 

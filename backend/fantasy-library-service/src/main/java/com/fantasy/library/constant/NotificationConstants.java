@@ -24,6 +24,8 @@ public final class NotificationConstants {
     public static final String CATEGORY_ADMIN = "admin";
     /** 申诉结果通知（发给申诉用户，属 system 分类） */
     public static final String TYPE_APPEAL = "appeal";
+    /** 举报处理结果通知（发给举报人，属 system 分类） */
+    public static final String TYPE_REPORT = "report";
 
     public static final String ROLE_USER = "USER";
     public static final String ROLE_ADMIN = "ADMIN";

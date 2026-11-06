@@ -39,6 +39,7 @@ const typeText = {
   reply: '回复了你',
   like: '赞了你的评论',
   appeal: '申诉结果通知',
+  report: '举报处理结果',
   listen_invite: '邀请你一起听歌'
 }
 

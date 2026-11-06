@@ -11,6 +11,7 @@ import AppIcon from '@/components/AppIcon.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
+import ReportDialog from '@/components/ReportDialog.vue'
 
 const route = useRoute()
 const player = usePlayerStore()
@@ -55,6 +56,29 @@ const userCache = reactive(new Map())
 const deleteOpen = ref(false)
 const deleteTarget = ref(null)
 const deleting = ref(false)
+
+/** 举报（歌曲 / 评论）：SRS SOC-05 */
+const reportOpen = ref(false)
+const reportTarget = ref({ targetType: 'SONG', targetId: null, targetTitle: '' })
+
+function askReportSong() {
+  reportTarget.value = {
+    targetType: 'SONG',
+    targetId: song.value?.id ?? songId.value,
+    targetTitle: song.value?.title || ''
+  }
+  reportOpen.value = true
+}
+
+function askReportComment(comment) {
+  const text = String(comment.content || '')
+  reportTarget.value = {
+    targetType: 'COMMENT',
+    targetId: comment.id,
+    targetTitle: text.length > 20 ? text.slice(0, 20) + '…' : text
+  }
+  reportOpen.value = true
+}
 
 const deleteMessage = computed(() => {
   const target = deleteTarget.value
@@ -464,6 +488,10 @@ onMounted(loadAll)
             <span v-if="song.genre" class="chip tiny song-genre">{{ song.genre }}</span>
             <span class="faint">{{ formatCount(song.playCount) }} 次播放</span>
             <span class="faint">{{ total }} 条乐评</span>
+            <button class="report-link" @click="askReportSong">
+              <AppIcon name="shield" :size="13" />
+              举报歌曲
+            </button>
           </div>
         </div>
       </section>
@@ -568,6 +596,10 @@ onMounted(loadAll)
                   <button v-if="comment.mine" class="comment-act danger" @click="askDelete(comment)">
                     <AppIcon name="trash" :size="15" />
                     <span>删除</span>
+                  </button>
+                  <button v-else class="comment-act" title="举报该评论" @click="askReportComment(comment)">
+                    <AppIcon name="shield" :size="15" />
+                    <span>举报</span>
                   </button>
                 </div>
 
@@ -691,6 +723,13 @@ onMounted(loadAll)
       danger
       :loading="deleting"
       @confirm="confirmDelete"
+    />
+
+    <ReportDialog
+      v-model="reportOpen"
+      :target-type="reportTarget.targetType"
+      :target-id="reportTarget.targetId"
+      :target-title="reportTarget.targetTitle"
     />
   </div>
 </template>
@@ -822,6 +861,20 @@ onMounted(loadAll)
   flex-wrap: wrap;
   gap: 12px;
   font-size: 11.5px;
+}
+
+/* 举报入口：低调文字按钮，避免喧宾夺主 */
+.report-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  color: var(--text-faint);
+  transition: color 0.2s;
+}
+
+.report-link:hover {
+  color: #f9a8b4;
 }
 
 .song-genre {

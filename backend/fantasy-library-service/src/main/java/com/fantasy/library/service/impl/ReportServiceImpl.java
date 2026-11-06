@@ -1,0 +1,300 @@
+package com.fantasy.library.service.impl;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.fantasy.common.exception.BizException;
+import com.fantasy.common.model.SongVO;
+import com.fantasy.common.result.ErrorCode;
+import com.fantasy.common.result.PageResult;
+import com.fantasy.library.client.MusicGateway;
+import com.fantasy.library.client.UserGateway;
+import com.fantasy.library.constant.NotificationConstants;
+import com.fantasy.library.dto.ReportCreateRequest;
+import com.fantasy.library.dto.ReportHandleRequest;
+import com.fantasy.library.dto.ReportVO;
+import com.fantasy.library.entity.Comment;
+import com.fantasy.library.entity.Notification;
+import com.fantasy.library.entity.Report;
+import com.fantasy.library.mapper.CommentMapper;
+import com.fantasy.library.mapper.NotificationMapper;
+import com.fantasy.library.mapper.ReportMapper;
+import com.fantasy.library.service.ReportService;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
+
+import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * 内容举报实现（SRS SOC-05 / ADM-06）。
+ *
+ * <p>要点：
+ * <ul>
+ *   <li>被举报对象的标题与作者在提交时快照，之后对象被删也不影响工单可读；</li>
+ *   <li>同一举报人不能对同一对象重复提交待处理工单（幂等友好）；</li>
+ *   <li>不能举报自己（自己的评论 / 自己的账号）；</li>
+ *   <li>处理结果写站内通知反馈给举报人，并写后台审计日志。</li>
+ * </ul>
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class ReportServiceImpl implements ReportService {
+
+    private static final String TYPE_SONG = "SONG";
+    private static final String TYPE_COMMENT = "COMMENT";
+    private static final String TYPE_USER = "USER";
+    private static final Set<String> TARGET_TYPES = Set.of(TYPE_SONG, TYPE_COMMENT, TYPE_USER);
+
+    private static final String STATUS_PENDING = "PENDING";
+    private static final String STATUS_ACCEPTED = "ACCEPTED";
+    private static final String STATUS_REJECTED = "REJECTED";
+
+    private static final Map<String, String> REASON_TEXT = reasonTextMap();
+    private static final Map<String, String> STATUS_TEXT = Map.of(
+            STATUS_PENDING, "待处理",
+            STATUS_ACCEPTED, "已受理",
+            STATUS_REJECTED, "已驳回");
+
+    private final ReportMapper reportMapper;
+    private final CommentMapper commentMapper;
+    private final NotificationMapper notificationMapper;
+    private final MusicGateway musicGateway;
+    private final UserGateway userGateway;
+
+    private static Map<String, String> reasonTextMap() {
+        Map<String, String> map = new LinkedHashMap<>();
+        map.put("INFRINGE", "侵权 / 版权问题");
+        map.put("PORN", "色情低俗");
+        map.put("ABUSE", "辱骂攻击");
+        map.put("SPAM", "垃圾广告");
+        map.put("ILLEGAL", "违法违规");
+        map.put("OTHER", "其他");
+        return map;
+    }
+
+    @Override
+    public ReportVO submit(Long userId, String username, ReportCreateRequest request) {
+        String targetType = normalizeType(request.getTargetType());
+        String reason = normalizeReason(request.getReason());
+
+        Report report = new Report();
+        report.setReporterId(userId);
+        report.setReporterName(StringUtils.hasText(username) ? username : ("用户" + userId));
+        report.setTargetType(targetType);
+        report.setTargetId(request.getTargetId());
+        report.setReason(reason);
+        report.setDetail(StringUtils.hasText(request.getDetail()) ? request.getDetail().trim() : null);
+        report.setStatus(STATUS_PENDING);
+        fillTargetSnapshot(report, userId);
+
+        Long duplicated = reportMapper.selectCount(new LambdaQueryWrapper<Report>()
+                .eq(Report::getReporterId, userId)
+                .eq(Report::getTargetType, targetType)
+                .eq(Report::getTargetId, request.getTargetId())
+                .eq(Report::getStatus, STATUS_PENDING));
+        if (duplicated != null && duplicated > 0) {
+            throw new BizException("你已经举报过该内容，请等待平台处理");
+        }
+
+        reportMapper.insert(report);
+        log.info("[举报] 用户 {} 举报 {} {}（{}, {}）", userId, targetType, request.getTargetId(),
+                reason, report.getTargetTitle());
+        return toVO(reportMapper.selectById(report.getId()));
+    }
+
+    @Override
+    public PageResult<ReportVO> mine(Long userId, int page, int size) {
+        Page<Report> p = reportMapper.selectPage(new Page<>(normalizePage(page), normalizeSize(size)),
+                new LambdaQueryWrapper<Report>()
+                        .eq(Report::getReporterId, userId)
+                        .orderByDesc(Report::getId));
+        return toPage(p);
+    }
+
+    @Override
+    public PageResult<ReportVO> adminPage(String status, int page, int size) {
+        LambdaQueryWrapper<Report> wrapper = new LambdaQueryWrapper<Report>()
+                .eq(StringUtils.hasText(status), Report::getStatus, normalizeStatusQuery(status))
+                .orderByAsc(Report::getStatus)
+                .orderByDesc(Report::getId);
+        Page<Report> p = reportMapper.selectPage(new Page<>(normalizePage(page), normalizeSize(size)), wrapper);
+        return toPage(p);
+    }
+
+    @Override
+    public long pendingCount() {
+        Long count = reportMapper.selectCount(new LambdaQueryWrapper<Report>().eq(Report::getStatus, STATUS_PENDING));
+        return count == null ? 0 : count;
+    }
+
+    @Override
+    public ReportVO handle(Long adminId, Long reportId, ReportHandleRequest request) {
+        Report report = reportMapper.selectById(reportId);
+        if (report == null) {
+            throw new BizException("举报工单不存在");
+        }
+        if (!STATUS_PENDING.equals(report.getStatus())) {
+            throw new BizException("该举报已处理，无需重复操作");
+        }
+        String action = StringUtils.hasText(request.getAction())
+                ? request.getAction().trim().toUpperCase(Locale.ROOT) : "";
+        String status;
+        if ("ACCEPT".equals(action) || STATUS_ACCEPTED.equals(action)) {
+            status = STATUS_ACCEPTED;
+        } else if ("REJECT".equals(action) || STATUS_REJECTED.equals(action)) {
+            status = STATUS_REJECTED;
+        } else {
+            throw new BizException("处理结果只能是通过或驳回");
+        }
+
+        Report update = new Report();
+        update.setId(report.getId());
+        update.setStatus(status);
+        update.setHandlerId(adminId);
+        update.setHandleNote(StringUtils.hasText(request.getNote()) ? request.getNote().trim() : null);
+        update.setHandleTime(LocalDateTime.now());
+        reportMapper.updateById(update);
+
+        notifyReporter(reportMapper.selectById(report.getId()), adminId);
+        userGateway.recordAudit("HANDLE_REPORT", "REPORT", report.getId(),
+                (STATUS_ACCEPTED.equals(status) ? "受理" : "驳回") + "举报：" + report.getTargetType()
+                        + " " + report.getTargetId());
+        log.info("[举报] 管理员 {} 处理工单 {} -> {}", adminId, report.getId(), status);
+        return toVO(reportMapper.selectById(report.getId()));
+    }
+
+    // ---------------------------------------------------------------- 私有方法
+
+    /** 提交时快照被举报对象信息；同时拦住「举报自己」 */
+    private void fillTargetSnapshot(Report report, Long userId) {
+        switch (report.getTargetType()) {
+            case TYPE_COMMENT -> {
+                Comment comment = commentMapper.selectById(report.getTargetId());
+                if (comment == null) {
+                    throw new BizException("评论不存在或已被删除");
+                }
+                if (userId.equals(comment.getUserId())) {
+                    throw new BizException("不能举报自己的评论");
+                }
+                report.setTargetUserId(comment.getUserId());
+                report.setTargetTitle("评论：" + excerpt(comment.getContent()));
+            }
+            case TYPE_SONG -> {
+                SongVO song;
+                try {
+                    song = musicGateway.song(report.getTargetId());
+                } catch (Exception e) {
+                    log.warn("[举报] 查询歌曲失败 songId={}：{}", report.getTargetId(), e.getMessage());
+                    song = null;
+                }
+                if (song == null) {
+                    throw new BizException("歌曲不存在或已下架");
+                }
+                report.setTargetTitle(song.getTitle());
+            }
+            case TYPE_USER -> {
+                if (userId.equals(report.getTargetId())) {
+                    throw new BizException("不能举报自己的账号");
+                }
+                report.setTargetUserId(report.getTargetId());
+                report.setTargetTitle("用户 " + report.getTargetId());
+            }
+            default -> throw new BizException("不支持的举报对象类型");
+        }
+    }
+
+    /** 处理完后给举报人发站内通知 */
+    private void notifyReporter(Report report, Long adminId) {
+        try {
+            Notification n = new Notification();
+            n.setReceiverId(report.getReporterId());
+            n.setSenderId(adminId);
+            n.setReceiverRole(NotificationConstants.ROLE_USER);
+            n.setType(NotificationConstants.TYPE_REPORT);
+            n.setCategory(NotificationConstants.CATEGORY_SYSTEM);
+            n.setTitle("举报处理结果");
+            String target = StringUtils.hasText(report.getTargetTitle()) ? report.getTargetTitle() : ("#" + report.getTargetId());
+            String result = STATUS_ACCEPTED.equals(report.getStatus()) ? "已受理，我们会按平台规则处理该内容" : "经核实暂不处理";
+            String note = StringUtils.hasText(report.getHandleNote()) ? "（说明：" + report.getHandleNote() + "）" : "";
+            n.setContent("你举报的「" + target + "」" + result + note);
+            n.setBizId(report.getId());
+            n.setIsRead(false);
+            notificationMapper.insert(n);
+        } catch (Exception e) {
+            log.warn("[举报] 结果通知发送失败 reportId={}：{}", report.getId(), e.getMessage());
+        }
+    }
+
+    private PageResult<ReportVO> toPage(Page<Report> p) {
+        List<ReportVO> records = p.getRecords().stream().map(this::toVO).toList();
+        return PageResult.of(records, p.getTotal(), p.getCurrent(), p.getSize());
+    }
+
+    private ReportVO toVO(Report report) {
+        ReportVO vo = new ReportVO();
+        vo.setId(report.getId());
+        vo.setReporterId(report.getReporterId());
+        vo.setReporterName(report.getReporterName());
+        vo.setTargetType(report.getTargetType());
+        vo.setTargetId(report.getTargetId());
+        vo.setTargetTitle(report.getTargetTitle());
+        vo.setTargetUserId(report.getTargetUserId());
+        vo.setReason(report.getReason());
+        vo.setReasonText(REASON_TEXT.getOrDefault(report.getReason(), report.getReason()));
+        vo.setDetail(report.getDetail());
+        vo.setStatus(report.getStatus());
+        vo.setStatusText(STATUS_TEXT.getOrDefault(report.getStatus(), report.getStatus()));
+        vo.setHandlerId(report.getHandlerId());
+        vo.setHandleNote(report.getHandleNote());
+        vo.setHandleTime(report.getHandleTime());
+        vo.setCreateTime(report.getCreateTime());
+        return vo;
+    }
+
+    private String normalizeType(String targetType) {
+        String type = StringUtils.hasText(targetType) ? targetType.trim().toUpperCase(Locale.ROOT) : "";
+        if (!TARGET_TYPES.contains(type)) {
+            throw new BizException("不支持的举报对象类型");
+        }
+        return type;
+    }
+
+    private String normalizeReason(String reason) {
+        String value = StringUtils.hasText(reason) ? reason.trim().toUpperCase(Locale.ROOT) : "";
+        if (!REASON_TEXT.containsKey(value)) {
+            throw new BizException("不支持的举报原因");
+        }
+        return value;
+    }
+
+    private String normalizeStatusQuery(String status) {
+        if (!StringUtils.hasText(status)) {
+            return null;
+        }
+        String value = status.trim().toUpperCase(Locale.ROOT);
+        return STATUS_TEXT.containsKey(value) ? value : null;
+    }
+
+    private int normalizePage(int page) {
+        return Math.max(page, 1);
+    }
+
+    private int normalizeSize(int size) {
+        return Math.min(Math.max(size, 1), 50);
+    }
+
+    private String excerpt(String content) {
+        if (!StringUtils.hasText(content)) {
+            return "";
+        }
+        String text = content.trim();
+        return text.length() <= 30 ? text : text.substring(0, 30) + "…";
+    }
+}
