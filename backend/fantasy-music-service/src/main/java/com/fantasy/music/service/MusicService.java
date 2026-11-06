@@ -41,7 +41,8 @@ public interface MusicService {
 
     String lyric(Long id);
 
-    long recordPlay(Long id);
+    /** 记录一次播放并按 SRS BR-15 做 5 分钟去重（userId 为空表示匿名，不去重） */
+    long recordPlay(Long id, Long userId);
 
     /**
      * 播放上报 + 播放权益判定（SVC-03）：VIP 专属歌曲对非 VIP 用户签发 30 秒试听片段。

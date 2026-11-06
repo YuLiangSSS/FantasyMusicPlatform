@@ -15,6 +15,9 @@ spring:
           instances:
             fantasy-user-service:
               - uri: http://127.0.0.1:8081
+            # 敏感词校验（SRS BR-08）走 library-service 内部接口
+            fantasy-library-service:
+              - uri: http://127.0.0.1:8083
 
 logging:
   level:

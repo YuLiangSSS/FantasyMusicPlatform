@@ -1,5 +1,6 @@
 package com.fantasy.music.service.impl;
 
+import com.fantasy.common.constant.RedisKeys;
 import com.fantasy.common.exception.BizException;
 import com.fantasy.common.model.AlbumVO;
 import com.fantasy.common.model.ArtistVO;
@@ -39,6 +40,7 @@ public class MusicServiceImpl implements MusicService {
     private final UserClient userClient;
     private final SongPurchaseService purchaseService;
     private final AdService adService;
+    private final org.springframework.data.redis.core.StringRedisTemplate redis;
 
     // ---------------------------------------------------------------- SVC-02 标签 / 分类检索（新增）
 
@@ -262,12 +264,56 @@ public class MusicServiceImpl implements MusicService {
     }
 
     @Override
-    public long recordPlay(Long id) {
+    public long recordPlay(Long id, Long userId) {
         song(id);
+        // 播放量防刷（SRS BR-15）：同一用户同一首歌 5 分钟内重复上报只计一次
+        if (userId != null && !acquirePlayDedup(userId, id)) {
+            Long cached = repository.playCount(id);
+            return cached == null ? 0 : cached;
+        }
+        if (userId != null) {
+            trackPlayRate(userId);
+        }
         repository.incrementPlay(id);
         Long count = repository.playCount(id);
         return count == null ? 0 : count;
     }
+
+    /** 5 分钟内的重复上报不计数；返回 true 表示本次应计数 */
+    private boolean acquirePlayDedup(Long userId, Long songId) {
+        try {
+            Boolean first = redis.opsForValue().setIfAbsent(RedisKeys.playDedup(userId, songId), "1",
+                    java.time.Duration.ofSeconds(PLAY_DEDUP_SECONDS));
+            return Boolean.TRUE.equals(first);
+        } catch (Exception e) {
+            log.warn("[播放防刷] 去重标记写入失败，按计数处理 userId={} songId={}：{}", userId, songId, e.getMessage());
+            return true;
+        }
+    }
+
+    /** 异常频次检测：单用户每分钟上报超过阈值时记风控集合（只提示，不阻断播放） */
+    private void trackPlayRate(Long userId) {
+        try {
+            String key = RedisKeys.playRate(userId);
+            Long count = redis.opsForValue().increment(key);
+            if (count != null && count == 1L) {
+                redis.expire(key, java.time.Duration.ofMinutes(1));
+            }
+            if (count != null && count > PLAY_RATE_LIMIT_PER_MINUTE) {
+                redis.opsForZSet().add(RedisKeys.RISK_USERS, String.valueOf(userId),
+                        java.time.Instant.now().getEpochSecond());
+                log.warn("[播放防刷] 用户 {} 一分钟内上报 {} 次，已记入风控集合", userId, count);
+            }
+        } catch (Exception e) {
+            log.warn("[播放防刷] 频次统计失败 userId={}：{}", userId, e.getMessage());
+        }
+    }
+
+    /** 播放去重窗口：同一用户同一首歌 5 分钟内只计一次（SRS BR-15） */
+    private static final int PLAY_DEDUP_SECONDS = 300;
+
+    /** 单用户每分钟播放上报阈值，超过记入风控集合（只提示不阻断） */
+    private static final long PLAY_RATE_LIMIT_PER_MINUTE = 60;
 
     /** 试听片段固定 30 秒（SVC-03 试听片段签发） */
     private static final int PREVIEW_SECONDS = 30;
@@ -275,7 +321,7 @@ public class MusicServiceImpl implements MusicService {
     @Override
     public Map<String, Object> playWithRights(Long id, Long userId) {
         SongVO song = song(id);
-        long playCount = recordPlay(id);
+        long playCount = recordPlay(id, userId);
         int level = song.getSongLevel() == null ? 0 : song.getSongLevel();
         long price = song.getPriceCoin() == null ? 0L : song.getPriceCoin();
         boolean vipOnly = level == 1 || level == 2;

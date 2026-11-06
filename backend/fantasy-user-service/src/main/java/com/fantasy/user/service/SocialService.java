@@ -6,6 +6,7 @@ import com.fantasy.user.entity.UserFollow;
 import com.fantasy.user.mapper.SocialMessageMapper;
 import com.fantasy.user.mapper.UserFollowMapper;
 import com.fantasy.user.mapper.UserMapper;
+import com.fantasy.user.service.SensitiveCheckService;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fantasy.common.exception.BizException;
 import lombok.RequiredArgsConstructor;
@@ -42,6 +43,7 @@ public class SocialService {
     private final UserFollowMapper followMapper;
     private final SocialMessageMapper messageMapper;
     private final UserMapper userMapper;
+    private final SensitiveCheckService sensitiveCheckService;
 
     /* ------------------------------------------------------------ 关注 */
 
@@ -224,6 +226,8 @@ public class SocialService {
         if (userMapper.selectById(toId) == null) {
             throw new BizException(CODE_NOT_FOUND, "用户不存在");
         }
+        // 敏感词过滤（SRS BR-08）：私信内容
+        sensitiveCheckService.check(userId, "MESSAGE", text);
         if (!canSendByReplyRule(userId, toId)) {
             throw new BizException(CODE_NEED_REPLY, "你们还不是好友：对方回复后才能再发一条私信（互相关注即可无限制聊天）");
         }

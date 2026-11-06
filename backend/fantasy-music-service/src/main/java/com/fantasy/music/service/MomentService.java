@@ -8,15 +8,18 @@ import com.fantasy.music.dto.MomentCreateRequest;
 import com.fantasy.music.entity.Moment;
 import com.fantasy.music.entity.MusicSong;
 import com.fantasy.music.entity.SingerInfo;
+import com.fantasy.music.client.LibraryClient;
 import com.fantasy.music.mapper.MomentMapper;
 import com.fantasy.music.mapper.MusicSongMapper;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
@@ -36,6 +39,7 @@ public class MomentService {
 
     private final MomentMapper momentMapper;
     private final MusicSongMapper songMapper;
+    private final LibraryClient libraryClient;
 
     /** 发布动态 */
     @Transactional(rollbackFor = Exception.class)
@@ -52,6 +56,8 @@ public class MomentService {
         if (images.size() > MAX_IMAGES) {
             throw new BizException("最多上传 " + MAX_IMAGES + " 张图片");
         }
+
+        checkSensitive(userId, content);
 
         String songTitle = null;
         if (request.getSongId() != null) {
@@ -135,5 +141,23 @@ public class MomentService {
             return m;
         }).collect(Collectors.toList());
         return PageResult.of(records, p.getTotal(), p.getCurrent(), p.getSize());
+    }
+    /** 敏感词过滤（SRS BR-08）：调用 library-service 统一词库，命中即拒绝 */
+    private void checkSensitive(Long userId, String text) {
+        try {
+            Map<String, Object> body = new java.util.LinkedHashMap<>();
+            body.put("userId", userId);
+            body.put("scene", "MOMENT");
+            body.put("text", text);
+            var resp = libraryClient.checkSensitive(body);
+            Map<String, Object> data = resp == null ? null : resp.getData();
+            if (data != null && Boolean.FALSE.equals(data.get("pass"))) {
+                throw new BizException("内容包含敏感词「" + data.get("hitWord") + "」，请修改后再提交");
+            }
+        } catch (BizException e) {
+            throw e;
+        } catch (Exception e) {
+            log.warn("[敏感词] 校验服务不可用，放行动态发布 userId={}：{}", userId, e.getMessage());
+        }
     }
 }

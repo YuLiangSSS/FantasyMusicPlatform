@@ -32,6 +32,8 @@ const routes = [
   { path: '/admin/reports', name: 'admin-reports', component: () => import('@/views/AdminReportsView.vue'), meta: { requiresAuth: true, requiresAdmin: true } },
   // SRS CRE-06 推广委托审核
   { path: '/admin/promotions', name: 'admin-promotions', component: () => import('@/views/AdminPromotionsView.vue'), meta: { requiresAuth: true, requiresAdmin: true } },
+  // SRS BR-08 敏感词管理
+  { path: '/admin/sensitive', name: 'admin-sensitive', component: () => import('@/views/AdminSensitiveView.vue'), meta: { requiresAuth: true, requiresAdmin: true } },
   // SRS ADM-05 广告投放
   { path: '/admin/ads', name: 'admin-ads', component: () => import('@/views/AdminAdsView.vue'), meta: { requiresAuth: true, requiresAdmin: true } },
   // SRS SET-02/SET-03 收益结算与提现审核

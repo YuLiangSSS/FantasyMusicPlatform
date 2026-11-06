@@ -121,4 +121,18 @@ public final class RedisKeys {
 
     /** 管理员ID集合缓存（提交申诉时批量生成待办通知；5 分钟过期，封禁/解封/申诉提交会刷新） */
     public static final String ADMIN_IDS = PREFIX + "user:admin:ids";
+    // ---------------------------------------------------------------- 播放防刷（SRS BR-15）
+
+    /** 同一用户同一首歌的播放去重标记（5 分钟内重复上报不重复计播放量） */
+    public static String playDedup(Long userId, Long songId) {
+        return PREFIX + "music:play:dedup:" + userId + ":" + songId;
+    }
+
+    /** 用户每分钟播放上报计数（超过阈值视为异常频次） */
+    public static String playRate(Long userId) {
+        return PREFIX + "music:play:rate:" + userId;
+    }
+
+    /** 异常频次用户集合（score=最近一次触发时间戳），供后台/风控排查 */
+    public static final String RISK_USERS = PREFIX + "music:risk:users";
 }

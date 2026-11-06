@@ -10,7 +10,8 @@ const route = useRoute()
     <router-link to="/admin/dashboard" class="admin-link" :class="{ active: route.name === 'admin-dashboard' }">
       <AppIcon name="chart" :size="14" />
       经营看板
-    </router-link>    <router-link to="/admin/appeals" class="admin-link" :class="{ active: route.name === 'admin-appeals' }">
+    </router-link>
+    <router-link to="/admin/appeals" class="admin-link" :class="{ active: route.name === 'admin-appeals' }">
       <AppIcon name="shield" :size="14" />
       申诉管理
     </router-link>
@@ -21,10 +22,16 @@ const route = useRoute()
     <router-link to="/admin/promotions" class="admin-link" :class="{ active: route.name === 'admin-promotions' }">
       <AppIcon name="sparkles" :size="14" />
       推广审核
-    </router-link>    <router-link to="/admin/ads" class="admin-link" :class="{ active: route.name === 'admin-ads' }">
+    </router-link>
+    <router-link to="/admin/sensitive" class="admin-link" :class="{ active: route.name === 'admin-sensitive' }">
+      <AppIcon name="shield" :size="14" />
+      敏感词
+    </router-link>
+    <router-link to="/admin/ads" class="admin-link" :class="{ active: route.name === 'admin-ads' }">
       <AppIcon name="gem" :size="14" />
       广告管理
-    </router-link>    <router-link to="/admin/withdrawals" class="admin-link" :class="{ active: route.name === 'admin-withdrawals' }">
+    </router-link>
+    <router-link to="/admin/withdrawals" class="admin-link" :class="{ active: route.name === 'admin-withdrawals' }">
       <AppIcon name="gem" :size="14" />
       提现审核
     </router-link>

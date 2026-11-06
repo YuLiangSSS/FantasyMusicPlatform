@@ -16,6 +16,7 @@ import com.fantasy.library.mapper.CommentLikeMapper;
 import com.fantasy.library.mapper.CommentMapper;
 import com.fantasy.library.service.CommentService;
 import com.fantasy.library.service.NotificationService;
+import com.fantasy.library.service.SensitiveWordService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
@@ -65,6 +66,7 @@ public class CommentServiceImpl implements CommentService {
     private final CommentLikeMapper commentLikeMapper;
     private final MusicGateway musicGateway;
     private final NotificationService notificationService;
+    private final SensitiveWordService sensitiveWordService;
 
     @Override
     public CommentPageVO page(Long userId, Long songId, int page, int size, String sort) {
@@ -143,6 +145,8 @@ public class CommentServiceImpl implements CommentService {
         if (content.length() > MAX_CONTENT_LENGTH) {
             throw new BizException(CODE_CONTENT_INVALID, "评论内容最多 " + MAX_CONTENT_LENGTH + " 字");
         }
+        // 敏感词过滤（SRS BR-08）：命中即拒绝并留痕
+        sensitiveWordService.check(userId, "COMMENT", content);
 
         Long songId = request.getSongId();
         requireSong(songId);

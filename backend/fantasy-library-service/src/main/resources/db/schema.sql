@@ -235,3 +235,33 @@ CREATE TABLE IF NOT EXISTS `t_user_achievement`
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4
   COLLATE = utf8mb4_unicode_ci COMMENT ='用户成就解锁记录';
+
+-- 敏感词库（SRS BR-08：评论/私信/动态/昵称简介过滤）
+CREATE TABLE IF NOT EXISTS `t_sensitive_word`
+(
+    `id`          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `word`        VARCHAR(40)     NOT NULL COMMENT '敏感词',
+    `enabled`     TINYINT(1)      NOT NULL DEFAULT 1 COMMENT '是否启用',
+    `create_by`   BIGINT UNSIGNED          DEFAULT NULL COMMENT '创建人（管理员）',
+    `create_time` DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_word` (`word`)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_unicode_ci COMMENT ='敏感词库';
+
+-- 敏感词命中留痕（供后台复核）
+CREATE TABLE IF NOT EXISTS `t_sensitive_hit`
+(
+    `id`          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `user_id`     BIGINT UNSIGNED          DEFAULT NULL COMMENT '触发用户',
+    `scene`       VARCHAR(20)     NOT NULL COMMENT '场景：COMMENT/MOMENT/PROFILE/MESSAGE',
+    `hit_word`    VARCHAR(40)     NOT NULL COMMENT '命中的词',
+    `excerpt`     VARCHAR(120)             DEFAULT NULL COMMENT '内容片段（截断）',
+    `create_time` DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    KEY `idx_user_time` (`user_id`, `create_time`),
+    KEY `idx_scene_time` (`scene`, `create_time`)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_unicode_ci COMMENT ='敏感词命中记录';

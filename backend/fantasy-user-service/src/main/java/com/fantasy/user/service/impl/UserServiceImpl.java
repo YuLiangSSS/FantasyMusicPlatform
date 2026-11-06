@@ -35,6 +35,7 @@ import com.fantasy.user.mapper.UserMapper;
 import com.fantasy.user.service.EmailCodeService;
 import com.fantasy.user.service.SmsCodeService;
 import com.fantasy.user.service.UserService;
+import com.fantasy.user.service.SensitiveCheckService;
 import com.fantasy.user.service.VerificationCodeService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -73,6 +74,7 @@ public class UserServiceImpl implements UserService {
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private final UserMapper userMapper;
+    private final SensitiveCheckService sensitiveCheckService;
     private final PasswordEncoder passwordEncoder;
     private final JwtUtil jwtUtil;
     private final StringRedisTemplate redisTemplate;
@@ -210,6 +212,8 @@ public class UserServiceImpl implements UserService {
         if (user == null) {
             throw BizException.of(ErrorCode.USER_NOT_FOUND);
         }
+        // 敏感词过滤（SRS BR-08）：昵称与签名
+        sensitiveCheckService.check(userId, "PROFILE", request.getNickname(), request.getSignature());
         User update = new User();
         update.setId(userId);
         if (StringUtils.hasText(request.getNickname())) {
