@@ -4,7 +4,7 @@
 
 | 存储 | 内容 | 说明 |
 | --- | --- | --- |
-| MySQL（容器 `fantasy-mysql`，端口 3307） | 用户、收藏、歌单、歌单收藏、播放记录/进度、下载记录、评论、VIP/星币订单、收款账户、审计日志、签到、通知、封禁申诉、关注与私信、内容举报等 24 张业务表，外加 SVC-02 曲库后台 7 张表（`cre_singer_info` / `music_*` / `music_song_audit`），共 32 张业务表（另有 `schema_migrations` 迁移记录表，合计 36 张表） | 有表结构，可导出建库脚本 |
+| MySQL（容器 `fantasy-mysql`，端口 3307） | 用户、收藏、歌单、歌单收藏、播放记录/进度、下载记录、评论、VIP/星币订单、收款账户、审计日志、签到、通知、封禁申诉、关注与私信、内容举报等 24 张业务表，外加 SVC-02 曲库后台 7 张表（`cre_singer_info` / `music_*` / `music_song_audit`），共 33 张业务表（另有 `schema_migrations` 迁移记录表，合计 37 张表） | 有表结构，可导出建库脚本 |
 | Redis（容器 `fantasy-redis`，端口 6380） | 曲库索引、播放量排行、热搜、推荐缓存、JWT 黑名单、**封禁用户 ZSet（score=解封时间）/ 管理员 ID 缓存**等 | 无 schema，属于可重建数据；曲库源头是 `catalog.json`，封禁/管理员缓存由各服务运行时维护（见 `RedisKeys`） |
 
 ## 一、MySQL 建库脚本
@@ -12,7 +12,7 @@
 [`mysql-schema.sql`](mysql-schema.sql) 由 `mysqldump --no-data` 生成，包含：
 
 - `CREATE DATABASE IF NOT EXISTS fantasy_music`
-- 36 张表的 `CREATE TABLE`（含索引、注释）：含 `t_notification` 站内消息通知、`t_appeal` 封禁申诉、`t_report` 内容举报工单、
+- 37 张表的 `CREATE TABLE`（含索引、注释）：含 `t_notification` 站内消息通知、`t_appeal` 封禁申诉、`t_report` 内容举报工单、
   `t_play_progress` 播放进度、`t_play_download_record` 下载记录、`t_user_third_account` 收款账户、
   `t_audit_log` 审计日志、`t_sign_in_record` 每日签到、`t_user_follow` 关注、`t_social_message` 私信，
   `t_wallet` / `t_wallet_tx` / `t_coin_order` 星币体系，以及 SVC-04 新增的 `pl_playlist_favorite` 歌单收藏关系
@@ -180,5 +180,6 @@ mysql -uroot -p fantasy_music < database/migrations/20261031-vip-order-trade-no.
 | `20261106-singer-user.sql` | `cre_singer_info` 增加 `user_id`（指向 `t_user.id`，唯一索引 `uk_user_id`）：歌手就是平台用户，开通音乐人身份后绑定自己的歌手资料；存量演示歌手保持 `NULL`（纯曲库实体） | 创作者中心（音乐人身份） |
 | `20261107-report.sql` | 新增 `t_report` 内容举报工单（歌曲/评论/用户三类对象，`status` 待处理/已受理/已驳回，处理结果通过站内通知反馈举报人）。纯新增表，可重复执行；library-service 启动时也会自动建 | SRS SOC-05 提交举报 / ADM-06 举报处理 |
 | `20261108-song-level-purchase.sql` | 四档收听级别 + 收费单曲：`music_song` 增加 `song_level`（0 免费/1 会员/2 超级会员/3 收费单曲）与 `price_coin`（星币），存量 `vip_only=1` 回填为 1；新增 `t_song_purchase` 购买记录（同一用户同一首歌唯一）。ALTER 不幂等，请用 `scripts\apply-migrations.ps1` 执行 | SRS VIP-02 / VIP-03 |
+| `20261109-tip.sql` | 新增 `t_tip` 打赏歌手记录（打赏人 / 歌手 / 可选歌曲 / 星币数 / 留言 / 钱包流水号）；打赏用星币结算，歌手收益在创作者看板汇总。纯新增表，可重复执行 | SRS SET-01 打赏歌手 |
 
 执行完再更新中央建库脚本：`scripts\export-db.ps1 -SchemaOnly`（本机 DB 要先同步执行同一份迁移）。

@@ -8,8 +8,68 @@ import { formatCount, initialOf } from '@/utils/format'
 import AppIcon from '@/components/AppIcon.vue'
 import SongRow from '@/components/SongRow.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import BaseModal from '@/components/BaseModal.vue'
+import { useUserStore } from '@/stores/user'
 
 const route = useRoute()
+const userStore = useUserStore()
+
+/** 打赏歌手（SRS SET-01） */
+const tipOpen = ref(false)
+const tipPresets = [10, 50, 100, 520]
+const tipCoins = ref(50)
+const tipCustom = ref('')
+const tipRemark = ref('')
+const tipping = ref(false)
+const tipSummary = ref({ totalCoins: 0, count: 0 })
+
+const tipAmount = computed(() => {
+  const custom = Number(tipCustom.value)
+  if (custom > 0) return Math.floor(custom)
+  return tipCoins.value
+})
+
+async function loadTipSummary() {
+  try {
+    tipSummary.value = (await musicApi.tipSummary(artistId.value)) || { totalCoins: 0, count: 0 }
+  } catch {
+    tipSummary.value = { totalCoins: 0, count: 0 }
+  }
+}
+
+function openTip() {
+  if (!userStore.isLoggedIn) {
+    toast.info('登录后即可打赏歌手')
+    return
+  }
+  tipCoins.value = 50
+  tipCustom.value = ''
+  tipRemark.value = ''
+  tipOpen.value = true
+}
+
+async function submitTip() {
+  if (!artist.value) return
+  if (!tipAmount.value || tipAmount.value <= 0) {
+    toast.info('请选择或填写打赏金额')
+    return
+  }
+  tipping.value = true
+  try {
+    const data = await musicApi.tip({
+      singerId: artist.value.id,
+      coins: tipAmount.value,
+      remark: tipRemark.value.trim() || null
+    })
+    toast.success(`打赏成功，感谢支持 ${artist.value.name}${data?.balance != null ? '，余额 ' + data.balance + ' 星币' : ''}`)
+    tipOpen.value = false
+    await loadTipSummary()
+  } catch (e) {
+    toast.error(e?.message || '打赏失败，请稍后再试')
+  } finally {
+    tipping.value = false
+  }
+}
 const router = useRouter()
 const player = usePlayerStore()
 const toast = useToastStore()
@@ -30,6 +90,7 @@ async function load() {
   try {
     const data = await musicApi.artist(artistId.value)
     artist.value = data.artist
+    loadTipSummary()
     hotSongs.value = data.hotSongs || []
     albums.value = data.albums || []
   } catch (e) {
@@ -99,12 +160,20 @@ onMounted(load)
               <span class="muted">{{ formatCount(artist.followerCount) }} 粉丝</span>
               <span class="dot">·</span>
               <span class="muted">{{ artist.songCount }} 首作品</span>
+              <template v-if="tipSummary.totalCoins > 0">
+                <span class="dot">·</span>
+                <span class="muted">收到 {{ formatCount(tipSummary.totalCoins) }} 星币打赏</span>
+              </template>
             </div>
             <p class="artist-bio">{{ artist.bio }}</p>
             <div class="artist-actions">
               <button class="btn btn-primary" @click="playAll(0)">
                 <AppIcon name="play" :size="16" filled />
                 播放热门
+              </button>
+              <button class="btn btn-ghost" @click="openTip">
+                <AppIcon name="gem" :size="15" />
+                打赏
               </button>
               <button class="btn btn-ghost" @click="router.back()">
                 <AppIcon name="chevron-left" :size="15" />
@@ -184,10 +253,117 @@ onMounted(load)
         </section>
       </div>
     </template>
+
+    <BaseModal
+      v-model="tipOpen"
+      :title="`打赏 ${artist?.name || ''}`"
+      subtitle="用星币支持喜欢的音乐人，打赏会全额计入歌手收益"
+      width="520px"
+    >
+      <div class="tip-form">
+        <p class="tip-label">选择金额（星币）</p>
+        <div class="tip-presets">
+          <button
+            v-for="item in tipPresets"
+            :key="item"
+            type="button"
+            class="tip-chip"
+            :class="{ active: !tipCustom && tipCoins === item }"
+            @click="tipCoins = item; tipCustom = ''"
+          >
+            {{ item }}
+          </button>
+        </div>
+        <label class="tip-custom">
+          <span class="tip-label">自定义金额</span>
+          <input v-model="tipCustom" class="input" type="number" min="1" step="1" placeholder="例如：88" />
+        </label>
+        <p class="tip-label">留言（选填）</p>
+        <textarea
+          v-model="tipRemark"
+          class="input tip-remark"
+          rows="3"
+          maxlength="200"
+          placeholder="说点什么支持一下"
+        />
+        <p class="tip-total">
+          本次打赏 <strong>{{ tipAmount || 0 }}</strong> 星币
+        </p>
+      </div>
+      <template #footer>
+        <button class="btn btn-ghost btn-sm" @click="tipOpen = false">取消</button>
+        <button class="btn btn-primary btn-sm" :disabled="tipping" @click="submitTip">
+          {{ tipping ? '打赏中…' : '确认打赏' }}
+        </button>
+      </template>
+    </BaseModal>
   </div>
 </template>
 
 <style scoped>
+/* 打赏弹窗（SRS SET-01） */
+.tip-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tip-label {
+  font-size: 12.5px;
+  color: var(--text-dim);
+}
+
+.tip-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tip-chip {
+  min-width: 62px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  font-size: 13px;
+  color: var(--text-dim);
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.03);
+  transition: all 0.2s;
+}
+
+.tip-chip:hover {
+  color: var(--text);
+  border-color: var(--line-strong);
+}
+
+.tip-chip.active {
+  color: #2a1c02;
+  font-weight: 700;
+  border-color: transparent;
+  background: linear-gradient(135deg, #fde68a 0%, #f5d76e 46%, #fbbf24 100%);
+}
+
+.tip-custom {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tip-remark {
+  resize: vertical;
+  min-height: 72px;
+}
+
+.tip-total {
+  align-self: flex-end;
+  font-size: 12.5px;
+  color: var(--text-faint);
+}
+
+.tip-total strong {
+  color: #f5d76e;
+  font-size: 15px;
+}
+
 .loading-block {
   min-height: 60vh;
   display: flex;

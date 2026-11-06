@@ -353,11 +353,15 @@ onMounted(load)
           <em>待审核</em>
           <strong>{{ stats.pendingTotal || 0 }}</strong>
         </div>
+        <div class="stat-card glass income-card">
+          <em>打赏收入（星币）</em>
+          <strong>{{ formatCount(dashboard?.income?.tipTotal) }}</strong>
+        </div>
       </section>
 
       <p class="income-note">
-        <AppIcon name="clock" :size="14" />
-        {{ dashboard?.income?.note || '收益结算暂未接入' }}
+        <AppIcon name="gem" :size="14" />
+        {{ dashboard?.income?.note || '打赏收入已计入；收益分成与提现审核（Settlement）尚未接入' }}
       </p>
 
       <!-- 播放排行 -->
@@ -736,9 +740,13 @@ onMounted(load)
 
 .stat-grid {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 12px;
   margin-bottom: 14px;
+}
+
+.stat-card.income-card strong {
+  color: #f5d76e;
 }
 
 .stat-card {

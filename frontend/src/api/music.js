@@ -19,5 +19,8 @@ export const musicApi = {
   genres: () => http.get('/music/genres'),
   /** 收费单曲购买（SRS VIP-03） */
   purchase: (songId) => http.post(`/music/purchase/${songId}`),
-  purchasedIds: (ids) => http.get('/music/purchase/owned', { params: { ids: ids.join(',') } })
+  purchasedIds: (ids) => http.get('/music/purchase/owned', { params: { ids: ids.join(',') } }),
+  /** 打赏歌手（SRS SET-01） */
+  tip: (data) => http.post('/music/tips', data),
+  tipSummary: (singerId) => http.get('/music/tips/summary', { params: { singerId } })
 }

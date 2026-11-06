@@ -178,3 +178,22 @@ CREATE TABLE IF NOT EXISTS `t_song_purchase`
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4
   COLLATE = utf8mb4_unicode_ci COMMENT ='收费单曲购买记录';
+
+-- 打赏歌手（SRS SET-01）
+CREATE TABLE IF NOT EXISTS `t_tip`
+(
+    `id`           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `from_user_id` BIGINT UNSIGNED NOT NULL COMMENT '打赏人ID',
+    `singer_id`    BIGINT UNSIGNED NOT NULL COMMENT '被打赏歌手ID（cre_singer_info.id）',
+    `song_id`      BIGINT UNSIGNED          DEFAULT NULL COMMENT '关联歌曲ID（可选）',
+    `coins`        BIGINT UNSIGNED NOT NULL COMMENT '打赏星币数',
+    `remark`       VARCHAR(200)             DEFAULT NULL COMMENT '留言',
+    `trade_no`     VARCHAR(40)              DEFAULT NULL COMMENT '钱包流水号（t_wallet_tx.biz_no）',
+    `create_time`  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    KEY `idx_singer_time` (`singer_id`, `create_time`),
+    KEY `idx_from_time` (`from_user_id`, `create_time`),
+    KEY `idx_song` (`song_id`)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_unicode_ci COMMENT ='打赏歌手记录';
