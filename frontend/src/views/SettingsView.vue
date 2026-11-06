@@ -20,6 +20,10 @@ const passwordError = ref('')
 const showPassword = reactive({ oldPassword: false, newPassword: false, confirm: false })
 const passwordForm = reactive({ oldPassword: '', newPassword: '', confirm: '' })
 
+// 短信 / 邮箱验证码登录自动建号的账号从没设置过密码（后端 hasPassword=false），
+// 这类账号第一次只需要「新密码 + 确认」，不应要求原密码
+const passwordSet = computed(() => userStore.user?.hasPassword !== false)
+
 function createBinding() {
   return {
     target: '',
@@ -187,11 +191,11 @@ function maskEmail(email) {
 }
 
 function validatePassword() {
-  if (!passwordForm.oldPassword) return '请输入原密码'
+  if (passwordSet.value && !passwordForm.oldPassword) return '请输入原密码'
   if (passwordForm.newPassword.length < 6 || passwordForm.newPassword.length > 32) {
     return '新密码长度需为 6-32 位'
   }
-  if (passwordForm.newPassword === passwordForm.oldPassword) return '新密码不能与原密码相同'
+  if (passwordSet.value && passwordForm.newPassword === passwordForm.oldPassword) return '新密码不能与原密码相同'
   if (passwordForm.newPassword !== passwordForm.confirm) return '两次输入的新密码不一致'
   return ''
 }
@@ -205,14 +209,17 @@ async function savePassword() {
   }
   passwordSaving.value = true
   try {
-    await userApi.changePassword({
-      oldPassword: passwordForm.oldPassword,
-      newPassword: passwordForm.newPassword
-    })
+    await userApi.changePassword(
+      passwordSet.value
+        ? { oldPassword: passwordForm.oldPassword, newPassword: passwordForm.newPassword }
+        : { newPassword: passwordForm.newPassword }
+    )
     passwordForm.oldPassword = ''
     passwordForm.newPassword = ''
     passwordForm.confirm = ''
-    toast.success('密码修改成功，请使用新密码登录')
+    toast.success(passwordSet.value ? '密码修改成功，请使用新密码登录' : '登录密码设置成功，下次可用密码登录')
+    // 设置成功后刷新用户信息，卡片从「设置密码」切回「修改密码」
+    await userStore.fetchMe()
   } catch (e) {
     passwordError.value = e.message || '修改失败，请稍后再试'
   } finally {
@@ -356,14 +363,15 @@ onBeforeUnmount(() => {
               <div class="card-title">
                 <span class="card-icon"><AppIcon name="lock" :size="17" /></span>
                 <div>
-                  <h3>登录密码</h3>
-                  <p>定期更换密码，避免在其他站点重复使用同一密码</p>
+                  <h3>{{ passwordSet ? '登录密码' : '设置登录密码' }}</h3>
+                  <p v-if="passwordSet">定期更换密码，避免在其他站点重复使用同一密码</p>
+                  <p v-else>你是用验证码登录创建的账号，还没有设置登录密码；设置后即可用账号密码登录，无需原密码</p>
                 </div>
               </div>
             </header>
 
             <div class="form-grid">
-              <div class="field full">
+              <div v-if="passwordSet" class="field full">
                 <label class="field-label">原密码</label>
                 <div class="input-wrap">
                   <input
@@ -414,7 +422,7 @@ onBeforeUnmount(() => {
 
             <div class="form-actions">
               <button class="btn btn-primary btn-sm" :disabled="passwordSaving" @click="savePassword">
-                {{ passwordSaving ? '提交中…' : '保存新密码' }}
+                {{ passwordSaving ? '提交中…' : (passwordSet ? '保存新密码' : '设置密码') }}
               </button>
             </div>
           </section>
