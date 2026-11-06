@@ -3,6 +3,8 @@ package com.fantasy.user.controller;
 import com.fantasy.common.constant.CommonConstants;
 import com.fantasy.common.result.Result;
 import com.fantasy.user.dto.VipStatusVO;
+import com.fantasy.user.entity.User;
+import com.fantasy.user.mapper.UserMapper;
 import com.fantasy.user.service.UserSettingsService;
 import com.fantasy.user.service.VipService;
 import lombok.RequiredArgsConstructor;
@@ -32,6 +34,7 @@ public class UserInternalController {
 
     private final VipService vipService;
     private final UserSettingsService userSettingsService;
+    private final UserMapper userMapper;
 
     @Value("${fantasy.internal.key}")
     private String internalKey;
@@ -75,5 +78,33 @@ public class UserInternalController {
         }
         String pref = body == null || body.get("pref") == null ? null : String.valueOf(body.get("pref"));
         return Result.success(userSettingsService.filterAllowedByPref(userIds, pref));
+    }
+
+    /**
+     * 升级为歌手（音乐人）身份：歌手本质是用户，开通创作者中心时由 music-service 内部调用。
+     * <p>幂等：已经是 ARTIST 直接返回成功；ADMIN 保持不变（管理员本身权限更大）。</p>
+     */
+    @PostMapping("/artist/internal/upgrade")
+    public Result<Map<String, Object>> upgradeToArtist(
+            @RequestHeader(value = CommonConstants.HEADER_INTERNAL_KEY, required = false) String key,
+            @RequestParam Long userId) {
+        if (!StringUtils.hasText(key) || !internalKey.equals(key)) {
+            return Result.error(403, "内部接口禁止访问");
+        }
+        User user = userMapper.selectById(userId);
+        if (user == null) {
+            return Result.error(404, "用户不存在");
+        }
+        if (CommonConstants.ROLE_ADMIN.equals(user.getRole())) {
+            return Result.success(Map.of("role", CommonConstants.ROLE_ADMIN, "changed", false));
+        }
+        boolean changed = !CommonConstants.ROLE_ARTIST.equals(user.getRole());
+        if (changed) {
+            User update = new User();
+            update.setId(userId);
+            update.setRole(CommonConstants.ROLE_ARTIST);
+            userMapper.updateById(update);
+        }
+        return Result.success(Map.of("role", CommonConstants.ROLE_ARTIST, "changed", changed));
     }
 }

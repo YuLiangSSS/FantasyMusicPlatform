@@ -1,0 +1,233 @@
+package com.fantasy.music.service;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.fantasy.common.exception.BizException;
+import com.fantasy.common.result.ErrorCode;
+import com.fantasy.common.security.UserContext;
+import com.fantasy.music.client.UserClient;
+import com.fantasy.music.dto.CreatorProfileRequest;
+import com.fantasy.music.dto.SongSaveRequest;
+import com.fantasy.music.entity.MusicSong;
+import com.fantasy.music.entity.SingerInfo;
+import com.fantasy.music.mapper.MusicSongMapper;
+import com.fantasy.music.mapper.SingerInfoMapper;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 创作者中心（SVC-02 / CRE-01~03 的最小闭环）。
+ *
+ * <p>歌手就是平台用户：{@code cre_singer_info.user_id} 指向 {@code t_user.id}。
+ * 普通用户「成为音乐人」后拿到自己的歌手资料与 ARTIST 身份，进而可以查看数据看板、
+ * 维护自己的歌手资料、发布并管理自己的歌曲（发布仍走平台审核）。</p>
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class CreatorService {
+
+    private static final String REVIEW_DRAFT = "DRAFT";
+    private static final String REVIEW_PENDING = "PENDING";
+    private static final String PUBLISH_PUBLISHED = "PUBLISHED";
+
+    private final SingerInfoMapper singerMapper;
+    private final MusicSongMapper songMapper;
+    private final CatalogAdminService catalogAdminService;
+    private final CatalogIndexService indexService;
+    private final UserClient userClient;
+
+    /** 当前登录用户对应的歌手资料；不是歌手返回 null */
+    public SingerInfo mySinger(Long userId) {
+        return singerMapper.selectOne(new LambdaQueryWrapper<SingerInfo>()
+                .eq(SingerInfo::getUserId, userId)
+                .last("limit 1"));
+    }
+
+    private SingerInfo requireSinger(Long userId) {
+        SingerInfo singer = mySinger(userId);
+        if (singer == null) {
+            throw new BizException("你还没有开通音乐人身份，请先完成认证");
+        }
+        return singer;
+    }
+
+    /** 数据看板（CRE-01）：歌曲数 / 总播放 / 总收藏 / 播放排行，未开通时返回 enrolled=false */
+    public Map<String, Object> dashboard(Long userId) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        SingerInfo singer = mySinger(userId);
+        if (singer == null) {
+            result.put("enrolled", false);
+            return result;
+        }
+        List<MusicSong> songs = songsOf(singer.getId());
+        long playTotal = songs.stream().mapToLong(s -> s.getPlayCount() == null ? 0 : s.getPlayCount()).sum();
+        long favoriteTotal = songs.stream().mapToLong(s -> s.getFavoriteCount() == null ? 0 : s.getFavoriteCount()).sum();
+        long published = songs.stream().filter(s -> PUBLISH_PUBLISHED.equals(s.getPublishStatus())).count();
+        long pending = songs.stream().filter(s -> REVIEW_PENDING.equals(s.getReviewStatus())).count();
+
+        Map<String, Object> stats = new LinkedHashMap<>();
+        stats.put("songTotal", songs.size());
+        stats.put("playTotal", playTotal);
+        stats.put("favoriteTotal", favoriteTotal);
+        stats.put("publishedTotal", published);
+        stats.put("pendingTotal", pending);
+        stats.put("followerTotal", singer.getFollowerCount() == null ? 0L : singer.getFollowerCount());
+
+        List<Map<String, Object>> rank = new ArrayList<>();
+        songs.stream()
+                .sorted(Comparator.comparingLong((MusicSong s) -> s.getPlayCount() == null ? 0 : s.getPlayCount()).reversed())
+                .limit(10)
+                .forEach(s -> {
+                    Map<String, Object> row = new LinkedHashMap<>();
+                    row.put("id", s.getId());
+                    row.put("title", s.getTitle());
+                    row.put("playCount", s.getPlayCount());
+                    row.put("favoriteCount", s.getFavoriteCount());
+                    row.put("reviewStatus", s.getReviewStatus());
+                    row.put("publishStatus", s.getPublishStatus());
+                    rank.add(row);
+                });
+
+        Map<String, Object> income = new LinkedHashMap<>();
+        income.put("available", false);
+        income.put("note", "收益结算（Settlement）尚未接入，本期只统计作品数据");
+
+        result.put("enrolled", true);
+        result.put("profile", singer);
+        result.put("stats", stats);
+        result.put("songRank", rank);
+        result.put("income", income);
+        return result;
+    }
+
+    /** 我的歌曲（CRE-03 列表）：按更新时间倒序，含审核 / 发布状态 */
+    public List<MusicSong> mySongs(Long userId) {
+        SingerInfo singer = requireSinger(userId);
+        return songsOf(singer.getId());
+    }
+
+    /** 开通音乐人身份：建歌手资料 + 升级 ARTIST 角色 */
+    @Transactional(rollbackFor = Exception.class)
+    public SingerInfo apply(Long userId, CreatorProfileRequest request) {
+        if (mySinger(userId) != null) {
+            throw new BizException("你已经开通了音乐人身份");
+        }
+        SingerInfo singer = buildSinger(null, userId, request);
+        singerMapper.insert(singer);
+        indexService.syncArtist(singer);
+        try {
+            userClient.upgradeToArtist(userId);
+        } catch (Exception e) {
+            // 歌手资料已经建好，不影响创作者中心使用；角色升级失败只记录，管理员可重试
+            log.warn("[创作者中心] 升级 ARTIST 角色失败 userId={}：{}", userId, e.getMessage());
+        }
+        log.info("[创作者中心] 用户 {} 开通音乐人身份 singerId={} 艺名={}", userId, singer.getId(), singer.getName());
+        return singer;
+    }
+
+    /** 维护自己的歌手资料 */
+    @Transactional(rollbackFor = Exception.class)
+    public SingerInfo updateProfile(Long userId, CreatorProfileRequest request) {
+        SingerInfo singer = requireSinger(userId);
+        SingerInfo updated = buildSinger(singer, userId, request);
+        singerMapper.updateById(updated);
+        indexService.syncArtist(singerMapper.selectById(singer.getId()));
+        return singerMapper.selectById(singer.getId());
+    }
+
+    /** 发布新歌（CRE-02）：歌手只能以自己的身份创建草稿，提交审核后由管理员审核发布 */
+    public MusicSong createSong(Long userId, SongSaveRequest request) {
+        SingerInfo singer = requireSinger(userId);
+        request.setArtistId(singer.getId());
+        // artistName 由歌手资料决定，避免前端伪造
+        MusicSong song = catalogAdminService.create(request);
+        log.info("[创作者中心] 歌手 {} 创建歌曲草稿 id={} title={}", singer.getName(), song.getId(), song.getTitle());
+        return song;
+    }
+
+    /** 编辑自己的歌曲（任何修改都会回到草稿态，需重新提交审核） */
+    public MusicSong updateSong(Long userId, Long songId, SongSaveRequest request) {
+        SingerInfo singer = requireSinger(userId);
+        MusicSong song = requireMySong(singer, songId);
+        request.setArtistId(singer.getId());
+        return catalogAdminService.update(song.getId(), request);
+    }
+
+    /** 提交审核 */
+    public MusicSong submitSong(Long userId, Long songId) {
+        SingerInfo singer = requireSinger(userId);
+        MusicSong song = requireMySong(singer, songId);
+        return catalogAdminService.submit(song.getId());
+    }
+
+    // ---------------------------------------------------------------- 私有方法
+
+    private List<MusicSong> songsOf(Long singerId) {
+        return songMapper.selectList(new LambdaQueryWrapper<MusicSong>()
+                .eq(MusicSong::getArtistId, singerId)
+                .orderByDesc(MusicSong::getUpdateTime)
+                .orderByDesc(MusicSong::getId));
+    }
+
+    private MusicSong requireMySong(SingerInfo singer, Long songId) {
+        MusicSong song = songMapper.selectById(songId);
+        if (song == null) {
+            throw BizException.of(ErrorCode.SONG_NOT_FOUND);
+        }
+        if (!singer.getId().equals(song.getArtistId())) {
+            throw new BizException("只能管理自己名下的歌曲");
+        }
+        return song;
+    }
+
+    private SingerInfo buildSinger(SingerInfo existing, Long userId, CreatorProfileRequest request) {
+        String name = request.getName().trim();
+        Long duplicate = singerMapper.selectCount(new LambdaQueryWrapper<SingerInfo>()
+                .eq(SingerInfo::getName, name)
+                .ne(existing != null, SingerInfo::getId, existing == null ? null : existing.getId()));
+        if (duplicate != null && duplicate > 0) {
+            throw BizException.of(ErrorCode.SINGER_NAME_DUPLICATE);
+        }
+        SingerInfo singer = existing == null ? new SingerInfo() : existing;
+        singer.setUserId(userId);
+        singer.setName(name);
+        singer.setRegion(trimToNull(request.getRegion()));
+        singer.setGenre(trimToNull(request.getGenre()));
+        singer.setBio(trimToNull(request.getBio()));
+        singer.setAvatarUrl(trimToNull(request.getAvatarUrl()));
+        singer.setCoverUrl(trimToNull(request.getCoverUrl()));
+        singer.setPinyin(trimToNull(request.getPinyin()));
+        singer.setInitials(trimToNull(request.getInitials()));
+        if (existing == null) {
+            singer.setStatus("ENABLED");
+            singer.setFollowerCount(0L);
+            singer.setSongCount(0);
+            singer.setAlbumCount(0);
+        }
+        return singer;
+    }
+
+    private String trimToNull(String value) {
+        return StringUtils.hasText(value) ? value.trim() : null;
+    }
+
+    /** 供后台审核时判断某歌手是否绑定用户（异步通知创作者等场景预留） */
+    public Long userIdOfSinger(Long singerId) {
+        SingerInfo singer = singerMapper.selectById(singerId);
+        return singer == null ? null : singer.getUserId();
+    }
+
+    /** 当前登录用户ID（controller 用，避免 controller 直接依赖 UserContext） */
+    public Long currentUserId() {
+        return UserContext.requireUserId();
+    }
+}

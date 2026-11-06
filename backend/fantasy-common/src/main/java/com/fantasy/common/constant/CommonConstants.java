@@ -20,6 +20,8 @@ public final class CommonConstants {
     public static final String HEADER_INTERNAL_KEY = "X-Internal-Key";
 
     public static final String ROLE_USER = "USER";
+    /** 歌手（音乐人）：本质是用户，多一个音乐人身份，可进入创作者中心 */
+    public static final String ROLE_ARTIST = "ARTIST";
     public static final String ROLE_ADMIN = "ADMIN";
 
     /** 用户状态 */

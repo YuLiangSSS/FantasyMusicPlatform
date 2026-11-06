@@ -127,6 +127,7 @@ public class CatalogIndexService {
         }
         ArtistVO vo = new ArtistVO();
         vo.setId(singer.getId());
+        vo.setUserId(singer.getUserId());
         vo.setName(singer.getName());
         vo.setAvatarUrl(singer.getAvatarUrl());
         vo.setCoverUrl(singer.getCoverUrl());

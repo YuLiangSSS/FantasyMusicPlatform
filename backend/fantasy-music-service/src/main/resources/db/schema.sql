@@ -13,6 +13,7 @@
 CREATE TABLE IF NOT EXISTS `cre_singer_info`
 (
     `id`             BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `user_id`        BIGINT UNSIGNED          DEFAULT NULL COMMENT '关联的用户ID（歌手即用户，可为空表示纯曲库歌手）',
     `name`           VARCHAR(80)     NOT NULL COMMENT '歌手名',
     `avatar_url`     VARCHAR(255)             DEFAULT NULL COMMENT '头像',
     `cover_url`      VARCHAR(255)             DEFAULT NULL COMMENT '主页封面',
@@ -29,6 +30,7 @@ CREATE TABLE IF NOT EXISTS `cre_singer_info`
     `update_time`    DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (`id`),
     UNIQUE KEY `uk_name` (`name`),
+    UNIQUE KEY `uk_user_id` (`user_id`),
     KEY `idx_genre` (`genre`)
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4
