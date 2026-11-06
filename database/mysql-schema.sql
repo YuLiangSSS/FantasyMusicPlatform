@@ -1,8 +1,8 @@
--- MySQL dump（mysqldump --no-data 等价物；本机无 mysql 客户端，由 JDBC SHOW CREATE TABLE 生成）
+-- MySQL dump 10.13  Distrib 8.4.13, for Linux (x86_64)
 --
 -- Host: localhost    Database: fantasy_music
 -- ------------------------------------------------------
--- Server version	8.0
+-- Server version	8.4.13
 
 /*!40101 SET @OLD_CHARACTER_SET_CLIENT=@@CHARACTER_SET_CLIENT */;
 /*!40101 SET @OLD_CHARACTER_SET_RESULTS=@@CHARACTER_SET_RESULTS */;
@@ -28,112 +28,126 @@ USE `fantasy_music`;
 --
 
 DROP TABLE IF EXISTS `cre_singer_info`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `cre_singer_info` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
-  `name` varchar(80) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '歌手名',
-  `avatar_url` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '头像',
-  `cover_url` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '主页封面',
-  `bio` varchar(1000) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '简介（扩展资料）',
-  `genre` varchar(40) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '主要曲风',
-  `region` varchar(40) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '地区',
-  `follower_count` bigint unsigned NOT NULL DEFAULT '0' COMMENT '关注数',
-  `song_count` int NOT NULL DEFAULT '0' COMMENT '作品数',
-  `album_count` int NOT NULL DEFAULT '0' COMMENT '专辑数',
-  `pinyin` varchar(120) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '全拼（检索用）',
-  `initials` varchar(40) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '首字母（检索用）',
+  `name` varchar(80) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '???',
+  `avatar_url` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '??',
+  `cover_url` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '????',
+  `bio` varchar(1000) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '????????',
+  `genre` varchar(40) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '????',
+  `region` varchar(40) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '??',
+  `follower_count` bigint unsigned NOT NULL DEFAULT '0' COMMENT '???',
+  `song_count` int NOT NULL DEFAULT '0' COMMENT '???',
+  `album_count` int NOT NULL DEFAULT '0' COMMENT '???',
+  `pinyin` varchar(120) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '???????',
+  `initials` varchar(40) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '????????',
   `status` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'ENABLED' COMMENT 'ENABLED/DISABLED',
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_name` (`name`),
   KEY `idx_genre` (`genre`)
-) ENGINE=InnoDB AUTO_INCREMENT=20 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='歌手扩展资料';
+) ENGINE=InnoDB AUTO_INCREMENT=20 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='??????';
+/*!40101 SET character_set_client = @saved_cs_client */;
 
 --
 -- Table structure for table `music_album`
 --
 
 DROP TABLE IF EXISTS `music_album`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `music_album` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
-  `name` varchar(120) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '专辑名',
-  `artist_id` bigint unsigned DEFAULT NULL COMMENT '歌手ID（cre_singer_info.id）',
-  `cover_url` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '封面',
-  `release_date` date DEFAULT NULL COMMENT '发行日期',
-  `description` varchar(500) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '简介',
+  `name` varchar(120) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '???',
+  `artist_id` bigint unsigned DEFAULT NULL COMMENT '??ID?cre_singer_info.id?',
+  `cover_url` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '??',
+  `release_date` date DEFAULT NULL COMMENT '????',
+  `description` varchar(500) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '??',
   `publish_status` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'DRAFT' COMMENT 'DRAFT/PUBLISHED/UNPUBLISHED',
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `idx_artist` (`artist_id`),
   KEY `idx_status` (`publish_status`)
-) ENGINE=InnoDB AUTO_INCREMENT=22 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='专辑';
+) ENGINE=InnoDB AUTO_INCREMENT=22 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='??';
+/*!40101 SET character_set_client = @saved_cs_client */;
 
 --
 -- Table structure for table `music_category`
 --
 
 DROP TABLE IF EXISTS `music_category`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `music_category` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
-  `name` varchar(40) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '分类名（如 流行/说唱/国风）',
-  `parent_id` bigint unsigned DEFAULT NULL COMMENT '父分类，NULL 表示一级',
-  `level` tinyint NOT NULL DEFAULT '1' COMMENT '层级：1/2/3',
-  `sort_no` int NOT NULL DEFAULT '0' COMMENT '排序',
+  `name` varchar(40) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '????? ??/??/???',
+  `parent_id` bigint unsigned DEFAULT NULL COMMENT '????NULL ????',
+  `level` tinyint NOT NULL DEFAULT '1' COMMENT '???1/2/3',
+  `sort_no` int NOT NULL DEFAULT '0' COMMENT '??',
   `status` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'ENABLED' COMMENT 'ENABLED/DISABLED',
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_parent_name` (`parent_id`,`name`),
   KEY `idx_parent` (`parent_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=9 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='曲风分类';
+) ENGINE=InnoDB AUTO_INCREMENT=9 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='????';
+/*!40101 SET character_set_client = @saved_cs_client */;
 
 --
 -- Table structure for table `music_lyric`
 --
 
 DROP TABLE IF EXISTS `music_lyric`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `music_lyric` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
-  `song_id` bigint unsigned NOT NULL COMMENT '歌曲ID',
-  `content` mediumtext COLLATE utf8mb4_unicode_ci COMMENT 'LRC 文本',
+  `song_id` bigint unsigned NOT NULL COMMENT '??ID',
+  `content` mediumtext COLLATE utf8mb4_unicode_ci COMMENT 'LRC ??',
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_song` (`song_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=67 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='歌词';
+) ENGINE=InnoDB AUTO_INCREMENT=65 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='??';
+/*!40101 SET character_set_client = @saved_cs_client */;
 
 --
 -- Table structure for table `music_song`
 --
 
 DROP TABLE IF EXISTS `music_song`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `music_song` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
-  `title` varchar(120) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '歌名',
-  `subtitle` varchar(120) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '副标题',
-  `artist_id` bigint unsigned DEFAULT NULL COMMENT '歌手ID',
-  `artist_name` varchar(80) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '歌手名（冗余，便于检索）',
-  `album_id` bigint unsigned DEFAULT NULL COMMENT '专辑ID',
-  `album_name` varchar(120) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '专辑名（冗余）',
-  `category_id` bigint unsigned DEFAULT NULL COMMENT '曲风分类ID（music_category.id）',
-  `genre` varchar(40) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '曲风名（与 Redis 索引一致）',
-  `cover_url` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '封面',
-  `audio_url` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '音频地址',
-  `duration` int NOT NULL DEFAULT '0' COMMENT '时长（秒）',
-  `release_date` date DEFAULT NULL COMMENT '发行日期',
-  `play_count` bigint unsigned NOT NULL DEFAULT '0' COMMENT '播放量',
-  `favorite_count` bigint unsigned NOT NULL DEFAULT '0' COMMENT '收藏数',
-  `vip_only` tinyint(1) NOT NULL DEFAULT '0' COMMENT 'VIP 专属（发布后写入 Redis 的 SongVO.vipOnly）',
-  `track_no` int NOT NULL DEFAULT '1' COMMENT '专辑内序号',
-  `pinyin` varchar(160) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '歌名全拼（检索）',
-  `initials` varchar(60) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '歌名首字母（检索）',
-  `has_lyric` tinyint(1) NOT NULL DEFAULT '1' COMMENT '是否有歌词',
+  `title` varchar(120) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '??',
+  `subtitle` varchar(120) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '???',
+  `artist_id` bigint unsigned DEFAULT NULL COMMENT '??ID',
+  `artist_name` varchar(80) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '????????????',
+  `album_id` bigint unsigned DEFAULT NULL COMMENT '??ID',
+  `album_name` varchar(120) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '???????',
+  `category_id` bigint unsigned DEFAULT NULL COMMENT '????ID?music_category.id?',
+  `genre` varchar(40) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '????? Redis ?????',
+  `cover_url` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '??',
+  `audio_url` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '????',
+  `duration` int NOT NULL DEFAULT '0' COMMENT '?????',
+  `release_date` date DEFAULT NULL COMMENT '????',
+  `play_count` bigint unsigned NOT NULL DEFAULT '0' COMMENT '???',
+  `favorite_count` bigint unsigned NOT NULL DEFAULT '0' COMMENT '???',
+  `vip_only` tinyint(1) NOT NULL DEFAULT '0' COMMENT 'VIP ???????? Redis ? SongVO.vipOnly?',
+  `track_no` int NOT NULL DEFAULT '1' COMMENT '?????',
+  `pinyin` varchar(160) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '????????',
+  `initials` varchar(60) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '?????????',
+  `has_lyric` tinyint(1) NOT NULL DEFAULT '1' COMMENT '?????',
   `review_status` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'DRAFT' COMMENT 'DRAFT/PENDING/APPROVED/REJECTED',
   `publish_status` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'DRAFT' COMMENT 'DRAFT/PUBLISHED/UNPUBLISHED',
-  `audit_remark` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '最近一次审核意见',
-  `create_by` bigint unsigned DEFAULT NULL COMMENT '创建人',
-  `update_by` bigint unsigned DEFAULT NULL COMMENT '最后修改人',
+  `audit_remark` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '????????',
+  `create_by` bigint unsigned DEFAULT NULL COMMENT '???',
+  `update_by` bigint unsigned DEFAULT NULL COMMENT '?????',
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
@@ -141,65 +155,91 @@ CREATE TABLE `music_song` (
   KEY `idx_artist` (`artist_id`),
   KEY `idx_album` (`album_id`),
   KEY `idx_category` (`category_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=72 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='歌曲（含审核/发布状态）';
+) ENGINE=InnoDB AUTO_INCREMENT=70 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='??????/?????';
+/*!40101 SET character_set_client = @saved_cs_client */;
 
 --
 -- Table structure for table `music_song_audit`
 --
 
 DROP TABLE IF EXISTS `music_song_audit`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `music_song_audit` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
-  `song_id` bigint unsigned NOT NULL COMMENT '歌曲ID',
+  `song_id` bigint unsigned NOT NULL COMMENT '??ID',
   `action` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'SUBMIT/APPROVE/REJECT/PUBLISH/UNPUBLISH',
   `from_review_status` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `to_review_status` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `from_publish_status` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `to_publish_status` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `operator_id` bigint unsigned DEFAULT NULL COMMENT '操作人',
-  `operator_name` varchar(80) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '操作人用户名',
-  `remark` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '备注/驳回理由',
+  `operator_id` bigint unsigned DEFAULT NULL COMMENT '???',
+  `operator_name` varchar(80) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '??????',
+  `remark` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '??/????',
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `idx_song_time` (`song_id`,`create_time`),
   KEY `idx_action` (`action`)
-) ENGINE=InnoDB AUTO_INCREMENT=13 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='曲库审核/发布记录';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='????/????';
+/*!40101 SET character_set_client = @saved_cs_client */;
 
 --
 -- Table structure for table `music_song_tag`
 --
 
 DROP TABLE IF EXISTS `music_song_tag`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `music_song_tag` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
-  `song_id` bigint unsigned NOT NULL COMMENT '歌曲ID',
-  `tag_name` varchar(30) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '标签名',
+  `song_id` bigint unsigned NOT NULL COMMENT '??ID',
+  `tag_name` varchar(30) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '???',
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_song_tag` (`song_id`,`tag_name`),
   KEY `idx_tag` (`tag_name`)
-) ENGINE=InnoDB AUTO_INCREMENT=219 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='歌曲标签';
+) ENGINE=InnoDB AUTO_INCREMENT=215 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='????';
+/*!40101 SET character_set_client = @saved_cs_client */;
 
 --
 -- Table structure for table `pl_playlist_favorite`
 --
 
 DROP TABLE IF EXISTS `pl_playlist_favorite`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `pl_playlist_favorite` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
-  `user_id` bigint unsigned NOT NULL COMMENT '收藏人ID',
-  `playlist_id` bigint unsigned NOT NULL COMMENT '被收藏歌单ID',
+  `user_id` bigint unsigned NOT NULL COMMENT '???ID',
+  `playlist_id` bigint unsigned NOT NULL COMMENT '?????ID',
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_user_playlist` (`user_id`,`playlist_id`),
   KEY `idx_playlist` (`playlist_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=3 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='歌单收藏关系';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='??????';
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `schema_migrations`
+--
+
+DROP TABLE IF EXISTS `schema_migrations`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `schema_migrations` (
+  `version` varchar(190) NOT NULL,
+  `applied_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`version`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='????????????scripts/apply-migrations.ps1 ???';
+/*!40101 SET character_set_client = @saved_cs_client */;
 
 --
 -- Table structure for table `t_appeal`
 --
 
 DROP TABLE IF EXISTS `t_appeal`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `t_appeal` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `user_id` bigint unsigned NOT NULL COMMENT '申诉用户ID',
@@ -216,12 +256,15 @@ CREATE TABLE `t_appeal` (
   KEY `idx_user` (`user_id`),
   KEY `idx_status_time` (`status`,`create_time`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='封禁申诉表';
+/*!40101 SET character_set_client = @saved_cs_client */;
 
 --
 -- Table structure for table `t_audit_log`
 --
 
 DROP TABLE IF EXISTS `t_audit_log`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `t_audit_log` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `operator_id` bigint unsigned DEFAULT NULL COMMENT '操作人用户ID',
@@ -236,12 +279,15 @@ CREATE TABLE `t_audit_log` (
   KEY `idx_operator_time` (`operator_id`,`create_time`),
   KEY `idx_action_time` (`action`,`create_time`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='后台操作审计日志表';
+/*!40101 SET character_set_client = @saved_cs_client */;
 
 --
 -- Table structure for table `t_coin_order`
 --
 
 DROP TABLE IF EXISTS `t_coin_order`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `t_coin_order` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `order_no` varchar(40) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '订单号（COIN 前缀=充值，WD 前缀=提现）',
@@ -257,13 +303,16 @@ CREATE TABLE `t_coin_order` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_order_no` (`order_no`),
   KEY `idx_user_time` (`user_id`,`create_time`)
-) ENGINE=InnoDB AUTO_INCREMENT=3 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='星币充值/提现订单';
+) ENGINE=InnoDB AUTO_INCREMENT=9 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='星币充值/提现订单';
+/*!40101 SET character_set_client = @saved_cs_client */;
 
 --
 -- Table structure for table `t_comment`
 --
 
 DROP TABLE IF EXISTS `t_comment`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `t_comment` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `song_id` bigint unsigned NOT NULL COMMENT '歌曲ID',
@@ -277,13 +326,16 @@ CREATE TABLE `t_comment` (
   PRIMARY KEY (`id`),
   KEY `idx_song_root_time` (`song_id`,`root_id`,`create_time`),
   KEY `idx_user` (`user_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=10 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='歌曲评论/论坛';
+) ENGINE=InnoDB AUTO_INCREMENT=39 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='歌曲评论/论坛';
+/*!40101 SET character_set_client = @saved_cs_client */;
 
 --
 -- Table structure for table `t_comment_like`
 --
 
 DROP TABLE IF EXISTS `t_comment_like`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `t_comment_like` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `comment_id` bigint unsigned NOT NULL COMMENT '评论ID',
@@ -292,13 +344,16 @@ CREATE TABLE `t_comment_like` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_comment_user` (`comment_id`,`user_id`),
   KEY `idx_user` (`user_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=4 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='评论点赞';
+) ENGINE=InnoDB AUTO_INCREMENT=22 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='评论点赞';
+/*!40101 SET character_set_client = @saved_cs_client */;
 
 --
 -- Table structure for table `t_favorite`
 --
 
 DROP TABLE IF EXISTS `t_favorite`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `t_favorite` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `user_id` bigint unsigned NOT NULL COMMENT '用户ID',
@@ -307,13 +362,16 @@ CREATE TABLE `t_favorite` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_user_song` (`user_id`,`song_id`),
   KEY `idx_song` (`song_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=13 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='收藏表';
+) ENGINE=InnoDB AUTO_INCREMENT=58 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='收藏表';
+/*!40101 SET character_set_client = @saved_cs_client */;
 
 --
 -- Table structure for table `t_notification`
 --
 
 DROP TABLE IF EXISTS `t_notification`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `t_notification` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `receiver_id` bigint unsigned NOT NULL COMMENT '接收人ID',
@@ -333,13 +391,16 @@ CREATE TABLE `t_notification` (
   KEY `idx_receiver_cat_time` (`receiver_id`,`category`,`create_time`),
   KEY `idx_receiver_read` (`receiver_id`,`is_read`),
   KEY `idx_type_biz` (`type`,`biz_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='站内消息通知';
+) ENGINE=InnoDB AUTO_INCREMENT=15 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='站内消息通知';
+/*!40101 SET character_set_client = @saved_cs_client */;
 
 --
 -- Table structure for table `t_play_download_record`
 --
 
 DROP TABLE IF EXISTS `t_play_download_record`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `t_play_download_record` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `user_id` bigint unsigned NOT NULL COMMENT '用户ID',
@@ -351,12 +412,15 @@ CREATE TABLE `t_play_download_record` (
   UNIQUE KEY `uk_user_song` (`user_id`,`song_id`),
   KEY `idx_expire` (`expire_time`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='歌曲下载记录表';
+/*!40101 SET character_set_client = @saved_cs_client */;
 
 --
 -- Table structure for table `t_play_history`
 --
 
 DROP TABLE IF EXISTS `t_play_history`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `t_play_history` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `user_id` bigint unsigned NOT NULL COMMENT '用户ID',
@@ -368,13 +432,16 @@ CREATE TABLE `t_play_history` (
   PRIMARY KEY (`id`),
   KEY `idx_user_song` (`user_id`,`song_id`),
   KEY `idx_user_time` (`user_id`,`create_time`)
-) ENGINE=InnoDB AUTO_INCREMENT=31 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='播放行为记录表';
+) ENGINE=InnoDB AUTO_INCREMENT=43 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='播放行为记录表';
+/*!40101 SET character_set_client = @saved_cs_client */;
 
 --
 -- Table structure for table `t_play_progress`
 --
 
 DROP TABLE IF EXISTS `t_play_progress`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `t_play_progress` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `user_id` bigint unsigned NOT NULL COMMENT '用户ID',
@@ -386,13 +453,16 @@ CREATE TABLE `t_play_progress` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_user_song` (`user_id`,`song_id`),
   KEY `idx_user_time` (`user_id`,`update_time`)
-) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='播放进度持久化表';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='播放进度持久化表';
+/*!40101 SET character_set_client = @saved_cs_client */;
 
 --
 -- Table structure for table `t_playlist`
 --
 
 DROP TABLE IF EXISTS `t_playlist`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `t_playlist` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `user_id` bigint unsigned NOT NULL COMMENT '创建者ID',
@@ -402,18 +472,21 @@ CREATE TABLE `t_playlist` (
   `is_public` tinyint(1) NOT NULL DEFAULT '1' COMMENT '是否公开',
   `play_count` bigint unsigned NOT NULL DEFAULT '0' COMMENT '播放次数',
   `song_count` int NOT NULL DEFAULT '0' COMMENT '歌曲数',
-  `favorite_count` bigint unsigned NOT NULL DEFAULT '0' COMMENT '收藏数（冗余计数，明细见 pl_playlist_favorite）',
+  `favorite_count` bigint unsigned NOT NULL DEFAULT '0' COMMENT '???????????? pl_playlist_favorite?',
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `idx_user` (`user_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=13 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='歌单表';
+) ENGINE=InnoDB AUTO_INCREMENT=15 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='歌单表';
+/*!40101 SET character_set_client = @saved_cs_client */;
 
 --
 -- Table structure for table `t_playlist_song`
 --
 
 DROP TABLE IF EXISTS `t_playlist_song`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `t_playlist_song` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `playlist_id` bigint unsigned NOT NULL COMMENT '歌单ID',
@@ -424,13 +497,16 @@ CREATE TABLE `t_playlist_song` (
   UNIQUE KEY `uk_playlist_song` (`playlist_id`,`song_id`),
   KEY `idx_song` (`song_id`),
   CONSTRAINT `fk_playlist_song_playlist` FOREIGN KEY (`playlist_id`) REFERENCES `t_playlist` (`id`) ON DELETE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=37 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='歌单歌曲关联表';
+) ENGINE=InnoDB AUTO_INCREMENT=49 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='歌单歌曲关联表';
+/*!40101 SET character_set_client = @saved_cs_client */;
 
 --
 -- Table structure for table `t_sign_in_record`
 --
 
 DROP TABLE IF EXISTS `t_sign_in_record`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `t_sign_in_record` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `user_id` bigint unsigned NOT NULL COMMENT '用户ID',
@@ -442,12 +518,15 @@ CREATE TABLE `t_sign_in_record` (
   UNIQUE KEY `uk_user_date` (`user_id`,`sign_date`),
   KEY `idx_user_time` (`user_id`,`create_time`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='每日签到记录表';
+/*!40101 SET character_set_client = @saved_cs_client */;
 
 --
 -- Table structure for table `t_social_message`
 --
 
 DROP TABLE IF EXISTS `t_social_message`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `t_social_message` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `from_id` bigint unsigned NOT NULL COMMENT '发送者',
@@ -459,17 +538,21 @@ CREATE TABLE `t_social_message` (
   KEY `idx_conv` (`from_id`,`to_id`,`id`),
   KEY `idx_to_read` (`to_id`,`read_flag`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='用户私信';
+/*!40101 SET character_set_client = @saved_cs_client */;
 
 --
 -- Table structure for table `t_user`
 --
 
 DROP TABLE IF EXISTS `t_user`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `t_user` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '用户ID',
-  `user_no` varchar(12) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '对外用户ID（注册时自动生成的 8 位数字，可搜索）',
+  `user_no` varchar(12) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '????ID????????? 8 ????????',
   `username` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '用户名',
   `password` varchar(100) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'BCrypt 密码',
+  `password_set` tinyint(1) NOT NULL DEFAULT '1' COMMENT '????????????/?????????? 0????????????',
   `nickname` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '昵称',
   `avatar_url` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '头像',
   `signature` varchar(200) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '个性签名',
@@ -492,13 +575,16 @@ CREATE TABLE `t_user` (
   UNIQUE KEY `uk_email` (`email`),
   UNIQUE KEY `uk_phone` (`phone`),
   UNIQUE KEY `uk_user_no` (`user_no`)
-) ENGINE=InnoDB AUTO_INCREMENT=17 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='用户表';
+) ENGINE=InnoDB AUTO_INCREMENT=64 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='用户表';
+/*!40101 SET character_set_client = @saved_cs_client */;
 
 --
 -- Table structure for table `t_user_dislike`
 --
 
 DROP TABLE IF EXISTS `t_user_dislike`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `t_user_dislike` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `user_id` bigint unsigned NOT NULL COMMENT '用户ID',
@@ -509,12 +595,15 @@ CREATE TABLE `t_user_dislike` (
   UNIQUE KEY `uk_user_song` (`user_id`,`song_id`),
   KEY `idx_user_artist_time` (`user_id`,`artist_id`,`create_time`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='用户负反馈（不感兴趣）表';
+/*!40101 SET character_set_client = @saved_cs_client */;
 
 --
 -- Table structure for table `t_user_follow`
 --
 
 DROP TABLE IF EXISTS `t_user_follow`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `t_user_follow` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `user_id` bigint unsigned NOT NULL COMMENT '关注者',
@@ -524,12 +613,15 @@ CREATE TABLE `t_user_follow` (
   UNIQUE KEY `uk_follow` (`user_id`,`target_id`),
   KEY `idx_target` (`target_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='用户关注关系';
+/*!40101 SET character_set_client = @saved_cs_client */;
 
 --
 -- Table structure for table `t_user_settings`
 --
 
 DROP TABLE IF EXISTS `t_user_settings`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `t_user_settings` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `user_id` bigint unsigned NOT NULL,
@@ -542,13 +634,16 @@ CREATE TABLE `t_user_settings` (
   `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_user` (`user_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='用户设置表';
+) ENGINE=InnoDB AUTO_INCREMENT=2 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='用户设置表';
+/*!40101 SET character_set_client = @saved_cs_client */;
 
 --
 -- Table structure for table `t_user_third_account`
 --
 
 DROP TABLE IF EXISTS `t_user_third_account`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `t_user_third_account` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `user_id` bigint unsigned NOT NULL COMMENT '用户ID',
@@ -563,12 +658,15 @@ CREATE TABLE `t_user_third_account` (
   UNIQUE KEY `uk_user_channel_account` (`user_id`,`channel`,`account_no`),
   KEY `idx_user` (`user_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='第三方收款账户绑定表';
+/*!40101 SET character_set_client = @saved_cs_client */;
 
 --
 -- Table structure for table `t_vip_order`
 --
 
 DROP TABLE IF EXISTS `t_vip_order`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `t_vip_order` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `order_no` varchar(40) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '订单号',
@@ -581,28 +679,35 @@ CREATE TABLE `t_vip_order` (
   `pay_method` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT 'MOCK',
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `pay_time` datetime DEFAULT NULL,
+  `trade_no` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '?????????? trade_no / ?? transaction_id?',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_order_no` (`order_no`),
   KEY `idx_user_time` (`user_id`,`create_time`)
-) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='VIP 订单表';
+) ENGINE=InnoDB AUTO_INCREMENT=28 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='VIP 订单表';
+/*!40101 SET character_set_client = @saved_cs_client */;
 
 --
 -- Table structure for table `t_wallet`
 --
 
 DROP TABLE IF EXISTS `t_wallet`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `t_wallet` (
   `user_id` bigint unsigned NOT NULL COMMENT '用户ID',
   `balance` bigint NOT NULL DEFAULT '0' COMMENT '星币余额',
   `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`user_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='星币钱包';
+/*!40101 SET character_set_client = @saved_cs_client */;
 
 --
 -- Table structure for table `t_wallet_tx`
 --
 
 DROP TABLE IF EXISTS `t_wallet_tx`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `t_wallet_tx` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `user_id` bigint unsigned NOT NULL COMMENT '用户ID',
@@ -614,8 +719,12 @@ CREATE TABLE `t_wallet_tx` (
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `idx_user_time` (`user_id`,`create_time`)
-) ENGINE=InnoDB AUTO_INCREMENT=2 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='星币流水';
+) ENGINE=InnoDB AUTO_INCREMENT=8 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='星币流水';
+/*!40101 SET character_set_client = @saved_cs_client */;
 
+--
+-- Dumping routines for database 'fantasy_music'
+--
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;
 
 /*!40101 SET SQL_MODE=@OLD_SQL_MODE */;
@@ -626,4 +735,4 @@ CREATE TABLE `t_wallet_tx` (
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 
--- Dump completed
+-- Dump completed on 2026-11-06  2:07:32

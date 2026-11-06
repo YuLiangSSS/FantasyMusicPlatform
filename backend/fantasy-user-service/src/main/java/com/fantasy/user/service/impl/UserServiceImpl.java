@@ -106,6 +106,7 @@ public class UserServiceImpl implements UserService {
         user.setUsername(username);
         user.setUserNo(generateUserNo());
         user.setPassword(passwordEncoder.encode(request.getPassword()));
+        user.setPasswordSet(1);
         user.setNickname(StringUtils.hasText(request.getNickname()) ? request.getNickname().trim() : username);
         user.setEmail(email);
         user.setPhone(phone);
@@ -168,6 +169,7 @@ public class UserServiceImpl implements UserService {
         User update = new User();
         update.setId(user.getId());
         update.setPassword(passwordEncoder.encode(request.getNewPassword()));
+        update.setPasswordSet(1);
         userMapper.updateById(update);
         log.info("[找回密码] userId={} 邮箱验证码校验通过，密码已重置", user.getId());
     }
@@ -369,12 +371,23 @@ public class UserServiceImpl implements UserService {
         if (user == null) {
             throw BizException.of(ErrorCode.USER_NOT_FOUND);
         }
-        if (!passwordEncoder.matches(request.getOldPassword(), user.getPassword())) {
-            throw BizException.of(ErrorCode.OLD_PASSWORD_ERROR);
+        // 短信/邮箱验证码自动建号的账号从来没设置过密码（password 列只是随机占位），
+        // 这类账号第一次设置密码不应该要求「原密码」——否则用户被永久卡住
+        boolean passwordSet = user.getPasswordSet() == null
+                ? StringUtils.hasText(user.getPassword())
+                : user.getPasswordSet() == 1;
+        if (passwordSet) {
+            if (!StringUtils.hasText(request.getOldPassword())) {
+                throw new BizException("请输入原密码");
+            }
+            if (!passwordEncoder.matches(request.getOldPassword(), user.getPassword())) {
+                throw BizException.of(ErrorCode.OLD_PASSWORD_ERROR);
+            }
         }
         User update = new User();
         update.setId(userId);
         update.setPassword(passwordEncoder.encode(request.getNewPassword()));
+        update.setPasswordSet(1);
         userMapper.updateById(update);
     }
 
@@ -474,7 +487,11 @@ public class UserServiceImpl implements UserService {
     private UserVO toVO(User user, boolean self) {
         UserVO vo = new UserVO();
         BeanUtils.copyProperties(user, vo);
-        vo.setHasPassword(StringUtils.hasText(user.getPassword()));
+        // 以 password_set 为准：验证码建号的账号虽然有一个随机 BCrypt 占位密码，但用户从未设置过，
+        // 前端据此展示「设置登录密码」而不是「修改登录密码」
+        vo.setHasPassword(user.getPasswordSet() == null
+                ? StringUtils.hasText(user.getPassword())
+                : user.getPasswordSet() == 1);
         if (!self) {
             vo.setEmail(maskEmail(user.getEmail()));
             vo.setPhone(maskPhone(user.getPhone()));
@@ -533,8 +550,10 @@ public class UserServiceImpl implements UserService {
         User user = new User();
         user.setUsername(uniquePhoneUsername(phone));
         user.setUserNo(generateUserNo());
-        // 短信登录账号不暴露密码，写入随机 BCrypt 值，后续可通过「隐私与安全」重置
+        // 短信登录账号不暴露密码，写入随机 BCrypt 值；password_set=0 表示用户从未设置过密码，
+        // 「隐私与安全」页可以直接设置（不需要原密码）
         user.setPassword(passwordEncoder.encode(UUID.randomUUID().toString()));
+        user.setPasswordSet(0);
         user.setNickname(StringUtils.hasText(nickname)
                 ? nickname.trim()
                 : "星友" + phone.substring(phone.length() - 4));
@@ -601,8 +620,9 @@ public class UserServiceImpl implements UserService {
         User user = new User();
         user.setUsername(uniqueEmailUsername(email));
         user.setUserNo(generateUserNo());
-        // 邮箱登录账号不暴露密码，写入随机 BCrypt 值，后续可通过「隐私与安全」重置
+        // 邮箱登录账号不暴露密码，写入随机 BCrypt 值；password_set=0 表示从未设置过密码
         user.setPassword(passwordEncoder.encode(UUID.randomUUID().toString()));
+        user.setPasswordSet(0);
         user.setNickname(StringUtils.hasText(nickname) ? nickname.trim() : defaultEmailNickname(email));
         user.setEmail(email);
         user.setGender("UNKNOWN");

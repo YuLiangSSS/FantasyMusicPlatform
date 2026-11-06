@@ -175,5 +175,6 @@ mysql -uroot -p fantasy_music < database/migrations/20261031-vip-order-trade-no.
 | `20261102-svc02-catalog.sql` | 新增曲库后台 7 张表：`cre_singer_info`、`music_category`、`music_album`、`music_song`（含 `review_status` / `publish_status`）、`music_lyric`、`music_song_tag`、`music_song_audit`。music-service 首次启动会自动把 `catalog.json` 的 69 首演示曲库导入（APPROVED + PUBLISHED） | SVC-02 曲库内容服务 |
 | `20261103-user-no.sql` | `t_user` 增加 `user_no`（对外 8 位数字用户 ID，唯一索引 `uk_user_no`），存量用户按「10000000 + id」补号 | 按 ID / 用户名搜人 |
 | `20261104-svc02-vip-only.sql` | `music_song` 增加 `vip_only`（VIP 专属），纳入发布时的 Redis 索引同步；存量 4 首由 music-service 启动时按 `catalog.json` 的 `vipOnly` 自动回填 | SVC-02 曲库内容服务 |
+| `20261105-password-set.sql` | `t_user` 增加 `password_set`（是否设置过登录密码）：短信/邮箱验证码**自动建号**为 0，此时「隐私与安全」允许免原密码设置一次密码；存量只按 `username = 'u' + phone` 保守回填，邮箱建号的存量账号用「忘记密码」重置或按用户名单独标记 | 账户与鉴权 |
 
 执行完再更新中央建库脚本：`scripts\export-db.ps1 -SchemaOnly`（本机 DB 要先同步执行同一份迁移）。

@@ -28,6 +28,12 @@ public class User implements Serializable {
 
     private String password;
 
+    /**
+     * 是否设置过登录密码：1=设置过，0=短信/邮箱验证码自动建号（密码列只是随机占位）。
+     * <p>为 0 时「隐私与安全」页允许免原密码直接设置密码；前端根据 UserVO.hasPassword 展示。</p>
+     */
+    private Integer passwordSet;
+
     private String nickname;
 
     private String avatarUrl;

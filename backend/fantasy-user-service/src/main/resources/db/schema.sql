@@ -5,6 +5,7 @@ CREATE TABLE IF NOT EXISTS `t_user`
     `user_no`              VARCHAR(12)              DEFAULT NULL COMMENT '对外用户ID（注册时自动生成的 8 位数字，可搜索）',
     `username`             VARCHAR(32)     NOT NULL COMMENT '用户名',
     `password`             VARCHAR(100)    NOT NULL COMMENT 'BCrypt 密码',
+    `password_set`         TINYINT(1)      NOT NULL DEFAULT 1 COMMENT '是否设置过登录密码：短信/邮箱验证码自动建号为 0（此时改密不需要原密码）',
     `nickname`             VARCHAR(32)     NOT NULL COMMENT '昵称',
     `avatar_url`           VARCHAR(255)             DEFAULT NULL COMMENT '头像',
     `signature`            VARCHAR(200)             DEFAULT NULL COMMENT '个性签名',
