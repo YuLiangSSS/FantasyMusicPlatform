@@ -277,7 +277,12 @@ scripts\reset-db.ps1 -Mode Full    # 清空 MySQL + Redis 并恢复演示数据�
 scripts\reset-db.ps1 -Mode Vip     # VIP 过期时只刷新 vip_member / internal_test，不清空数据
 scripts\reset-db.ps1 -Mode Redis   # 只清空 Redis 并重新导入曲库索引
 scripts\export-db.ps1              # 重置前备份 MySQL（结构 + 数据）
+scripts\apply-migrations.ps1       # 结构升级：执行 database/migrations 里尚未执行的迁移（幂等，可重复跑）
 ```
+
+> 拉取到别人新增的字段/表后，先跑一次 `scripts\apply-migrations.ps1` 再启动服务；
+> `spring.sql.init` 的 `CREATE TABLE IF NOT EXISTS` 不会给已有表补列，否则会报
+> `Unknown column 'xxx' in 'field list'`。
 
 详细说明、Docker 数据卷注意事项和还原命令见 `database/README.md`。
 

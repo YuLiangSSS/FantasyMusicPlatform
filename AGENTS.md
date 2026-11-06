@@ -78,6 +78,7 @@ git pull --rebase origin <当前分支>     # 本项目默认 master
 如果改的是已有表，必须额外提供升级路径：
 
 - 推荐：在 `database/migrations/` 下新增一次性迁移 SQL，并在 `database/README.md` 写明执行顺序；
+  本机用 `scripts\apply-migrations.ps1` 按序执行（自动记录到 `schema_migrations`，可重复跑）；
 - 或者：明确告知用户先 `scripts\export-db.ps1` 备份，再执行 `scripts\reset-db.ps1 -Mode Full` 重建；
 - **不能只改 `schema.sql` 就认为现有数据库会更新。**
 

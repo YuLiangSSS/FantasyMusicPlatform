@@ -138,7 +138,21 @@ Redis 不需要备份：它保存的是可重建的曲库索引和缓存；需�
 ## 七、结构变更（migrations）
 
 `CREATE TABLE IF NOT EXISTS` 只会建「不存在的表」，**给已有表加字段/索引它不会做任何事**，
-所以每次改结构都要同时提供一次性迁移脚本，按文件名顺序人工执行：
+所以每次改结构都要同时提供一次性迁移脚本。
+
+本机推荐用脚本按文件名顺序执行（自动记录到 `schema_migrations`，可重复执行、不会重复跑同一份）：
+
+```powershell
+scripts\apply-migrations.ps1              # 执行所有未执行的迁移
+scripts\apply-migrations.ps1 -DryRun      # 只列出待执行项
+scripts\apply-migrations.ps1 -Force       # 忽略记录全部重跑
+```
+
+> 迁移脚本未必幂等（例如 `20261103-user-no.sql` 是 `ALTER TABLE ... ADD COLUMN`，跑第二遍会报错），
+> 本机请统一用 `apply-migrations.ps1`，不要手工 `mysql < xxx.sql`。
+> 脚本只做结构升级、不动业务数据；执行前建议先 `scripts\export-db.ps1` 备份。
+
+服务器上手工执行（先备份，按文件名顺序执行尚未执行过的）：
 
 ```bash
 # 服务器上（先备份）
