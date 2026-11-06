@@ -223,3 +223,55 @@ CREATE TABLE IF NOT EXISTS `t_social_message`
     KEY `idx_conv` (`from_id`, `to_id`, `id`),
     KEY `idx_to_read` (`to_id`, `read_flag`)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT ='用户私信';
+
+-- ============================================================
+-- 一起听歌房间
+-- 规则：
+--   * 房主创建房间，拿到 6 位房间号，可邀请好友（互关）加入
+--   * 房主负责换歌 / 播放暂停，并每 5 秒上报进度
+--   * 成员进度 = position_sec + （playing 时）now - state_time
+--   * 成员加入 / 离开写 t_listen_room_event，房间页轮询后提示「XXX 加入了房间」
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS `t_listen_room`
+(
+    `id`           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `room_no`      VARCHAR(8)      NOT NULL COMMENT '房间号（6 位数字，可分享）',
+    `owner_id`     BIGINT UNSIGNED NOT NULL COMMENT '房主',
+    `title`        VARCHAR(40)     NOT NULL COMMENT '房间标题',
+    `song_id`      BIGINT UNSIGNED          DEFAULT NULL COMMENT '当前一起听的歌曲ID',
+    `playing`      TINYINT         NOT NULL DEFAULT 0 COMMENT '1 播放中 / 0 暂停',
+    `position_sec` INT             NOT NULL DEFAULT 0 COMMENT '上报进度（秒）',
+    `state_time`   DATETIME                 DEFAULT NULL COMMENT '进度对应的时间点',
+    `status`       VARCHAR(16)     NOT NULL DEFAULT 'OPEN' COMMENT 'OPEN/CLOSED',
+    `create_time`  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `update_time`  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_room_no` (`room_no`),
+    KEY `idx_owner_status` (`owner_id`, `status`)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT ='一起听歌房间';
+
+CREATE TABLE IF NOT EXISTS `t_listen_room_member`
+(
+    `id`               BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `room_id`          BIGINT UNSIGNED NOT NULL,
+    `user_id`          BIGINT UNSIGNED NOT NULL,
+    `join_time`        DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `last_active_time` DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '最近轮询时间（超时视为离开）',
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_room_user` (`room_id`, `user_id`),
+    KEY `idx_user` (`user_id`)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT ='一起听歌房间成员';
+
+CREATE TABLE IF NOT EXISTS `t_listen_room_event`
+(
+    `id`          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `room_id`     BIGINT UNSIGNED NOT NULL,
+    `user_id`     BIGINT UNSIGNED          DEFAULT NULL,
+    `action`      VARCHAR(16)     NOT NULL COMMENT 'JOIN/LEAVE/SONG/INVITE/CLOSE',
+    `detail`      VARCHAR(120)             DEFAULT NULL COMMENT '提示文案',
+    `create_time` DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    KEY `idx_room_id` (`room_id`, `id`)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT ='一起听歌房间事件';
+

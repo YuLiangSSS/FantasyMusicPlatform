@@ -1,0 +1,113 @@
+package com.fantasy.user.controller;
+
+import com.fantasy.common.result.Result;
+import com.fantasy.common.security.UserContext;
+import com.fantasy.user.service.ListenRoomService;
+import lombok.Data;
+import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.Map;
+
+/**
+ * 一起听歌房间。
+ *
+ * <p>流程：房主创建房间拿到 6 位房间号 → 邀请好友（好友收到站内通知）→
+ * 好友进来时房间内所有人看到「XXX 加入了房间」提示 → 房主换歌/播放暂停，成员跟随同步。</p>
+ */
+@RestController
+@RequestMapping("/api/user/listen-room")
+@RequiredArgsConstructor
+public class ListenRoomController {
+
+    private final ListenRoomService listenRoomService;
+
+    /** 我当前所在的房间（没有返回 data=null） */
+    @GetMapping("/current")
+    public Result<Map<String, Object>> current() {
+        return Result.success(listenRoomService.current(UserContext.requireUserId()));
+    }
+
+    /** 创建房间，房主自动在里面 */
+    @PostMapping
+    public Result<Map<String, Object>> create(@RequestBody(required = false) CreateRequest request) {
+        Long songId = request == null ? null : request.getSongId();
+        String title = request == null ? null : request.getTitle();
+        return Result.success("房间已创建", listenRoomService.create(UserContext.requireUserId(), title, songId));
+    }
+
+    /** 按房间号加入 */
+    @PostMapping("/{roomNo}/join")
+    public Result<Map<String, Object>> join(@PathVariable String roomNo) {
+        return Result.success("已加入房间", listenRoomService.join(UserContext.requireUserId(), roomNo));
+    }
+
+    /** 房间状态（成员每 2.5 秒轮询；sinceEventId 用于只取新事件） */
+    @GetMapping("/{roomNo}/state")
+    public Result<Map<String, Object>> state(@PathVariable String roomNo,
+                                            @RequestParam(required = false) Long sinceEventId) {
+        return Result.success(listenRoomService.state(UserContext.requireUserId(), roomNo, sinceEventId));
+    }
+
+    /** 退出房间（房主退出即关闭房间） */
+    @DeleteMapping("/{roomNo}/members")
+    public Result<Void> leave(@PathVariable String roomNo) {
+        listenRoomService.leave(UserContext.requireUserId(), roomNo);
+        return Result.success("已退出房间", null);
+    }
+
+    /** 房主关闭房间 */
+    @PostMapping("/{roomNo}/close")
+    public Result<Void> close(@PathVariable String roomNo) {
+        listenRoomService.close(UserContext.requireUserId(), roomNo);
+        return Result.success("房间已关闭", null);
+    }
+
+    /** 房主换歌 */
+    @PostMapping("/{roomNo}/song")
+    public Result<Map<String, Object>> changeSong(@PathVariable String roomNo, @RequestBody SongRequest request) {
+        return Result.success("已换歌", listenRoomService.changeSong(
+                UserContext.requireUserId(), roomNo, request.getSongId(), request.getSongTitle()));
+    }
+
+    /** 房主同步播放状态（每 5 秒 + 播放/暂停时） */
+    @PostMapping("/{roomNo}/sync")
+    public Result<Void> sync(@PathVariable String roomNo, @RequestBody SyncRequest request) {
+        listenRoomService.sync(UserContext.requireUserId(), roomNo,
+                request.getPlaying(), request.getPositionSec(), request.getSongId());
+        return Result.success();
+    }
+
+    /** 邀请好友一起听（会发一条站内通知） */
+    @PostMapping("/{roomNo}/invite/{targetId}")
+    public Result<Map<String, Object>> invite(@PathVariable String roomNo, @PathVariable Long targetId) {
+        return Result.success("已邀请", listenRoomService.invite(
+                UserContext.requireUserId(), roomNo, targetId));
+    }
+
+    @Data
+    public static class CreateRequest {
+        private String title;
+        private Long songId;
+    }
+
+    @Data
+    public static class SongRequest {
+        private Long songId;
+        private String songTitle;
+    }
+
+    @Data
+    public static class SyncRequest {
+        private Boolean playing;
+        private Integer positionSec;
+        private Long songId;
+    }
+}
