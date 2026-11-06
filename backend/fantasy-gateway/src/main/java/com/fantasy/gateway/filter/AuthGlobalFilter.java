@@ -173,7 +173,9 @@ public class AuthGlobalFilter implements GlobalFilter, Ordered {
             return true;
         }
         if (path.startsWith("/api/music/")) {
-            return true;
+            // 曲库后台（/api/music/admin/**，SVC-02 歌曲/专辑/歌手资料维护）必须带登录态：
+            // 整段放行的话网关不会透传 X-User-*，下游 requireAdmin() 永远 403；其余曲库读接口保持公开
+            return !path.startsWith("/api/music/admin/");
         }
         if (path.startsWith("/uploads/")) {
             return true;
