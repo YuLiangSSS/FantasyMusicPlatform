@@ -34,6 +34,44 @@ const profileForm = reactive({
 })
 const profileError = ref('')
 
+/** 头像 / 封面走本地图片上传，不再让用户手填图片地址 */
+const avatarInput = ref(null)
+const coverInput = ref(null)
+const uploading = reactive({ avatar: false, cover: false })
+
+function pickImage(kind) {
+  const target = kind === 'avatar' ? avatarInput.value : coverInput.value
+  target?.click()
+}
+
+async function onImagePicked(event, kind) {
+  const file = event.target.files && event.target.files[0]
+  // 同一个文件再次选择也要触发 change
+  event.target.value = ''
+  if (!file) return
+  if (!String(file.type || '').startsWith('image/')) {
+    profileError.value = '请选择图片文件（jpg / png / webp / gif）'
+    return
+  }
+  if (file.size > 5 * 1024 * 1024) {
+    profileError.value = '图片不能超过 5MB'
+    return
+  }
+  profileError.value = ''
+  uploading[kind] = true
+  try {
+    const data = await creatorApi.uploadImage(file, kind)
+    const url = data && data.url ? data.url : data
+    if (kind === 'avatar') profileForm.avatarUrl = url
+    else profileForm.coverUrl = url
+    toast.success(kind === 'avatar' ? '头像已上传' : '封面已上传')
+  } catch (e) {
+    profileError.value = e.message || '图片上传失败，请稍后再试'
+  } finally {
+    uploading[kind] = false
+  }
+}
+
 /** 发布新歌表单 */
 const songForm = reactive({
   open: false,
@@ -379,17 +417,43 @@ onMounted(load)
           <label class="field-label">曲风</label>
           <input v-model="profileForm.genre" class="input" maxlength="40" placeholder="例如：电子 / 氛围" />
         </div>
-        <div class="field">
-          <label class="field-label">头像地址</label>
-          <input v-model="profileForm.avatarUrl" class="input" placeholder="/avatars/a1.svg 或 https://…" />
+        <div class="field full">
+          <label class="field-label">歌手头像</label>
+          <div class="upload">
+            <img v-if="profileForm.avatarUrl" class="upload-thumb avatar" :src="profileForm.avatarUrl" alt="头像预览" />
+            <div v-else class="upload-thumb avatar empty"><AppIcon name="camera" :size="18" /></div>
+            <div class="upload-meta">
+              <div class="upload-actions">
+                <button type="button" class="btn btn-ghost btn-xs" :disabled="uploading.avatar" @click="pickImage('avatar')">
+                  {{ uploading.avatar ? '上传中…' : (profileForm.avatarUrl ? '更换图片' : '上传图片') }}
+                </button>
+                <button v-if="profileForm.avatarUrl" type="button" class="btn btn-ghost btn-xs" @click="profileForm.avatarUrl = ''">移除</button>
+              </div>
+              <span class="upload-hint">jpg / png / webp / gif，≤ 5MB</span>
+            </div>
+            <input ref="avatarInput" class="upload-input" type="file" accept="image/*" @change="onImagePicked($event, 'avatar')" />
+          </div>
         </div>
         <div class="field full">
-          <label class="field-label">主页封面地址</label>
-          <input v-model="profileForm.coverUrl" class="input" placeholder="/covers/c01.svg 或 https://…" />
+          <label class="field-label">主页封面</label>
+          <div class="upload">
+            <img v-if="profileForm.coverUrl" class="upload-thumb cover" :src="profileForm.coverUrl" alt="封面预览" />
+            <div v-else class="upload-thumb cover empty"><AppIcon name="camera" :size="18" /></div>
+            <div class="upload-meta">
+              <div class="upload-actions">
+                <button type="button" class="btn btn-ghost btn-xs" :disabled="uploading.cover" @click="pickImage('cover')">
+                  {{ uploading.cover ? '上传中…' : (profileForm.coverUrl ? '更换图片' : '上传图片') }}
+                </button>
+                <button v-if="profileForm.coverUrl" type="button" class="btn btn-ghost btn-xs" @click="profileForm.coverUrl = ''">移除</button>
+              </div>
+              <span class="upload-hint">用于前台歌手主页顶部横幅，建议 3:1 横图</span>
+            </div>
+            <input ref="coverInput" class="upload-input" type="file" accept="image/*" @change="onImagePicked($event, 'cover')" />
+          </div>
         </div>
-        <div class="field full">
+        <div v-if="profileForm.mode === 'edit'" class="field full">
           <label class="field-label">简介</label>
-          <textarea v-model="profileForm.bio" class="input textarea" rows="4" maxlength="1000" />
+          <textarea v-model="profileForm.bio" class="input textarea" rows="4" maxlength="1000" placeholder="介绍一下你的音乐风格、经历…" />
         </div>
       </div>
       <p v-if="profileError" class="form-error">{{ profileError }}</p>
@@ -766,6 +830,63 @@ onMounted(load)
 .textarea {
   resize: vertical;
   min-height: 84px;
+}
+
+/* 头像 / 封面本地图片上传 */
+.upload {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px;
+  border-radius: 14px;
+  border: 1px dashed var(--line-strong);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.upload-thumb {
+  display: grid;
+  place-items: center;
+  object-fit: cover;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-faint);
+  flex-shrink: 0;
+}
+
+.upload-thumb.avatar {
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+}
+
+.upload-thumb.cover {
+  width: 132px;
+  height: 60px;
+  border-radius: 10px;
+}
+
+.upload-thumb.empty {
+  border: 1px dashed var(--line-soft);
+}
+
+.upload-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.upload-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.upload-hint {
+  font-size: 11.5px;
+  color: var(--text-faint);
+}
+
+.upload-input {
+  display: none;
 }
 
 .form-error {

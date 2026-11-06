@@ -59,7 +59,11 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
   inset: 0;
   z-index: 220;
   display: grid;
-  place-items: center;
+  /* 单列 + minmax(0,1fr)：弹窗里 width 固定像素时（如 620px），
+     网格轨道不会被内容撑开，max-width:100% 才能真的把弹窗收进手机屏宽 */
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  align-items: center;
   padding: 24px;
   background: rgba(3, 4, 10, 0.72);
   backdrop-filter: blur(10px);

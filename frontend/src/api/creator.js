@@ -11,5 +11,14 @@ export const creatorApi = {
   updateProfile: (data) => http.put('/music/creator/profile', data),
   createSong: (data) => http.post('/music/creator/songs', data),
   updateSong: (id, data) => http.put(`/music/creator/songs/${id}`, data),
-  submitSong: (id) => http.post(`/music/creator/songs/${id}/submit`)
+  submitSong: (id) => http.post(`/music/creator/songs/${id}/submit`),
+  /** 上传歌手头像 / 主页封面（本地图片文件），返回 { url } */
+  uploadImage: (file, kind = 'avatar') => {
+    const form = new FormData()
+    form.append('file', file)
+    form.append('kind', kind)
+    return http.post('/user/uploads/image', form, {
+      headers: { 'Content-Type': 'multipart/form-data' }
+    })
+  }
 }
