@@ -45,6 +45,7 @@ public class CreatorService {
     private final CatalogIndexService indexService;
     private final UserClient userClient;
     private final TipService tipService;
+    private final IncomeService incomeService;
 
     /** 当前登录用户对应的歌手资料；不是歌手返回 null */
     public SingerInfo mySinger(Long userId) {
@@ -98,14 +99,12 @@ public class CreatorService {
                     rank.add(row);
                 });
 
-        // 收益：打赏已可统计（SET-01），分成结算（SET-03）仍未接入，如实标注
+        // 收益：打赏 + 收费单曲分成进入收益账单（PENDING），管理员按月结算后可提现
         long tipTotal = tipService.totalReceived(singer.getId());
-        Map<String, Object> income = new LinkedHashMap<>();
+        Map<String, Object> income = new LinkedHashMap<>(incomeService.summary(singer));
         income.put("available", true);
         income.put("tipTotal", tipTotal);
-        income.put("note", tipTotal > 0
-                ? "打赏收入已计入；收益分成与提现审核（Settlement）尚未接入"
-                : "暂无打赏收入；收益分成与提现审核（Settlement）尚未接入");
+        income.put("note", "打赏与收费单曲分成已计入收益账单；收益按月结算，结算完成后可提现（档位 1000/5000/10000 星币）");
 
         result.put("enrolled", true);
         result.put("profile", singer);

@@ -143,7 +143,8 @@ def main():
         r = api("GET", "/music/creator/dashboard", buyer_token)
         income = ((r.get("data") or {}).get("income") or {})
         check("看板统计打赏收入", income.get("tipTotal") == 30, "tipTotal=%s" % income.get("tipTotal"))
-        check("看板如实标注结算未接入", "尚未接入" in (income.get("note") or ""), income.get("note"))
+        check("看板说明收益按结算后提现", "结算" in (income.get("note") or "") and "提现" in (income.get("note") or ""),
+              income.get("note"))
 
     finally:
         print("== 4. 清理 ==")

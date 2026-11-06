@@ -15,6 +15,10 @@ const route = useRoute()
       <AppIcon name="user" :size="14" />
       用户管理
     </router-link>
+    <router-link to="/admin/withdrawals" class="admin-link" :class="{ active: route.name === 'admin-withdrawals' }">
+      <AppIcon name="gem" :size="14" />
+      提现审核
+    </router-link>
     <router-link to="/admin/reports" class="admin-link" :class="{ active: route.name === 'admin-reports' }">
       <AppIcon name="flag" :size="14" />
       举报处理

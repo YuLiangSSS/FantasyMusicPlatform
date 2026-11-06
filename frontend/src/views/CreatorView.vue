@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import { creatorApi } from '@/api/creator'
+import { incomeApi } from '@/api/income'
 import { useToastStore } from '@/stores/toast'
 import { useUserStore } from '@/stores/user'
 import AppIcon from '@/components/AppIcon.vue'
@@ -104,6 +105,7 @@ async function load() {
     dashboard.value = await creatorApi.dashboard()
     if (dashboard.value?.enrolled) {
       songs.value = (await creatorApi.songs()) || []
+      await loadIncome()
     }
   } catch (e) {
     toast.error(e.message || '创作者中心加载失败')
@@ -112,6 +114,75 @@ async function load() {
   }
 }
 
+/** 收益与提现（SRS SET-02 / SET-03） */
+const incomeSummary = ref(null)
+const incomeList = ref([])
+const withdrawals = ref([])
+const withdrawOpen = ref(false)
+const withdrawCoins = ref(1000)
+const withdrawChannel = ref('ALIPAY')
+const withdrawAccount = ref('')
+const withdrawing = ref(false)
+
+/** 最小提现档位（1000 星币），可提现不足时禁用提现按钮 */
+const minTier = computed(() => incomeSummary.value?.tiers?.[0]?.coins || 1000)
+const canWithdraw = computed(() => (incomeSummary.value?.withdrawable || 0) >= minTier.value)
+
+async function loadIncome() {
+  try {
+    const [summary, income, records] = await Promise.all([
+      incomeApi.summary(),
+      incomeApi.list({ page: 1, size: 10 }),
+      incomeApi.withdrawals({ page: 1, size: 10 })
+    ])
+    incomeSummary.value = summary
+    incomeList.value = income?.records || []
+    withdrawals.value = records?.records || []
+  } catch (e) {
+    incomeSummary.value = null
+  }
+}
+
+function openWithdraw() {
+  withdrawCoins.value = (incomeSummary.value?.tiers?.[0]?.coins) || 1000
+  withdrawChannel.value = 'ALIPAY'
+  withdrawAccount.value = ''
+  withdrawOpen.value = true
+}
+
+async function submitWithdraw() {
+  withdrawing.value = true
+  try {
+    await incomeApi.withdraw({
+      coins: withdrawCoins.value,
+      channel: withdrawChannel.value,
+      account: withdrawAccount.value.trim() || null
+    })
+    toast.success('提现申请已提交，等待平台打款')
+    withdrawOpen.value = false
+    await loadIncome()
+  } catch (e) {
+    toast.error(e?.message || '提现申请失败')
+  } finally {
+    withdrawing.value = false
+  }
+}
+
+function incomeStatusText(status) {
+  return { PENDING: '待结算', SETTLED: '已结算', WITHDRAWN: '已提现' }[status] || status || '—'
+}
+
+function bizText(type) {
+  return { TIP: '打赏', PURCHASE: '单曲分成' }[type] || type || '—'
+}
+
+function withdrawStatusText(status) {
+  return { PENDING: '待打款', PAID: '已打款', REJECTED: '已驳回' }[status] || status || '—'
+}
+
+function moneyText(yuan) {
+  return `¥${Number(yuan || 0).toFixed(0)}`
+}
 function openApply() {
   profileForm.mode = 'apply'
   profileForm.name = userStore.user?.nickname || userStore.user?.username || ''
@@ -359,10 +430,113 @@ onMounted(load)
         </div>
       </section>
 
-      <p class="income-note">
-        <AppIcon name="gem" :size="14" />
-        {{ dashboard?.income?.note || '打赏收入已计入；收益分成与提现审核（Settlement）尚未接入' }}
-      </p>
+      <!-- 收益与提现（SRS SET-02 / SET-03） -->
+      <section class="panel glass income-panel">
+        <header class="panel-head">
+          <h2>收益与提现</h2>
+          <button
+            class="btn btn-primary btn-sm"
+            :disabled="!canWithdraw"
+            @click="openWithdraw"
+          >
+            <AppIcon name="gem" :size="14" />
+            申请提现
+          </button>
+        </header>
+
+        <div class="income-grid">
+          <div class="income-item">
+            <em>累计收益</em>
+            <strong>{{ formatCount(incomeSummary?.total) }}</strong>
+          </div>
+          <div class="income-item">
+            <em>待结算</em>
+            <strong>{{ formatCount(incomeSummary?.pending) }}</strong>
+          </div>
+          <div class="income-item">
+            <em>已结算</em>
+            <strong>{{ formatCount(incomeSummary?.settled) }}</strong>
+          </div>
+          <div class="income-item highlight">
+            <em>可提现</em>
+            <strong>{{ formatCount(incomeSummary?.withdrawable) }}</strong>
+          </div>
+          <div class="income-item">
+            <em>已提现</em>
+            <strong>{{ formatCount(incomeSummary?.withdrawn) }}</strong>
+          </div>
+        </div>
+
+        <p class="income-note">
+          <AppIcon name="clock" :size="14" />
+          {{ dashboard?.income?.note || '打赏与收费单曲分成计入收益账单，按月结算后才可提现' }}
+        </p>
+
+        <div class="income-tables">
+          <div class="income-table-block">
+            <p class="block-title">收益账单</p>
+            <EmptyState
+              v-if="!incomeList.length"
+              icon="gem"
+              title="还没有收益"
+              description="收到打赏或有人购买你的收费单曲后，这里会出现账单"
+            />
+            <div v-else class="table-wrap">
+              <table class="table">
+                <thead>
+                  <tr>
+                    <th>账期</th>
+                    <th>来源</th>
+                    <th class="num">星币</th>
+                    <th>状态</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="row in incomeList" :key="row.id">
+                    <td>{{ row.billMonth }}</td>
+                    <td>{{ bizText(row.bizType) }}</td>
+                    <td class="num">{{ formatCount(row.coins) }}</td>
+                    <td><span class="status" :class="{ muted: row.status !== 'SETTLED' }">{{ incomeStatusText(row.status) }}</span></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="income-table-block">
+            <p class="block-title">提现记录</p>
+            <EmptyState
+              v-if="!withdrawals.length"
+              icon="gem"
+              title="还没有提现"
+              description="收益结算后可按 1000 / 5000 / 10000 星币提现"
+            />
+            <div v-else class="table-wrap">
+              <table class="table">
+                <thead>
+                  <tr>
+                    <th>申请时间</th>
+                    <th class="num">星币</th>
+                    <th class="num">金额</th>
+                    <th>状态</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="row in withdrawals" :key="row.id">
+                    <td>{{ (row.createTime || '').replace('T', ' ').slice(0, 16) }}</td>
+                    <td class="num">{{ formatCount(row.coins) }}</td>
+                    <td class="num">{{ moneyText(row.amountYuan) }}</td>
+                    <td>
+                      <span class="status" :class="{ muted: row.status !== 'PAID' }">{{ withdrawStatusText(row.status) }}</span>
+                      <p v-if="row.note" class="faint">{{ row.note }}</p>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
 
       <!-- 播放排行 -->
       <section class="panel glass">
@@ -590,10 +764,177 @@ onMounted(load)
       @update:model-value="(v) => { if (!v) removeTarget = null }"
       @confirm="confirmRemove"
     />
+
+    <BaseModal
+      v-model="withdrawOpen"
+      title="申请提现"
+      subtitle="仅已结算收益可提现；提交后由平台审核打款"
+      width="520px"
+    >
+      <div class="withdraw-form">
+        <p class="field-label">提现档位</p>
+        <div class="withdraw-tiers">
+          <button
+            v-for="tier in incomeSummary?.tiers || []"
+            :key="tier.coins"
+            type="button"
+            class="withdraw-tier"
+            :class="{ active: withdrawCoins === tier.coins }"
+            @click="withdrawCoins = tier.coins"
+          >
+            <strong>{{ tier.coins }}</strong>
+            <span>星币 ≈ {{ moneyText(tier.amountYuan) }}</span>
+          </button>
+        </div>
+        <label class="field">
+          <span class="field-label">收款渠道</span>
+          <select v-model="withdrawChannel" class="input">
+            <option value="ALIPAY">支付宝</option>
+            <option value="WXPAY">微信</option>
+            <option value="BANK">银行卡</option>
+          </select>
+        </label>
+        <label class="field">
+          <span class="field-label">收款账户（选填）</span>
+          <input v-model="withdrawAccount" class="input" maxlength="120" placeholder="例如：支付宝账号 / 卡号" />
+        </label>
+        <p class="withdraw-hint">
+          当前可提现 <strong>{{ formatCount(incomeSummary?.withdrawable) }}</strong> 星币，本次申请
+          <strong>{{ formatCount(withdrawCoins) }}</strong> 星币
+        </p>
+      </div>
+      <template #footer>
+        <button class="btn btn-ghost btn-sm" @click="withdrawOpen = false">取消</button>
+        <button class="btn btn-primary btn-sm" :disabled="withdrawing" @click="submitWithdraw">
+          {{ withdrawing ? '提交中…' : '提交申请' }}
+        </button>
+      </template>
+    </BaseModal>
   </div>
 </template>
 
 <style scoped>
+/* 收益与提现（SRS SET-02 / SET-03） */
+.income-panel {
+  padding-bottom: 18px;
+}
+
+.income-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.income-item {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--line-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.income-item em {
+  font-style: normal;
+  font-size: 11.5px;
+  color: var(--text-dim);
+}
+
+.income-item strong {
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.income-item.highlight strong {
+  color: #f5d76e;
+}
+
+.income-tables {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 6px;
+}
+
+.block-title {
+  font-size: 13px;
+  color: var(--text-dim);
+  margin-bottom: 8px;
+}
+
+.income-table-block {
+  min-width: 0;
+}
+
+.withdraw-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.withdraw-tiers {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.withdraw-tier {
+  flex: 1;
+  min-width: 130px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text-dim);
+  transition: all 0.2s;
+}
+
+.withdraw-tier strong {
+  font-size: 16px;
+  color: var(--text);
+}
+
+.withdraw-tier span {
+  font-size: 11.5px;
+}
+
+.withdraw-tier:hover {
+  border-color: var(--line-strong);
+}
+
+.withdraw-tier.active {
+  border-color: transparent;
+  background: linear-gradient(135deg, rgba(245, 215, 110, 0.22), rgba(251, 191, 36, 0.12));
+}
+
+.withdraw-tier.active strong {
+  color: #f5d76e;
+}
+
+.withdraw-hint {
+  font-size: 12.5px;
+  color: var(--text-faint);
+}
+
+.withdraw-hint strong {
+  color: #f5d76e;
+}
+
+@media (max-width: 960px) {
+  .income-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .income-tables {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .creator-page {
   max-width: 1180px;
   margin: 0 auto;

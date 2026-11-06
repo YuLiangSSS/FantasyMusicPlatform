@@ -40,6 +40,7 @@ public class TipService {
     private final TipMapper tipMapper;
     private final SingerInfoMapper singerMapper;
     private final UserClient userClient;
+    private final IncomeService incomeService;
 
     /** 打赏：返回 { tipId, singerId, coins, balance } */
     @Transactional(rollbackFor = Exception.class)
@@ -81,6 +82,8 @@ public class TipService {
         tip.setRemark(StringUtils.hasText(request.getRemark()) ? request.getRemark().trim() : null);
         tip.setTradeNo(tradeNo);
         tipMapper.insert(tip);
+        // 打赏全额计入歌手收益账单（待结算），结算后才可提现
+        incomeService.recordTip(singer.getId(), coins, tradeNo);
         log.info("[打赏] 用户 {} 打赏歌手 {}（id={}）{} 星币，流水={}",
                 userId, singer.getName(), singer.getId(), coins, tradeNo);
 

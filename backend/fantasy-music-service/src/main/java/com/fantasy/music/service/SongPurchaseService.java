@@ -46,6 +46,7 @@ public class SongPurchaseService {
     private final MusicSongMapper songMapper;
     private final SongPurchaseMapper purchaseMapper;
     private final UserClient userClient;
+    private final IncomeService incomeService;
 
     /** 某用户是否已购买该歌曲（用于播放 / 下载权益判定） */
     public boolean owned(Long userId, Long songId) {
@@ -110,11 +111,17 @@ public class SongPurchaseService {
         record.setSongId(songId);
         record.setPriceCoin(price);
         record.setTradeNo(tradeNo);
+        boolean inserted = true;
         try {
             purchaseMapper.insert(record);
         } catch (DuplicateKeyException e) {
-            // 并发下另一个请求已经写入：视为已拥有，不重复扣费由前端重试兜底
+            // 并发下另一个请求已经写入：视为已拥有，不再重复记收益
+            inserted = false;
             log.info("[单曲购买] 并发重复购买 userId={} songId={}", userId, songId);
+        }
+        if (inserted) {
+            // 收费单曲按比例给歌手记收益（待结算）
+            incomeService.recordPurchase(song.getArtistId(), price, tradeNo);
         }
         log.info("[单曲购买] 用户 {} 购买《{}》songId={} 价格={} 流水={}", userId, song.getTitle(), songId, price, tradeNo);
         Map<String, Object> result = result(songId, price, true);
