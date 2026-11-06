@@ -1,0 +1,48 @@
+package com.fantasy.music.controller;
+
+import com.fantasy.common.result.Result;
+import com.fantasy.common.security.UserContext;
+import com.fantasy.music.dto.AdUnlockRequest;
+import com.fantasy.music.service.AdService;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.Map;
+
+/**
+ * 看广告免费听（SRS VIP-05）。
+ *
+ * <p>{@code GET /api/music/ads/next} 公开（未登录也能看到广告），
+ * {@code POST /api/music/ads/unlock} 需要登录。</p>
+ */
+@RestController
+@RequestMapping("/api/music/ads")
+@RequiredArgsConstructor
+public class AdController {
+
+    private final AdService adService;
+
+    /** 取一条启用的广告（播放页展示） */
+    @GetMapping("/next")
+    public Result<Map<String, Object>> next() {
+        return Result.success(adService.nextAd());
+    }
+
+    /** 当前用户对某首歌的广告解锁状态（登录后调用） */
+    @GetMapping("/unlocked")
+    public Result<Map<String, Object>> unlocked(@RequestParam Long songId) {
+        return Result.success(adService.unlockInfo(UserContext.getUserId(), songId));
+    }
+
+    /** 看完广告解锁单曲（≥15 秒，1 小时有效，同歌每天 3 次） */
+    @PostMapping("/unlock")
+    public Result<Map<String, Object>> unlock(@Valid @RequestBody AdUnlockRequest request) {
+        return Result.success("已解锁，可畅听 1 小时", adService.unlock(UserContext.requireUserId(), request));
+    }
+}

@@ -209,18 +209,21 @@ public class AuthGlobalFilter implements GlobalFilter, Ordered {
             return true;
         }
         if (path.startsWith("/api/music/")) {
-            // 歌手累计打赏是公开信息（歌手主页展示人气），必须在下面的「需登录」前缀之前放行
-            if (path.equals("/api/music/tips/summary")) {
+            // 歌手累计打赏、以及「取一条广告」是公开信息（未登录也能看到），
+            // 必须在下面的「需登录」前缀之前放行
+            if (path.equals("/api/music/tips/summary") || path.equals("/api/music/ads/next")) {
                 return true;
             }
             // 曲库后台（/api/music/admin/**）、创作者中心（/api/music/creator/**）、
-            // 收费单曲购买（/api/music/purchase/**）与打赏（/api/music/tips/**）必须带登录态：
-            // 整段放行的话网关不会透传 X-User-*，后台会一直 403、购买/打赏也拿不到「我」；
+            // 收费单曲购买（/api/music/purchase/**）、打赏（/api/music/tips/**）
+            // 与广告解锁（/api/music/ads/**）必须带登录态：
+            // 整段放行的话网关不会透传 X-User-*，后台会一直 403、购买/打赏/解锁也拿不到「我」；
             // 其余曲库读接口保持公开（带 token 时仍会转发身份，VIP/已购权益才生效）
             return !path.startsWith("/api/music/admin/")
                     && !path.startsWith("/api/music/creator/")
                     && !path.startsWith("/api/music/purchase/")
-                    && !path.startsWith("/api/music/tips/");
+                    && !path.startsWith("/api/music/tips/")
+                    && !path.startsWith("/api/music/ads/");
         }
         if (path.startsWith("/uploads/")) {
             return true;

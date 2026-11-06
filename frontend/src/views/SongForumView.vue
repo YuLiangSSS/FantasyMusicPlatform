@@ -13,12 +13,16 @@ import UserAvatar from '@/components/UserAvatar.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import ReportDialog from '@/components/ReportDialog.vue'
+import AdUnlockDialog from '@/components/AdUnlockDialog.vue'
 
 const route = useRoute()
 const player = usePlayerStore()
 const toast = useToastStore()
 const userStore = useUserStore()
 const purchased = ref(false)
+/** 看广告解锁（SRS VIP-05） */
+const adOpen = ref(false)
+const adUnlocked = ref(false)
 
 const MAX_LEN = 500
 const PAGE_SIZE = 10
@@ -199,16 +203,22 @@ async function loadSong() {
   }
 }
 
-/** 收费单曲：查询当前用户是否已购买，决定显示「购买」还是「已购买」 */
+/** 收费单曲：查询当前用户是否已购买 / 是否用广告解锁，决定显示哪个入口 */
 async function refreshOwned() {
   purchased.value = false
+  adUnlocked.value = false
   const level = song.value?.songLevel ?? 0
   if (level !== 3 || !userStore.isLoggedIn) return
   try {
     const ids = await musicApi.purchasedIds([song.value.id])
     purchased.value = Array.isArray(ids) && ids.map(Number).includes(Number(song.value.id))
+    if (!purchased.value) {
+      const info = await musicApi.adUnlockInfo(song.value.id).catch(() => null)
+      adUnlocked.value = !!info?.unlocked
+    }
   } catch {
     purchased.value = false
+    adUnlocked.value = false
   }
 }
 
@@ -535,9 +545,21 @@ onMounted(loadAll)
               <AppIcon name="gem" :size="13" />
               {{ buying ? '购买中…' : `${song.priceCoin || 0} 星币购买` }}
             </button>
+            <button
+              v-if="(song.songLevel ?? 0) === 3 && !purchased && !adUnlocked"
+              class="ad-btn"
+              @click="adOpen = true"
+            >
+              <AppIcon name="play" :size="13" />
+              看广告免费听
+            </button>
             <span v-else-if="(song.songLevel ?? 0) === 3 && purchased" class="owned-tag">
               <AppIcon name="check" :size="13" />
               已购买
+            </span>
+            <span v-else-if="(song.songLevel ?? 0) === 3 && adUnlocked" class="owned-tag">
+              <AppIcon name="check" :size="13" />
+              广告已解锁
             </span>
             <span v-else-if="(song.songLevel ?? 0) > 0" class="level-tag">
               {{ song.songLevel === 2 ? '超级会员' : '会员' }}专属
@@ -785,6 +807,13 @@ onMounted(loadAll)
       :target-id="reportTarget.targetId"
       :target-title="reportTarget.targetTitle"
     />
+
+    <AdUnlockDialog
+      v-model="adOpen"
+      :song-id="song?.id"
+      :song-title="song?.title || ''"
+      @unlocked="adUnlocked = true"
+    />
   </div>
 </template>
 
@@ -931,6 +960,25 @@ onMounted(loadAll)
   color: #f9a8b4;
 }
 
+/* 看广告免费听入口（SRS VIP-05） */
+.ad-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 12px;
+  border-radius: 99px;
+  font-size: 11.5px;
+  color: var(--text-dim);
+  border: 1px solid var(--line-strong);
+  background: rgba(255, 255, 255, 0.05);
+  transition: all 0.2s;
+}
+
+.ad-btn:hover {
+  color: var(--text);
+  border-color: rgba(167, 139, 250, 0.5);
+  background: rgba(167, 139, 250, 0.12);
+}
 /* 收费单曲购买 / 已购买 / 会员专属标签（SRS VIP-03） */
 .buy-btn {
   display: inline-flex;

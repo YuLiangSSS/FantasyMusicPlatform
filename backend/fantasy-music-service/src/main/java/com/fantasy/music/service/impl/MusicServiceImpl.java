@@ -8,6 +8,7 @@ import com.fantasy.common.result.ErrorCode;
 import com.fantasy.common.result.PageResult;
 import com.fantasy.common.result.Result;
 import com.fantasy.music.client.UserClient;
+import com.fantasy.music.service.AdService;
 import com.fantasy.music.service.SongPurchaseService;
 import com.fantasy.music.dto.AlbumDetail;
 import com.fantasy.music.dto.ArtistDetail;
@@ -37,6 +38,7 @@ public class MusicServiceImpl implements MusicService {
     private final MusicRepository repository;
     private final UserClient userClient;
     private final SongPurchaseService purchaseService;
+    private final AdService adService;
 
     // ---------------------------------------------------------------- SVC-02 标签 / 分类检索（新增）
 
@@ -279,13 +281,17 @@ public class MusicServiceImpl implements MusicService {
         boolean vipOnly = level == 1 || level == 2;
         boolean preview = false;
         boolean owned = false;
+        boolean adUnlocked = false;
         if (vipOnly) {
             // 未登录 / 查询失败时按非 VIP 处理（fail-safe：宁可少给权益也不放过）
             preview = !isActiveVip(userId);
         } else if (level == 3) {
-            // 收费单曲：已购可完整播放，未购仅下发试听片段
+            // 收费单曲：已购或「看完广告解锁」（1 小时有效）可完整播放，否则仅下发试听片段
             owned = purchaseService.owned(userId, id);
-            preview = !owned;
+            if (!owned) {
+                adUnlocked = adService.isUnlocked(userId, id);
+            }
+            preview = !owned && !adUnlocked;
         }
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("songId", id);
@@ -294,6 +300,7 @@ public class MusicServiceImpl implements MusicService {
         result.put("priceCoin", price);
         result.put("vipOnly", vipOnly);
         result.put("owned", owned);
+        result.put("adUnlocked", adUnlocked);
         result.put("preview", preview);
         result.put("previewLimit", preview ? PREVIEW_SECONDS : null);
         return result;
