@@ -1,0 +1,821 @@
+<script setup>
+import { computed, onMounted, reactive, ref } from 'vue'
+import { creatorApi } from '@/api/creator'
+import { useToastStore } from '@/stores/toast'
+import { useUserStore } from '@/stores/user'
+import AppIcon from '@/components/AppIcon.vue'
+import BaseModal from '@/components/BaseModal.vue'
+import EmptyState from '@/components/EmptyState.vue'
+import { formatCount } from '@/utils/format'
+
+const toast = useToastStore()
+const userStore = useUserStore()
+
+const loading = ref(false)
+const dashboard = ref(null)
+const songs = ref([])
+
+const enrolled = computed(() => dashboard.value?.enrolled === true)
+const profile = computed(() => dashboard.value?.profile || null)
+const stats = computed(() => dashboard.value?.stats || {})
+const rank = computed(() => dashboard.value?.songRank || [])
+
+/** 开通 / 编辑资料表单 */
+const profileForm = reactive({
+  open: false,
+  saving: false,
+  mode: 'apply',
+  name: '',
+  region: '',
+  genre: '',
+  bio: '',
+  avatarUrl: '',
+  coverUrl: ''
+})
+const profileError = ref('')
+
+/** 发布新歌表单 */
+const songForm = reactive({
+  open: false,
+  saving: false,
+  title: '',
+  genre: '',
+  duration: 120,
+  audioUrl: '',
+  coverUrl: '',
+  releaseDate: ''
+})
+const songError = ref('')
+
+async function load() {
+  loading.value = true
+  try {
+    dashboard.value = await creatorApi.dashboard()
+    if (dashboard.value?.enrolled) {
+      songs.value = (await creatorApi.songs()) || []
+    }
+  } catch (e) {
+    toast.error(e.message || '创作者中心加载失败')
+  } finally {
+    loading.value = false
+  }
+}
+
+function openApply() {
+  profileForm.mode = 'apply'
+  profileForm.name = userStore.user?.nickname || userStore.user?.username || ''
+  profileForm.region = ''
+  profileForm.genre = ''
+  profileForm.bio = ''
+  profileForm.avatarUrl = userStore.user?.avatarUrl || ''
+  profileForm.coverUrl = ''
+  profileError.value = ''
+  profileForm.open = true
+}
+
+function openProfileEdit() {
+  profileForm.mode = 'edit'
+  profileForm.name = profile.value?.name || ''
+  profileForm.region = profile.value?.region || ''
+  profileForm.genre = profile.value?.genre || ''
+  profileForm.bio = profile.value?.bio || ''
+  profileForm.avatarUrl = profile.value?.avatarUrl || ''
+  profileForm.coverUrl = profile.value?.coverUrl || ''
+  profileError.value = ''
+  profileForm.open = true
+}
+
+async function saveProfile() {
+  profileError.value = ''
+  if (!profileForm.name.trim()) {
+    profileError.value = '请填写艺名'
+    return
+  }
+  profileForm.saving = true
+  try {
+    const payload = {
+      name: profileForm.name.trim(),
+      region: profileForm.region.trim() || null,
+      genre: profileForm.genre.trim() || null,
+      bio: profileForm.bio.trim() || null,
+      avatarUrl: profileForm.avatarUrl.trim() || null,
+      coverUrl: profileForm.coverUrl.trim() || null
+    }
+    if (profileForm.mode === 'apply') {
+      await creatorApi.apply(payload)
+      toast.success('音乐人身份已开通，开始发布你的第一首作品吧')
+      await userStore.fetchMe()
+    } else {
+      await creatorApi.updateProfile(payload)
+      toast.success('歌手资料已更新，前台「音乐人」页已同步')
+    }
+    profileForm.open = false
+    await load()
+  } catch (e) {
+    profileError.value = e.message || '保存失败'
+  } finally {
+    profileForm.saving = false
+  }
+}
+
+function openPublish() {
+  songForm.title = ''
+  songForm.genre = profile.value?.genre || ''
+  songForm.duration = 120
+  songForm.audioUrl = ''
+  songForm.coverUrl = profile.value?.coverUrl || ''
+  songForm.releaseDate = ''
+  songError.value = ''
+  songForm.open = true
+}
+
+async function createSong() {
+  songError.value = ''
+  if (!songForm.title.trim()) {
+    songError.value = '请填写歌名'
+    return
+  }
+  songForm.saving = true
+  try {
+    await creatorApi.createSong({
+      title: songForm.title.trim(),
+      genre: songForm.genre.trim() || null,
+      duration: Number(songForm.duration) || 0,
+      audioUrl: songForm.audioUrl.trim() || null,
+      coverUrl: songForm.coverUrl.trim() || null,
+      releaseDate: songForm.releaseDate || null
+    })
+    toast.success('歌曲草稿已创建，提交审核后由平台审核发布')
+    songForm.open = false
+    await load()
+  } catch (e) {
+    songError.value = e.message || '创建失败'
+  } finally {
+    songForm.saving = false
+  }
+}
+
+async function submitSong(song) {
+  try {
+    await creatorApi.submitSong(song.id)
+    toast.success('已提交审核')
+    await load()
+  } catch (e) {
+    toast.error(e.message || '提交失败')
+  }
+}
+
+function reviewText(status) {
+  return { DRAFT: '草稿', PENDING: '待审核', APPROVED: '已通过', REJECTED: '已驳回' }[status] || status || '—'
+}
+
+function publishText(status) {
+  return { DRAFT: '未发布', PUBLISHED: '已发布', OFFLINE: '已下架' }[status] || status || '—'
+}
+
+onMounted(load)
+</script>
+
+<template>
+  <div class="creator-page page">
+    <header class="head">
+      <div>
+        <p class="eyebrow">CREATOR · 创作者中心</p>
+        <h1>{{ enrolled ? profile.name : '成为音乐人' }}</h1>
+        <p class="sub">
+          {{ enrolled
+            ? '查看作品收听数据、维护歌手资料、发布并管理自己的歌曲（发布需平台审核）'
+            : '歌手就是平台用户——开通后你会多一个音乐人身份，拥有创作者中心（数据看板 / 歌手资料 / 作品发布），无需重新注册' }}
+        </p>
+      </div>
+      <div class="head-actions">
+        <button v-if="enrolled" class="btn btn-ghost btn-sm" @click="openProfileEdit">
+          <AppIcon name="edit" :size="14" />
+          编辑歌手资料
+        </button>
+        <button v-if="enrolled" class="btn btn-primary btn-sm" @click="openPublish">
+          <AppIcon name="upload" :size="14" />
+          发布新歌
+        </button>
+        <button v-else class="btn btn-primary btn-sm" @click="openApply">
+          <AppIcon name="sparkles" :size="14" />
+          开通音乐人身份
+        </button>
+      </div>
+    </header>
+
+    <p v-if="loading" class="placeholder">加载中…</p>
+
+    <!-- 未开通：介绍 + 开通入口 -->
+    <section v-else-if="!enrolled" class="apply-card glass">
+      <h2>开通后你将获得</h2>
+      <ul class="benefits">
+        <li><AppIcon name="star" :size="15" /> 独立歌手主页（艺名、简介、封面、粉丝数）</li>
+        <li><AppIcon name="music" :size="15" /> 在自己的身份下发布歌曲，走平台审核后上线</li>
+        <li><AppIcon name="headphones" :size="15" /> 作品播放量 / 收藏量 / 审核状态数据看板</li>
+      </ul>
+      <button class="btn btn-primary" @click="openApply">立即开通</button>
+    </section>
+
+    <template v-else>
+      <!-- 歌手资料卡 -->
+      <section class="hero glass">
+        <div class="hero-cover" :style="profile.coverUrl ? { backgroundImage: `url(${profile.coverUrl})` } : {}" />
+        <div class="hero-main">
+          <span class="avatar">
+            <img v-if="profile.avatarUrl" :src="profile.avatarUrl" :alt="profile.name" />
+            <span v-else>{{ (profile.name || '?').slice(0, 1) }}</span>
+          </span>
+          <div class="hero-meta">
+            <h2>
+              {{ profile.name }}
+              <span class="badge">音乐人</span>
+            </h2>
+            <p class="tags">
+              <span v-if="profile.region">{{ profile.region }}</span>
+              <span v-if="profile.genre">{{ profile.genre }}</span>
+              <span>{{ formatCount(stats.followerTotal) }} 粉丝</span>
+              <span>{{ stats.songTotal || 0 }} 首作品</span>
+            </p>
+            <p class="bio">{{ profile.bio || '还没有填写简介' }}</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 数据看板 -->
+      <section class="stat-grid">
+        <div class="stat-card glass">
+          <em>作品数</em>
+          <strong>{{ stats.songTotal || 0 }}</strong>
+        </div>
+        <div class="stat-card glass">
+          <em>总播放</em>
+          <strong>{{ formatCount(stats.playTotal) }}</strong>
+        </div>
+        <div class="stat-card glass">
+          <em>总收藏</em>
+          <strong>{{ formatCount(stats.favoriteTotal) }}</strong>
+        </div>
+        <div class="stat-card glass">
+          <em>已发布</em>
+          <strong>{{ stats.publishedTotal || 0 }}</strong>
+        </div>
+        <div class="stat-card glass">
+          <em>待审核</em>
+          <strong>{{ stats.pendingTotal || 0 }}</strong>
+        </div>
+      </section>
+
+      <p class="income-note">
+        <AppIcon name="clock" :size="14" />
+        {{ dashboard?.income?.note || '收益结算暂未接入' }}
+      </p>
+
+      <!-- 播放排行 -->
+      <section class="panel glass">
+        <header class="panel-head">
+          <h2>播放排行 Top 10</h2>
+          <span class="faint">按播放量排序</span>
+        </header>
+        <EmptyState
+          v-if="!rank.length"
+          icon="music"
+          title="还没有作品"
+          description="点击右上角「发布新歌」创建第一首作品，提交审核通过后即可上线"
+        />
+        <div v-else class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr>
+                <th class="idx">#</th>
+                <th>歌曲</th>
+                <th class="num">播放</th>
+                <th class="num sm-hide">收藏</th>
+                <th>状态</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="(song, i) in rank" :key="song.id">
+                <td class="idx">{{ i + 1 }}</td>
+                <td>{{ song.title }}</td>
+                <td class="num">{{ formatCount(song.playCount) }}</td>
+                <td class="num sm-hide">{{ formatCount(song.favoriteCount) }}</td>
+                <td>
+                  <span class="status">{{ reviewText(song.reviewStatus) }}</span>
+                  <span class="status muted">{{ publishText(song.publishStatus) }}</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 我的歌曲 -->
+      <section class="panel glass">
+        <header class="panel-head">
+          <h2>我的歌曲</h2>
+          <span class="faint">共 {{ songs.length }} 首</span>
+        </header>
+        <EmptyState v-if="!songs.length" icon="music" title="还没有作品" description="点「发布新歌」创建草稿，提交审核后由平台审核发布" />
+        <div v-else class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>歌曲</th>
+                <th class="sm-hide">曲风</th>
+                <th class="num sm-hide">时长</th>
+                <th class="num sm-hide">播放</th>
+                <th>审核</th>
+                <th class="sm-hide">发布</th>
+                <th class="ops">操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="song in songs" :key="song.id">
+                <td>{{ song.title }}</td>
+                <td class="sm-hide">{{ song.genre || '—' }}</td>
+                <td class="num sm-hide">{{ Math.floor((song.duration || 0) / 60) }}:{{ String((song.duration || 0) % 60).padStart(2, '0') }}</td>
+                <td class="num sm-hide">{{ formatCount(song.playCount) }}</td>
+                <td>
+                  <span class="status">{{ reviewText(song.reviewStatus) }}</span>
+                  <span class="status muted xs-only">{{ publishText(song.publishStatus) }}</span>
+                </td>
+                <td class="sm-hide"><span class="status" :class="{ muted: song.publishStatus !== 'PUBLISHED' }">{{ publishText(song.publishStatus) }}</span></td>
+                <td class="ops">
+                  <button
+                    v-if="song.reviewStatus === 'DRAFT' || song.reviewStatus === 'REJECTED'"
+                    class="btn btn-ghost btn-xs"
+                    @click="submitSong(song)"
+                  >
+                    <span class="lb-full">提交审核</span>
+                    <span class="lb-short">提交</span>
+                  </button>
+                  <span v-else class="faint">—</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </template>
+
+    <!-- 开通 / 编辑资料 -->
+    <BaseModal
+      v-model="profileForm.open"
+      :title="profileForm.mode === 'apply' ? '开通音乐人身份' : '编辑歌手资料'"
+      subtitle="歌手本质是你的账号多一个音乐人身份，资料会展示在前台歌手主页"
+      width="620px"
+    >
+      <div class="form-grid">
+        <div class="field">
+          <label class="field-label">艺名 *</label>
+          <input v-model="profileForm.name" class="input" maxlength="80" placeholder="例如：星野川" />
+        </div>
+        <div class="field">
+          <label class="field-label">地区</label>
+          <input v-model="profileForm.region" class="input" maxlength="40" placeholder="例如：中国 · 上海" />
+        </div>
+        <div class="field">
+          <label class="field-label">曲风</label>
+          <input v-model="profileForm.genre" class="input" maxlength="40" placeholder="例如：电子 / 氛围" />
+        </div>
+        <div class="field">
+          <label class="field-label">头像地址</label>
+          <input v-model="profileForm.avatarUrl" class="input" placeholder="/avatars/a1.svg 或 https://…" />
+        </div>
+        <div class="field full">
+          <label class="field-label">主页封面地址</label>
+          <input v-model="profileForm.coverUrl" class="input" placeholder="/covers/c01.svg 或 https://…" />
+        </div>
+        <div class="field full">
+          <label class="field-label">简介</label>
+          <textarea v-model="profileForm.bio" class="input textarea" rows="4" maxlength="1000" />
+        </div>
+      </div>
+      <p v-if="profileError" class="form-error">{{ profileError }}</p>
+      <template #footer>
+        <button class="btn btn-ghost btn-sm" @click="profileForm.open = false">取消</button>
+        <button class="btn btn-primary btn-sm" :disabled="profileForm.saving" @click="saveProfile">
+          {{ profileForm.saving ? '保存中…' : (profileForm.mode === 'apply' ? '开通' : '保存') }}
+        </button>
+      </template>
+    </BaseModal>
+
+    <!-- 发布新歌 -->
+    <BaseModal v-model="songForm.open" title="发布新歌" subtitle="先创建草稿，提交审核后由平台审核发布" width="620px">
+      <div class="form-grid">
+        <div class="field full">
+          <label class="field-label">歌名 *</label>
+          <input v-model="songForm.title" class="input" maxlength="100" placeholder="例如：星海旅人" />
+        </div>
+        <div class="field">
+          <label class="field-label">曲风</label>
+          <input v-model="songForm.genre" class="input" maxlength="40" placeholder="例如：电子" />
+        </div>
+        <div class="field">
+          <label class="field-label">时长（秒）</label>
+          <input v-model="songForm.duration" class="input" type="number" min="1" max="3600" />
+        </div>
+        <div class="field">
+          <label class="field-label">发行日期</label>
+          <input v-model="songForm.releaseDate" class="input" type="date" />
+        </div>
+        <div class="field full">
+          <label class="field-label">音频地址</label>
+          <input v-model="songForm.audioUrl" class="input" placeholder="/audio/preview-1.mp3" />
+        </div>
+        <div class="field full">
+          <label class="field-label">封面地址</label>
+          <input v-model="songForm.coverUrl" class="input" placeholder="/covers/c01.svg" />
+        </div>
+      </div>
+      <p v-if="songError" class="form-error">{{ songError }}</p>
+      <template #footer>
+        <button class="btn btn-ghost btn-sm" @click="songForm.open = false">取消</button>
+        <button class="btn btn-primary btn-sm" :disabled="songForm.saving" @click="createSong">
+          {{ songForm.saving ? '创建中…' : '创建草稿' }}
+        </button>
+      </template>
+    </BaseModal>
+  </div>
+</template>
+
+<style scoped>
+.creator-page {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding-left: 24px;
+  padding-right: 24px;
+}
+
+.head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: 22px;
+}
+
+.eyebrow {
+  font-size: 12px;
+  letter-spacing: 0.16em;
+  color: var(--text-faint);
+  margin-bottom: 8px;
+}
+
+.head h1 {
+  font-size: 28px;
+  margin-bottom: 10px;
+}
+
+.sub {
+  max-width: 720px;
+  font-size: 13px;
+  line-height: 1.75;
+  color: var(--text-dim);
+}
+
+.head-actions {
+  display: flex;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.apply-card {
+  border-radius: 20px;
+  padding: 30px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  align-items: flex-start;
+}
+
+.apply-card h2 {
+  font-size: 18px;
+}
+
+.benefits {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  color: var(--text-dim);
+  font-size: 13.5px;
+}
+
+.benefits li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hero {
+  position: relative;
+  border-radius: 22px;
+  overflow: hidden;
+  margin-bottom: 18px;
+}
+
+.hero-cover {
+  height: 120px;
+  background: var(--accent-gradient);
+  background-size: cover;
+  background-position: center;
+  opacity: 0.55;
+}
+
+.hero-main {
+  display: flex;
+  gap: 18px;
+  align-items: flex-end;
+  padding: 0 24px 22px;
+  margin-top: -44px;
+}
+
+.avatar {
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: var(--accent-gradient);
+  color: #0a0c16;
+  font-size: 30px;
+  font-weight: 700;
+  border: 3px solid rgba(255, 255, 255, 0.12);
+  flex-shrink: 0;
+}
+
+.avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.hero-meta h2 {
+  font-size: 22px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.badge {
+  font-size: 11px;
+  padding: 3px 9px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--text);
+  font-weight: 500;
+}
+
+.tags {
+  margin-top: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 12.5px;
+  color: var(--text-dim);
+}
+
+.bio {
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--text-faint);
+  max-width: 720px;
+}
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.stat-card {
+  border-radius: 16px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.stat-card em {
+  font-style: normal;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.stat-card strong {
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+}
+
+.income-note {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  color: var(--text-faint);
+  margin-bottom: 18px;
+}
+
+.panel {
+  border-radius: 20px;
+  padding: 18px 20px 10px;
+  margin-bottom: 18px;
+}
+
+.panel-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.panel-head h2 {
+  font-size: 16px;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+/* 表格列较多时在卡片内部横向滚动，避免撑破移动端页面 */
+.table-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  margin: 0 -6px;
+  padding: 0 6px;
+}
+
+.table-wrap .table {
+  min-width: 470px;
+}
+
+/* 窄屏隐藏次要列（曲风 / 时长 / 收藏等），保留核心信息不横滚 */
+@media (max-width: 640px) {
+  .table-wrap .table {
+    min-width: 0;
+  }
+
+  .sm-hide {
+    display: none;
+  }
+
+  .table th,
+  .table td {
+    padding: 10px 6px;
+  }
+
+  .status {
+    font-size: 10.5px;
+    padding: 1px 6px;
+    margin-right: 0;
+  }
+
+  .lb-full {
+    display: none;
+  }
+
+  .lb-short {
+    display: inline;
+  }
+
+  .xs-only {
+    display: inline-block;
+  }
+}
+
+.table th,
+.table td {
+  padding: 11px 10px;
+  text-align: left;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.table th {
+  font-size: 12px;
+  color: var(--text-dim);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.idx {
+  width: 40px;
+  color: var(--text-faint);
+}
+
+.ops {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.status {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 99px;
+  font-size: 11.5px;
+  background: rgba(255, 255, 255, 0.08);
+  margin-right: 6px;
+  white-space: nowrap;
+}
+
+.status.muted {
+  color: var(--text-faint);
+}
+
+.placeholder {
+  padding: 40px;
+  text-align: center;
+  color: var(--text-dim);
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.field.full {
+  grid-column: 1 / -1;
+}
+
+.field-label {
+  font-size: 12.5px;
+  color: var(--text-dim);
+}
+
+.textarea {
+  resize: vertical;
+  min-height: 84px;
+}
+
+.form-error {
+  margin-top: 12px;
+  font-size: 12.5px;
+  color: #ff9aa8;
+}
+
+.btn-xs {
+  padding: 5px 10px;
+  font-size: 12px;
+}
+
+/* 宽屏显示完整「提交审核」；「发布」状态在宽屏有独立列，窄屏才合并到审核列 */
+@media (min-width: 641px) {
+  .lb-short,
+  .xs-only {
+    display: none;
+  }
+}
+
+@media (max-width: 960px) {
+  .stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .creator-page {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .head {
+    flex-direction: column;
+  }
+
+  .form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hero-main {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+</style>
+
+

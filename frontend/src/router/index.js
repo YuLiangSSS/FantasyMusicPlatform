@@ -12,6 +12,8 @@ const routes = [
   { path: '/social', name: 'social', component: () => import('@/views/SocialView.vue'), meta: { requiresAuth: true } },
   { path: '/together', name: 'together', component: () => import('@/views/TogetherView.vue'), meta: { requiresAuth: true } },
   { path: '/vip', name: 'vip', component: () => import('@/views/VipCenterView.vue'), meta: { requiresAuth: true } },
+  // 创作者中心：歌手就是多一个音乐人身份的用户（开通 / 资料 / 数据看板 / 作品发布）
+  { path: '/creator', name: 'creator', component: () => import('@/views/CreatorView.vue'), meta: { requiresAuth: true } },
   { path: '/profile', name: 'profile', component: () => import('@/views/ProfileView.vue'), meta: { requiresAuth: true } },
   { path: '/settings', name: 'settings', component: () => import('@/views/SettingsView.vue'), meta: { requiresAuth: true } },
   { path: '/notifications', name: 'notifications', component: () => import('@/views/NotificationsView.vue'), meta: { requiresAuth: true } },

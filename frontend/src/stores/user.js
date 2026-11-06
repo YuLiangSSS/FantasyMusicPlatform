@@ -24,6 +24,8 @@ export const useUserStore = defineStore('user', {
     avatar: (s) => s.user?.avatarUrl || '',
     userId: (s) => s.user?.id || null,
     isAdmin: (s) => s.user?.role === 'ADMIN',
+    /** 音乐人身份：歌手就是多了一个 ARTIST 身份的平台用户 */
+    isArtist: (s) => s.user?.role === 'ARTIST',
     isBanned: (s) => s.user?.status === 'BANNED' || s.user?.status === 'PERMANENT_BANNED'
   },
   actions: {

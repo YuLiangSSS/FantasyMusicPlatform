@@ -218,6 +218,14 @@ function maskEmail(email) {
   return `${name.length <= 2 ? name.slice(0, 1) : name.slice(0, 2)}***${email.slice(at)}`
 }
 
+// 用验证码登录自动建号的账号从没设置过密码（后端 hasPassword === false）。
+// 这里必须和「隐私与安全设置」页用同一判定，否则会一直显示“已设置”。
+const passwordSet = computed(() => userStore.user?.hasPassword !== false)
+const passwordLabel = computed(() => {
+  if (!userStore.user) return '加载中…'
+  return passwordSet.value ? '已设置 · 建议定期更换' : '未设置 · 建议设置登录密码'
+})
+
 function changeServer() {
   if (serverLocked) return
   userStore.clear()
@@ -681,7 +689,7 @@ onMounted(async () => {
                 <span class="security-icon"><AppIcon name="lock" :size="15" /></span>
                 <div class="security-meta">
                   <em>登录密码</em>
-                  <strong>已设置 · 建议定期更换</strong>
+                  <strong>{{ passwordLabel }}</strong>
                 </div>
               </div>
             </div>

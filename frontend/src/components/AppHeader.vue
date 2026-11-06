@@ -294,6 +294,9 @@ onBeforeUnmount(() => {
                 <router-link to="/profile" class="menu-item" @click="menuOpen = false">
                   <AppIcon name="user" :size="16" /> 个人中心
                 </router-link>
+                <router-link to="/creator" class="menu-item creator" @click="menuOpen = false">
+                  <AppIcon name="sparkles" :size="16" /> {{ userStore.isArtist ? '创作者中心' : '成为音乐人' }}
+                </router-link>
                 <router-link to="/vip" class="menu-item" @click="menuOpen = false">
                   <AppIcon name="crown" :size="16" /> VIP 会员
                 </router-link>
@@ -792,6 +795,11 @@ onBeforeUnmount(() => {
 
 .menu-item.admin {
   color: var(--cyan);
+}
+
+/* 创作者中心入口：音乐人身份用紫色高亮 */
+.menu-item.creator {
+  color: var(--violet);
 }
 
 .menu-badge {

@@ -1,0 +1,15 @@
+import http from './http'
+
+/**
+ * 创作者中心（SVC-02 / 需求 2.9 CRE-01~03）。
+ * 歌手就是平台用户，后端按登录态定位「我的」歌手资料，不需要传 singerId。
+ */
+export const creatorApi = {
+  dashboard: () => http.get('/music/creator/dashboard'),
+  songs: () => http.get('/music/creator/songs'),
+  apply: (data) => http.post('/music/creator/apply', data),
+  updateProfile: (data) => http.put('/music/creator/profile', data),
+  createSong: (data) => http.post('/music/creator/songs', data),
+  updateSong: (id, data) => http.put(`/music/creator/songs/${id}`, data),
+  submitSong: (id) => http.post(`/music/creator/songs/${id}/submit`)
+}
