@@ -28,6 +28,9 @@ export const adminCatalogApi = {
   deleteCategory: (id) => http.delete(`/music/admin/categories/${id}`),
 
   singers: (keyword) => http.get('/music/admin/singers', { params: { keyword } }),
+  createSinger: (data) => http.post('/music/admin/singers', data),
+  updateSinger: (id, data) => http.put(`/music/admin/singers/${id}`, data),
+  deleteSinger: (id) => http.delete(`/music/admin/singers/${id}`),
   albums: (keyword) => http.get('/music/admin/albums', { params: { keyword } }),
   tags: () => http.get('/music/admin/tags'),
   search: (params) => http.get('/music/admin/search', { params })

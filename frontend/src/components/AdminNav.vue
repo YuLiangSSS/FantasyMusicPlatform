@@ -23,6 +23,10 @@ const route = useRoute()
       <AppIcon name="music" :size="14" />
       曲库内容
     </router-link>
+    <router-link to="/admin/singers" class="admin-link" :class="{ active: route.name === 'admin-singers' }">
+      <AppIcon name="star" :size="14" />
+      歌手内容
+    </router-link>
   </nav>
 </template>
 

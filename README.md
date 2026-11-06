@@ -73,6 +73,7 @@
 - **收藏与歌单**：红心收藏、创建/编辑/删除歌单、添加/移除歌曲（二次确认）、歌单封面自动取首曲、最近播放
 - **歌单收藏与歌单内排序**：歌单可被收藏/取消收藏（表 `pl_playlist_favorite`，「我的音乐」新增「收藏的歌单」页签、歌单详情显示收藏数）；歌单歌曲支持上移/下移调整顺序（`t_playlist_song.sort_order`，整单提交并校验歌曲集合，防止串歌单）；新增「发现歌单」页签展示社区公开歌单（`GET /api/library/playlists/public`），歌单播放会累加 `play_count`
 - **曲库后台维护（SVC-02）**：歌曲/专辑/歌手/歌词/标签/曲风分类落 MySQL（`music_song`、`music_album`、`music_lyric`、`music_song_tag`、`music_category`、`cre_singer_info`），支持草稿新建/编辑、提交审核、审核通过/驳回、发布上线/下架，每次状态变化写 `music_song_audit` 审核记录；发布与下架自动同步 Redis 读模型（`fantasy:music:song:*` 等），因此首页/搜索/榜单无需改动即可生效；新增 `GET /api/music/songs/by-tag`、`GET /api/music/songs/by-category` 两个按标签、按曲风分类检索的接口。补充能力：**VIP 专属（`vip_only`）** 可在后台维护并随发布写入 `SongVO.vipOnly`；**一键重建索引**（`POST /api/music/admin/index/rebuild`）以 MySQL 为准恢复 Redis；专辑独立上下架；曲风分类支持父子层级；`GET /api/music/admin/audits` 提供全局审核流水
+- **歌手内容管理（SVC-02）**：后台新增「歌手内容」页（`/admin/singers`），维护歌手扩展资料——艺名、地区、曲风、简介、头像 / 封面、拼音首字母、启用状态，列表展示粉丝数 / 歌曲数 / 专辑数与状态；保存即 `syncArtist` 同步 Redis，前台「音乐人」页立刻生效；删除会先校验该歌手名下没有歌曲（有歌曲时提示先转移或删除），并清掉 Redis 里的歌手详情与索引。另修复网关把 `/api/music/**` 整段当公开接口、导致 `/api/music/admin/**` 拿不到登录身份（后台所有曲库操作一律 403）的问题
 - **移动端 App**：Capacitor + WebView 容器打包为**已签名 APK**，内置前端与音频资源；首启填写电脑局域网地址即可访问后端，换网络无需重装；启动页为固定尺寸居中的品牌标识，不随屏幕比例变形；VIP/论坛/本地音乐等新界面均完成手机端适配
 
 ---

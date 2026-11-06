@@ -438,9 +438,11 @@ public class CatalogAdminService {
         }
         Long used = songMapper.selectCount(new LambdaQueryWrapper<MusicSong>().eq(MusicSong::getArtistId, id));
         if (used != null && used > 0) {
-            throw BizException.of(ErrorCode.BAD_REQUEST);
+            throw new BizException("该歌手名下还有 " + used + " 首歌曲，请先转移或删除这些歌曲再删除歌手");
         }
         singerMapper.deleteById(id);
+        // 同步清掉 Redis 里的歌手详情/索引，否则前台还能按旧 id 打开已删除歌手
+        indexService.removeArtist(id);
     }
 
     // ================================================================ 专辑

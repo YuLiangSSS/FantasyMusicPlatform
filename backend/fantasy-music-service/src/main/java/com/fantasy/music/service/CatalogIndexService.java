@@ -143,6 +143,19 @@ public class CatalogIndexService {
         log.info("[曲库索引] 已同步歌手 id={} name={}", singer.getId(), singer.getName());
     }
 
+    /**
+     * 歌手被删除：清掉 Redis 里的歌手详情与索引，避免前台还能打开已删除歌手的页面。
+     * <p>删除前 {@code CatalogAdminService.deleteSinger} 已经确保该歌手名下没有歌曲。</p>
+     */
+    public void removeArtist(Long singerId) {
+        if (singerId == null) {
+            return;
+        }
+        redis.delete(RedisKeys.artist(singerId));
+        redis.opsForSet().remove(RedisKeys.ARTIST_IDS, String.valueOf(singerId));
+        log.info("[曲库索引] 已移除歌手 id={}", singerId);
+    }
+
     /** 专辑资料变更：同步到 Redis */
     public void syncAlbum(MusicAlbum album) {
         if (album == null || album.getId() == null) {
