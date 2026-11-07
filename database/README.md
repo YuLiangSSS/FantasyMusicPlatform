@@ -1,4 +1,4 @@
-﻿# 数据库初始化与重置（MySQL + Redis）
+# 数据库初始化与重置（MySQL + Redis）
 
 项目的数据分两部分：
 
@@ -157,13 +157,23 @@ scripts\apply-migrations.ps1 -Force       # 忽略记录全部重跑
 > 本机请统一用 `apply-migrations.ps1`，不要手工 `mysql < xxx.sql`。
 > 脚本只做结构升级、不动业务数据；执行前建议先 `scripts\export-db.ps1` 备份。
 
-服务器上手工执行（先备份，按文件名顺序执行尚未执行过的）：
+服务器上**推荐交给发版脚本自动执行**（`scripts\push-update.ps1` 会把 `database/migrations` 一起上传，
+在「重启服务之前」调用 `deploy/apply-migrations.sh` 按顺序执行未执行的迁移，执行前自动 `mysqldump` 备份）：
+
+```powershell
+scripts\push-update.ps1 -Server <IP> -Key <密钥>              # 默认自动迁移
+scripts\push-update.ps1 -Server <IP> -Key <密钥> -SkipMigrations  # 本次不动数据库结构
+```
+
+也可以登录服务器手工跑（同样带备份与 `schema_migrations` 记录，可重复执行）：
 
 ```bash
-# 服务器上（先备份）
-mysqldump -uroot -p --databases fantasy_music > /root/backup-$(date +%Y%m%d%H%M).sql
-mysql -uroot -p fantasy_music < database/migrations/20261031-vip-order-trade-no.sql
+bash /root/apply-migrations.sh /opt/fantasy/migrations --dry-run   # 只看待执行
+bash /root/apply-migrations.sh /opt/fantasy/migrations             # 执行 + 自动备份
 ```
+
+> 为什么必须做这一步：发版只覆盖 jar 和前端，**不会**改数据库结构；
+> 新代码读到库里不存在的新字段就会 `Unknown column 'xxx'`，前端表现为「服务器开小差了，请稍后再试」。
 
 | 迁移文件 | 作用 | 引入版本 |
 | --- | --- | --- |

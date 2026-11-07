@@ -23,7 +23,9 @@ param(
     # 发版前检查：工作区有未提交改动时默认拒绝（用这个开关绕过）
     [switch]$AllowDirty,
     # 跳过所有 Git 检查（例如在临时目录里发版）
-    [switch]$SkipGitCheck
+    [switch]$SkipGitCheck,
+    # 跳过数据库结构迁移（默认会在重启服务前自动执行 database\migrations 里的待执行脚本）
+    [switch]$SkipMigrations
 )
 
 # 注意：原生命令（javac -version、mvn、npm、scp、ssh）都会往 stderr 写内容，
@@ -183,10 +185,19 @@ if (-not $NoWeb) {
     Copy-Item "$root\frontend\dist\*" "$stage\web" -Recurse -Force
 }
 
+# 数据库迁移脚本一起带上：服务器会在「重启服务之前」按顺序执行未执行的迁移，
+# 否则新代码读新字段时会报 Unknown column，接口直接 500。
+New-Item -ItemType Directory -Force -Path "$stage\migrations" | Out-Null
+$migrationFiles = @(Get-ChildItem "$root\database\migrations" -Filter *.sql -ErrorAction SilentlyContinue)
+foreach ($m in $migrationFiles) {
+    Copy-Item $m.FullName (Join-Path "$stage\migrations" $m.Name) -Force
+}
+Write-Host "   数据库迁移脚本：$($migrationFiles.Count) 个$(if ($SkipMigrations) { '（本次跳过执行）' } else { '' })" -ForegroundColor DarkCyan
+
 $tarPath = Join-Path $root "dist-deploy\fantasy-update.tar.gz"
 if (Test-Path $tarPath) { Remove-Item $tarPath -Force }
 Push-Location $stage
-& tar.exe -czf $tarPath "jars" @(if (-not $NoWeb) { "web" })
+& tar.exe -czf $tarPath "jars" "migrations" @(if (-not $NoWeb) { "web" })
 $code = $LASTEXITCODE
 Pop-Location
 if ($code -ne 0) { throw "打包失败" }
@@ -200,12 +211,15 @@ Step "4/6" "上传到服务器 $Server"
 if ($LASTEXITCODE -ne 0) { Write-AuthHint; throw "上传失败" }
 & scp -i $Key @sshCommon "$root\deploy\update-server.sh" "root@${Server}:/root/update-server.sh"
 if ($LASTEXITCODE -ne 0) { Write-AuthHint; throw "上传更新脚本失败" }
+& scp -i $Key @sshCommon "$root\deploy\apply-migrations.sh" "root@${Server}:/root/apply-migrations.sh"
+if ($LASTEXITCODE -ne 0) { Write-AuthHint; throw "上传数据库迁移脚本失败" }
 
 # ---------- 4. 远程应用 ----------
 Step "5/6" "服务器端应用更新"
 $mode = if ($Force) { "force" } else { "" }
+$env:SKIP_MIGRATIONS = if ($SkipMigrations) { "1" } else { "0" }
 & ssh -i $Key @sshCommon -o ServerAliveInterval=30 "root@$Server" `
-    "bash /root/update-server.sh /root/fantasy-update.tar.gz $mode"
+    "SKIP_MIGRATIONS=$($env:SKIP_MIGRATIONS) bash /root/update-server.sh /root/fantasy-update.tar.gz $mode"
 if ($LASTEXITCODE -ne 0) { Write-AuthHint; throw "服务器端更新失败，请查看上面的输出" }
 
 # ---------- 5. 记录本次发版信息 ----------

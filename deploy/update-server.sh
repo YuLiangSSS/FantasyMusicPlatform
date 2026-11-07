@@ -144,6 +144,24 @@ if [ "$WEB_CHANGED" = "1" ]; then
   ok "已替换前端文件（$(find "$APP/web" -type f | wc -l) 个）"
 fi
 
+# 6.5 数据库结构迁移：必须在重启服务之前 —— 新代码通常会读新表/新字段，
+# 旧库缺列就会出现「Unknown column xxx」→ 接口 500。
+if [ -d "$STAGE/migrations" ]; then
+  mkdir -p "$APP/migrations"
+  cp -f "$STAGE/migrations/"*.sql "$APP/migrations/" 2>/dev/null
+fi
+if [ "${SKIP_MIGRATIONS:-0}" = "1" ]; then
+  warn "已跳过数据库迁移（SKIP_MIGRATIONS=1）"
+elif [ -x /root/apply-migrations.sh ] || [ -f /root/apply-migrations.sh ]; then
+  log "6.5/7 数据库结构迁移"
+  if ! bash /root/apply-migrations.sh "$APP/migrations"; then
+    echo "数据库迁移失败，为避免「新代码 + 旧库」继续报 500，已中止本次发版" >&2
+    exit 1
+  fi
+else
+  warn "服务器上没有 /root/apply-migrations.sh，跳过数据库迁移"
+fi
+
 log "7/7 启动服务并等待就绪"
 if [ ${#CHANGED[@]} -gt 0 ]; then
   for svc in "${SERVICES[@]}"; do
