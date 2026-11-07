@@ -155,7 +155,13 @@ if [ "${SKIP_MIGRATIONS:-0}" = "1" ]; then
 elif [ -x /root/apply-migrations.sh ] || [ -f /root/apply-migrations.sh ]; then
   log "6.5/7 数据库结构迁移"
   if ! bash /root/apply-migrations.sh "$APP/migrations"; then
-    echo "数据库迁移失败，为避免「新代码 + 旧库」继续报 500，已中止本次发版" >&2
+    # 迁移失败时不能让服务停在「已停止」状态：先把服务拉起来（旧代码 + 新库通常仍能跑），
+    # 再把失败信息抛给调用方，避免一个失败的迁移把站点整死。
+    echo "数据库迁移失败，先把服务启动起来，再排查迁移脚本" >&2
+    for svc in "${CHANGED[@]}"; do
+      systemctl start "fantasy@$svc" && ok "已启动 fantasy@$svc（迁移失败后的兜底启动）"
+    done
+    echo "数据库迁移失败：请先修好报错的迁移脚本（库已自动备份），然后重跑发版" >&2
     exit 1
   fi
 else

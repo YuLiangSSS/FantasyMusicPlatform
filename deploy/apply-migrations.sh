@@ -101,10 +101,20 @@ fi
 for f in "${PENDING[@]}"; do
   name=$(basename "$f")
   log "执行 $name"
-  if ! $MYSQL "$DB_NAME" <"$f"; then
-    echo "  [FAIL] $name 执行失败，后续迁移已跳过。库已被备份，可按报错修好后重跑本脚本。" >&2
-    rm -f "$APPLIED_FILE"
-    exit 1
+  ERR_OUT=$($MYSQL "$DB_NAME" <"$f" 2>&1)
+  code=$?
+  if [ $code -ne 0 ]; then
+    # 老库可能结构已经是新的、只是没记录（本脚本第一次在服务器上跑时就是这种情况）：
+    # 「Duplicate column / Duplicate key / already exists」说明这条其实早就生效了，直接补记录。
+    if echo "$ERR_OUT" | grep -qE "Duplicate column name|Duplicate key name|already exists|Duplicate entry"; then
+      warn "$name 的目标结构已存在，按「已执行」记录"
+      ERR_OUT=""
+    else
+      echo "$ERR_OUT" | sed 's/^/      /' >&2
+      echo "  [FAIL] $name 执行失败，后续迁移已跳过。库已备份，修好后重跑本脚本即可（已执行的会跳过）。" >&2
+      rm -f "$APPLIED_FILE"
+      exit 1
+    fi
   fi
   esc=$(printf "%s" "$name" | sed "s/'/''/g")
   $MYSQL "$DB_NAME" -e "INSERT INTO schema_migrations (version) VALUES ('$esc') ON DUPLICATE KEY UPDATE applied_at = CURRENT_TIMESTAMP;"
