@@ -1,6 +1,6 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { usePlayerStore } from '@/stores/player'
 import { useLibraryStore } from '@/stores/library'
 import { useUiStore } from '@/stores/ui'
@@ -15,6 +15,7 @@ const library = useLibraryStore()
 const ui = useUiStore()
 const toast = useToastStore()
 const router = useRouter()
+const route = useRoute()
 
 const lyricRef = ref(null)
 const barRef = ref(null)
@@ -84,11 +85,26 @@ function addToPlaylist() {
 }
 
 /** 进入歌曲论坛：本地歌曲没有论坛，仅平台歌曲可用 */
-function openForum() {
+async function openForum() {
   if (!song.value || isLocal.value) return
   const songId = song.value.id
+  // 收起可能挡住页面的浮层，再关闭全屏播放器
+  player.showQueue = false
+  sleepOpen.value = false
   player.closeFull()
-  router.push(`/song/${songId}`)
+  // 已经在这首歌的论坛页：router.push 同路由会被当作重复导航静默忽略，
+  // 这里显式给出反馈（回到帖子上方 + 提示），避免用户以为按钮没反应
+  if (route.name === 'song-forum' && Number(route.params.id) === Number(songId)) {
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+    toast.info(`你已经在《${song.value.title}》的歌曲论坛`)
+    return
+  }
+  try {
+    await router.push(`/song/${songId}`)
+  } catch (e) {
+    // 导航失败不能静默：至少给出反馈，避免用户以为按钮没反应
+    toast.error(e?.message || '打开歌曲论坛失败，请稍后重试')
+  }
 }
 
 function setSleep(minutes) {
@@ -140,7 +156,7 @@ onBeforeUnmount(() => {
         <em>FANTASY MUSIC</em>
       </div>
       <div class="fp-header-actions">
-        <button v-if="!isLocal" class="fp-icon" title="歌曲论坛" @click="openForum">
+        <button v-if="!isLocal" class="fp-icon" title="歌曲论坛" @click.stop="openForum">
           <AppIcon name="message" :size="19" />
         </button>
         <button
@@ -196,14 +212,14 @@ onBeforeUnmount(() => {
           </div>
           <div class="fp-ops">
             <template v-if="!isLocal">
-              <button class="fp-op" :class="{ liked: favorited }" @click="toggleFavorite">
+              <button class="fp-op" :class="{ liked: favorited }" @click.stop="toggleFavorite">
                 <AppIcon :name="favorited ? 'heart-filled' : 'heart'" :size="18" />
                 {{ favorited ? '已收藏' : '收藏' }}
               </button>
-              <button class="fp-op" @click="addToPlaylist">
+              <button class="fp-op" @click.stop="addToPlaylist">
                 <AppIcon name="plus" :size="18" /> 添加到歌单
               </button>
-              <button class="fp-op" @click="openForum">
+              <button class="fp-op" @click.stop="openForum">
                 <AppIcon name="message" :size="18" /> 歌曲论坛
               </button>
             </template>
@@ -329,6 +345,17 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+/* 矮窗口（如 1112x575）兜底：整屏可滚动，避免底部操作按钮被裁掉、点不到 */
+@media (max-height: 760px) {
+  .full-player {
+    overflow-y: auto;
+  }
+
+  .fp-body {
+    min-height: min-content;
+    padding-bottom: 20px;
+  }
+}
 .full-player {
   position: fixed;
   inset: 0;
