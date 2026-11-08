@@ -37,7 +37,9 @@ public class DevAccountBootstrap implements ApplicationRunner {
     @Transactional(rollbackFor = Exception.class)
     public void run(ApplicationArguments args) {
         Long exists = userMapper.selectCount(new LambdaQueryWrapper<User>()
-                .eq(User::getUsername, DEMO_ADMIN_USERNAME));
+                .eq(User::getUsername, DEMO_ADMIN_USERNAME)
+                .or()
+                .eq(User::getEmail, DEMO_ADMIN_EMAIL));
         if (exists != null && exists > 0) {
             return;
         }
@@ -52,7 +54,12 @@ public class DevAccountBootstrap implements ApplicationRunner {
         admin.setStatus("NORMAL");
         admin.setWarningCount(0);
         admin.setVipType("NORMAL");
-        userMapper.insert(admin);
-        log.info("[dev] 已补建演示管理员账号 {}（口令见 README，仅非 prod 环境）", DEMO_ADMIN_USERNAME);
+        try {
+            userMapper.insert(admin);
+            log.info("[dev] 已补建演示管理员账号 {}（口令见 README，仅非 prod 环境）", DEMO_ADMIN_USERNAME);
+        } catch (RuntimeException e) {
+            // 补建失败不能拖垮启动（例如用户名/邮箱被别的账号占用）
+            log.warn("[dev] 演示管理员补建失败，请手工创建管理员账号：{}", e.getMessage());
+        }
     }
 }
