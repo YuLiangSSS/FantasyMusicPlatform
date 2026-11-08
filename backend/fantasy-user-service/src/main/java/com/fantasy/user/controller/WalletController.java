@@ -1,5 +1,6 @@
 package com.fantasy.user.controller;
 
+import com.fantasy.common.exception.BizException;
 import com.fantasy.common.result.Result;
 import com.fantasy.common.security.UserContext;
 import com.fantasy.user.entity.CoinOrder;
@@ -17,6 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 星币钱包（平台代币，1 元 = 100 星币）。
@@ -28,6 +30,9 @@ import java.util.Map;
 @RequestMapping("/api/user/wallet")
 @RequiredArgsConstructor
 public class WalletController {
+
+    /** 允许的充值方式：缺省/非法一律拒绝（不再静默回落模拟支付） */
+    private static final Set<String> PAY_METHODS = Set.of("ALIPAY", "WXPAY", "MOCK");
 
     private final WalletService walletService;
 
@@ -47,8 +52,13 @@ public class WalletController {
     @PostMapping("/recharge")
     public Result<Map<String, Object>> recharge(@RequestBody RechargeRequest request) {
         Long userId = UserContext.requireUserId();
+        // 先校验支付方式再下单：避免非法/缺省 method 留下一条永远 PENDING 的充值单
+        String method = request.getMethod() == null ? "" : request.getMethod().trim().toUpperCase();
+        if (!PAY_METHODS.contains(method)) {
+            throw new BizException(4007, "请选择支付方式（支付宝 / 微信 / 模拟充值）");
+        }
         CoinOrder order = walletService.createRecharge(userId, request.getCoins());
-        return Result.success("充值单已创建", walletService.payRecharge(userId, order.getId(), request.getMethod()));
+        return Result.success("充值单已创建", walletService.payRecharge(userId, order.getId(), method));
     }
 
     /** 继续支付一笔未支付的充值单 */

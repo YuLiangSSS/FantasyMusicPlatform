@@ -19,3 +19,13 @@ spring:
 logging:
   level:
     com.alibaba.nacos: warn
+
+# 以下均为「本地演示才允许」的开关，只在 dev profile 生效：
+# 验证码回显、测试手机号/邮箱白名单（生产 profile 不加载，验证码不再回显）。
+fantasy:
+  security:
+    expose-code: true
+  sms:
+    test-phones: "13800000000,13800000001"
+  mail:
+    test-emails: "test@fantasy.fm,test2@fantasy.fm"

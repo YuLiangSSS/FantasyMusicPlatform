@@ -50,6 +50,18 @@ public class AlipayPayService {
     }
 
     /**
+     * 回调里的 app_id 是否属于本应用：验签只证明通知来自支付宝，
+     * 不校验 app_id 的话，别人在自己商户号下构造的合法通知也能命中我们的订单号。
+     */
+    public boolean matchesAppId(String notifyAppId) {
+        String configured = payProperties.getAlipay().getAppId();
+        if (!StringUtils.hasText(configured)) {
+            return false;
+        }
+        return configured.equals(notifyAppId);
+    }
+
+    /**
      * 生成电脑网站支付的跳转地址。
      *
      * @param orderNo 商户订单号（t_vip_order.order_no）

@@ -14,6 +14,9 @@ import com.fantasy.user.pay.AlipayPayService;
 import com.fantasy.user.service.WalletService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -58,6 +61,11 @@ public class WalletServiceImpl implements WalletService {
     private final CoinOrderMapper coinOrderMapper;
     private final AlipayPayService alipayPayService;
     private final PayProperties payProperties;
+    private final Environment environment;
+
+    /** 模拟充值开关：prod 下一律关闭，避免线上用「模拟支付」免费刷币 */
+    @Value("${fantasy.pay.mock-enabled:true}")
+    private boolean mockEnabledConfig;
 
     @Override
     public long balance(Long userId) {
@@ -119,6 +127,12 @@ public class WalletServiceImpl implements WalletService {
             throw new BizException(CODE_ORDER_STATUS, "订单已支付或已取消");
         }
         String channel = normalize(method);
+        if (channel == null) {
+            throw new BizException(CODE_PAY_CHANNEL, "请选择支付方式（支付宝 / 微信 / 模拟充值）");
+        }
+        if (METHOD_MOCK.equals(channel) && !mockEnabled()) {
+            throw new BizException(CODE_PAY_CHANNEL, "模拟充值通道仅用于本地演示，当前环境已关闭，请使用支付宝或微信支付");
+        }
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("orderId", order.getId());
         result.put("orderNo", order.getOrderNo());
@@ -153,7 +167,7 @@ public class WalletServiceImpl implements WalletService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public boolean settleRecharge(String orderNo, String tradeNo) {
+    public boolean settleRecharge(String orderNo, String tradeNo, BigDecimal amount) {
         CoinOrder order = coinOrderMapper.selectOne(new LambdaQueryWrapper<CoinOrder>()
                 .eq(CoinOrder::getOrderNo, orderNo));
         if (order == null) {
@@ -161,6 +175,12 @@ public class WalletServiceImpl implements WalletService {
             return false;
         }
         if (!TYPE_RECHARGE.equals(order.getType())) {
+            return false;
+        }
+        // 金额必须与订单一致：否则用 0.01 元的小额通知换整笔星币
+        if (amount == null || order.getAmount() == null || order.getAmount().compareTo(amount) != 0) {
+            log.warn("[星币充值回调] 金额不匹配，已拒绝 orderNo={} 订单金额={} 通知金额={}",
+                    orderNo, order.getAmount(), amount);
             return false;
         }
         if (STATUS_PAID.equals(order.getStatus())) {
@@ -199,6 +219,10 @@ public class WalletServiceImpl implements WalletService {
         if (coins <= 0) {
             throw new BizException(CODE_COIN_INVALID, "提现星币数量不合法");
         }
+        String payChannel = normalizeChannel(channel);
+        if (payChannel == null) {
+            throw new BizException(CODE_PAY_CHANNEL, "提现渠道只能是支付宝或微信");
+        }
         ensureWallet(userId);
         if (balance(userId) < coins) {
             throw new BizException(CODE_BALANCE_NOT_ENOUGH, "星币余额不足");
@@ -217,10 +241,10 @@ public class WalletServiceImpl implements WalletService {
         order.setAmount(coinsToYuan(coins));
         // 提现单初始为 PENDING：等运营按所选渠道打款后置 PAID
         order.setStatus(STATUS_PENDING);
-        order.setChannel(normalizeChannel(channel));
+        order.setChannel(payChannel);
         coinOrderMapper.insert(order);
         writeTx(userId, "WITHDRAW", -coins, after, order.getOrderNo(),
-                "提现到" + (METHOD_WXPAY.equalsIgnoreCase(channel) ? "微信" : "支付宝"));
+                "提现到" + (METHOD_WXPAY.equals(payChannel) ? "微信" : "支付宝"));
         log.info("[星币提现申请] userId={} orderNo={} coins={} channel={}",
                 userId, order.getOrderNo(), coins, order.getChannel());
         return order;
@@ -230,6 +254,11 @@ public class WalletServiceImpl implements WalletService {
     @Transactional(rollbackFor = Exception.class)
     public boolean spend(Long userId, long coins, String bizNo, String remark) {
         if (coins <= 0) {
+            return true;
+        }
+        // 幂等：同一业务流水号重复扣费直接视为成功（Feign 超时重试、重复提交）
+        if (alreadyApplied(userId, bizNo, "SPEND")) {
+            log.info("[星币消费] 重复请求已忽略 userId={} bizNo={}", userId, bizNo);
             return true;
         }
         ensureWallet(userId);
@@ -248,6 +277,11 @@ public class WalletServiceImpl implements WalletService {
         if (coins <= 0) {
             return;
         }
+        // 幂等：同一业务流水号只入账一次（推广驳回退款、签到、分成重试都靠它兜底）
+        if (alreadyApplied(userId, bizNo, "REWARD")) {
+            log.info("[星币奖励] 重复请求已忽略 userId={} bizNo={}", userId, bizNo);
+            return;
+        }
         ensureWallet(userId);
         walletMapper.addBalance(userId, coins);
         long after = balance(userId);
@@ -259,6 +293,23 @@ public class WalletServiceImpl implements WalletService {
 
     private void ensureWallet(Long userId) {
         walletMapper.ensureWallet(userId);
+    }
+
+    /** 幂等判重：同一用户同一业务流水号同类型变动只允许一次 */
+    private boolean alreadyApplied(Long userId, String bizNo, String changeType) {
+        if (!StringUtils.hasText(bizNo)) {
+            return false;
+        }
+        Long count = walletTxMapper.selectCount(new LambdaQueryWrapper<WalletTx>()
+                .eq(WalletTx::getUserId, userId)
+                .eq(WalletTx::getBizNo, bizNo)
+                .eq(WalletTx::getChangeType, changeType));
+        return count != null && count > 0;
+    }
+
+    /** 模拟充值是否可用：显式配置 + 非 prod 环境双保险 */
+    private boolean mockEnabled() {
+        return mockEnabledConfig && !environment.acceptsProfiles(Profiles.of("prod"));
     }
 
     private void writeTx(Long userId, String type, long coins, long after, String bizNo, String remark) {
@@ -277,18 +328,27 @@ public class WalletServiceImpl implements WalletService {
                 .divide(BigDecimal.valueOf(COINS_PER_YUAN), 2, RoundingMode.HALF_UP);
     }
 
+    /** 归一化支付方式：缺省/未知一律返回 null，由调用方拒绝（不再静默回落模拟支付） */
     private static String normalize(String method) {
         if (!StringUtils.hasText(method)) {
-            return METHOD_MOCK;
+            return null;
         }
         String value = method.trim().toUpperCase();
+        if (METHOD_ALIPAY.equals(value) || METHOD_WXPAY.equals(value) || METHOD_MOCK.equals(value)) {
+            return value;
+        }
+        return null;
+    }
+
+    /** 提现渠道：缺省按支付宝，未知返回 null 拒绝 */
+    private static String normalizeChannel(String channel) {
+        if (!StringUtils.hasText(channel)) {
+            return METHOD_ALIPAY;
+        }
+        String value = channel.trim().toUpperCase();
         if (METHOD_ALIPAY.equals(value) || METHOD_WXPAY.equals(value)) {
             return value;
         }
-        return METHOD_MOCK;
-    }
-
-    private static String normalizeChannel(String channel) {
-        return METHOD_WXPAY.equals(normalize(channel)) ? METHOD_WXPAY : METHOD_ALIPAY;
+        return null;
     }
 }

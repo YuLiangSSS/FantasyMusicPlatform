@@ -47,6 +47,12 @@ public class PayNotifyController {
             log.warn("[支付宝回调] 验签失败，已忽略 outTradeNo={}", outTradeNo);
             return "failure";
         }
+        // 验签只证明「通知来自支付宝」，还必须确认是发给本应用的（app_id 一致），
+        // 否则别人用自己商户号发起的合法通知也能命中我们的订单号
+        if (!alipayPayService.matchesAppId(params.get("app_id"))) {
+            log.warn("[支付宝回调] app_id 不匹配，已忽略 outTradeNo={} appId={}", outTradeNo, params.get("app_id"));
+            return "failure";
+        }
         if (!TRADE_SUCCESS.equals(tradeStatus) && !TRADE_FINISHED.equals(tradeStatus)) {
             // 非成功状态（如 WAIT_BUYER_PAY / TRADE_CLOSED）只记录，不改订单
             return "success";
@@ -61,7 +67,7 @@ public class PayNotifyController {
         // 订单号前缀区分业务：COIN=星币充值，VIP=会员订单
         boolean applied;
         if (outTradeNo != null && outTradeNo.startsWith("COIN")) {
-            applied = walletService.settleRecharge(outTradeNo, tradeNo);
+            applied = walletService.settleRecharge(outTradeNo, tradeNo, amount);
         } else {
             applied = vipService.markPaidByAlipay(outTradeNo, tradeNo, amount);
         }

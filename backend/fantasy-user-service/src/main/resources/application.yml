@@ -76,15 +76,13 @@ fantasy:
     code-ttl-seconds: 300
     resend-seconds: 60
     max-attempts: 5
-    # 演示环境：直接回显验证码（同时写入日志）；接入短信/邮件后改为 false
-    expose-code: true
+    # 验证码回显只在 application-dev.yml 开启（生产默认关闭，安全兜底）
   sms:
     # Spug 推送助手短信模板 Webhook（可用环境变量 FANTASY_SMS_URL 覆盖）
     url: ${FANTASY_SMS_URL:https://push.spug.cc/sms/V2QkFUz9Qdi2ihHew7QNuA}
     # 模板里的 ${number}：验证码有效分钟数
     number-label: "5"
-    # 本地测试号码：不真正发短信，接口直接回显验证码
-    test-phones: "13800000000,13800000001"
+    # 本地测试号码白名单只在 application-dev.yml 配置；生产为空 = 不回显验证码
     # 全量模拟（不调用短信服务），仅本地调试用
     mock: false
     code-ttl-seconds: 300
@@ -95,13 +93,15 @@ fantasy:
     url: ${FANTASY_MAIL_URL:https://push.spug.cc/mail/p2eNa8DnZZj09gJQ}
     # 模板里的 ${minute}：验证码有效分钟数
     minute-label: "5"
-    # 本地测试邮箱：不真正发邮件，接口直接回显验证码
-    test-emails: "test@fantasy.fm,test2@fantasy.fm"
+    # 本地测试邮箱白名单只在 application-dev.yml 配置；生产为空 = 不回显验证码
     # 全量模拟（不调用邮件服务），仅本地调试用
     mock: false
     code-ttl-seconds: 300
     resend-seconds: 60
     max-attempts: 5
+  pay:
+    # 模拟充值开关：prod 下强制关闭（WalletServiceImpl.mockEnabled 还会按 profile 兜底）
+    mock-enabled: true
 
 logging:
   level:

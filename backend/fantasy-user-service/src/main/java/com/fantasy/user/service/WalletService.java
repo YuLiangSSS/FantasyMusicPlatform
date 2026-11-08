@@ -28,11 +28,18 @@ public interface WalletService {
     /** 创建充值单（PENDING，等支付） */
     CoinOrder createRecharge(Long userId, long coins);
 
-    /** 发起充值支付：method=ALIPAY 返回二维码/链接；method=MOCK 直接到账 */
+    /**
+     * 发起充值支付：method=ALIPAY 返回二维码/链接；method=MOCK 直接到账（仅非 prod）。
+     * <p>method 缺省或非法一律拒绝，避免「不传支付方式」被当成模拟支付免费到账。</p>
+     */
     Map<String, Object> payRecharge(Long userId, Long orderId, String method);
 
-    /** 支付宝回调：给充值单加星币（幂等） */
-    boolean settleRecharge(String orderNo, String tradeNo);
+    /**
+     * 支付宝回调：给充值单加星币（幂等）。
+     *
+     * @param amount 支付宝通知里的实付金额（元），非空时必须与订单金额一致
+     */
+    boolean settleRecharge(String orderNo, String tradeNo, java.math.BigDecimal amount);
 
     /** 提现申请：立即扣星币，生成提现单（人工/后续运营打款） */
     CoinOrder withdraw(Long userId, long coins, String channel);
