@@ -197,5 +197,6 @@ bash /root/apply-migrations.sh /opt/fantasy/migrations             # 执行 + �
 | `20261113-report-achievement.sql` | 听歌报告与成就：新增 `t_achievement`（口径 + 门槛，附带 7 条成就种子）与 `t_user_achievement`（用户解锁记录，`user_id + achievement_id` 唯一）；周报由 `t_play_history` 实时聚合，不落报表 | SRS REC-03 听歌报告 / REC-04 查看听歌成就 |
 | `20261114-platform-dashboard.sql` | 平台经营看板：新增 `t_stat_daily` 日统计快照（新增/活跃用户、播放次数、充值收入、会员收入、打赏星币、单曲成交，`stat_date` 唯一）；打开看板或手动刷新时 upsert 当天一行，趋势读最近 7 天 | SRS ADM-01 平台数据看板 |
 | `20261115-sensitive-antifraud.sql` | 敏感词与播放防刷：新增 `t_sensitive_word`（词库，含 3 条初始词）与 `t_sensitive_hit`（命中留痕：用户/场景/命中词/内容片段）；播放防刷用 Redis 去重键（同用户同歌 5 分钟只计一次） | SRS BR-08 敏感词过滤 / BR-15 播放量防刷 |
+| `20261116-signin-calendar.sql` | 每日签到补风控与对账字段：`t_sign_in_record` 增加 `sign_ip`（签到来源 IP）与 `reward_trans_no`（奖励流水号 = `t_wallet_tx.biz_no`，无奖励为 NULL）；`reward_coins` 注释改为「基础奖励 + 连续签到达标奖励」。ALTER 不幂等，请用 `scripts\apply-migrations.ps1` 执行 | SRS 2.12 UC-MSG-02 每日签到 |
 
 执行完再更新中央建库脚本：`scripts\export-db.ps1 -SchemaOnly`（本机 DB 要先同步执行同一份迁移）。

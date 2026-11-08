@@ -176,14 +176,16 @@ CREATE TABLE IF NOT EXISTS `t_audit_log`
     KEY `idx_action_time` (`action`, `create_time`)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT ='后台操作审计日志表';
 
--- 每日签到记录表（SVC-11：每日签到与代币奖励发放）
+-- 每日签到记录表（SRS 2.12 UC-MSG-02：每日签到与代币奖励发放，每用户每天一条）
 CREATE TABLE IF NOT EXISTS `t_sign_in_record`
 (
     `id`              BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     `user_id`         BIGINT UNSIGNED NOT NULL COMMENT '用户ID',
     `sign_date`       DATE            NOT NULL COMMENT '签到日期',
-    `reward_coins`    BIGINT          NOT NULL DEFAULT 0 COMMENT '本次奖励星币数',
+    `reward_coins`    BIGINT          NOT NULL DEFAULT 0 COMMENT '本次奖励星币数（基础奖励 + 连续签到达标奖励）',
     `continuous_days` INT             NOT NULL DEFAULT 1 COMMENT '截至当天的连续签到天数',
+    `sign_ip`         VARCHAR(64)              DEFAULT NULL COMMENT '签到来源 IP（风控留痕）',
+    `reward_trans_no` VARCHAR(64)              DEFAULT NULL COMMENT '奖励星币流水号（t_wallet_tx.biz_no）',
     `create_time`     DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (`id`),
     UNIQUE KEY `uk_user_date` (`user_id`, `sign_date`),

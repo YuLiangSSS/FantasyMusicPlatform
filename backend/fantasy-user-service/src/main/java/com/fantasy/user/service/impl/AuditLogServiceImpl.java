@@ -7,12 +7,11 @@ import com.fantasy.common.security.UserContext;
 import com.fantasy.user.entity.AuditLog;
 import com.fantasy.user.mapper.AuditLogMapper;
 import com.fantasy.user.service.AuditLogService;
+import com.fantasy.user.util.RequestIp;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
-import org.springframework.web.context.request.RequestContextHolder;
-import org.springframework.web.context.request.ServletRequestAttributes;
 
 /**
  * 审计日志服务：写入失败只记 warn 日志，不影响业务主流程；IP 从当前请求尽力解析。
@@ -57,15 +56,8 @@ public class AuditLogServiceImpl implements AuditLogService {
         return PageResult.of(result.getRecords(), result.getTotal(), result.getCurrent(), result.getSize());
     }
 
-    /** 从当前请求解析客户端 IP（网关会带 X-Forwarded-For），拿不到就留空 */
+    /** 当前请求的客户端 IP（网关会带 X-Forwarded-For），拿不到就留空 */
     private static String currentIp() {
-        if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attrs) {
-            String forwarded = attrs.getRequest().getHeader("X-Forwarded-For");
-            if (StringUtils.hasText(forwarded)) {
-                return forwarded.split(",")[0].trim();
-            }
-            return attrs.getRequest().getRemoteAddr();
-        }
-        return null;
+        return RequestIp.current();
     }
 }
