@@ -8,11 +8,13 @@
 3. 未购买播放 → preview=true（30 秒试听）；未购买下载 → 403
 4. 余额不足购买 → 1006；充值后购买成功，返回余额
 5. 购买后播放 → preview=false；下载放行；重复购买直接返回 owned 且不重复扣币
-6. 已购列表 / 他人未购 校验
-7. 免费歌曲无需购买（购买接口返回 400）
+6. 并发购买同一首歌（模拟双击/超时重试）只扣一次费、只写一条购买记录
+7. 已购列表 / 他人未购 校验
+8. 免费歌曲无需购买（购买接口返回 400）
 
 脚本自清理：删除测试歌曲、购买记录，恢复测试账号星币余额与 VIP 状态。
 """
+import concurrent.futures
 import json
 import subprocess
 import sys
@@ -167,6 +169,29 @@ def main():
 
         r = api("GET", "/music/purchase/owned?ids=%s" % song_id, user_token)
         check("已购列表包含该歌", song_id in [int(x) for x in (r.get("data") or [])], r.get("data"))
+
+        print("== 4.1 并发购买同一首收费单曲（防重复扣费）==")
+        # 清掉已购记录与本次购买流水，重新给 500 星币，模拟 6 个并发请求（双击 / 超时重试）
+        sql("DELETE FROM %s.t_song_purchase WHERE user_id=%s AND song_id=%s;" % (DB, uid, song_id))
+        sql("DELETE FROM %s.t_wallet_tx WHERE user_id=%s AND change_type='SPEND';" % (DB, uid))
+        sql("UPDATE %s.t_wallet SET balance=500 WHERE user_id=%s;" % (DB, uid))
+        with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+            concurrent_results = list(pool.map(
+                lambda _: api("POST", "/music/purchase/%s" % song_id, user_token), range(6)))
+        concurrent_ok = sum(1 for row in concurrent_results if row.get("code") == 200)
+        check("并发购买全部成功返回", concurrent_ok == 6, "success=%d" % concurrent_ok)
+        spend_rows = sql("SELECT COUNT(*) FROM %s.t_wallet_tx "
+                         "WHERE user_id=%s AND change_type='SPEND';" % (DB, uid)).strip()
+        check("并发购买只扣一次费", spend_rows == "1", "spend_rows=%s" % spend_rows)
+        balance_after_concurrent = int(sql("SELECT balance FROM %s.t_wallet WHERE user_id=%s;" % (DB, uid)) or 0)
+        check("并发购买余额只减一次", balance_after_concurrent == 300,
+              "balance=%s（期望 300）" % balance_after_concurrent)
+        concurrent_buys = sql("SELECT COUNT(*) FROM %s.t_song_purchase WHERE user_id=%s AND song_id=%s;"
+                              % (DB, uid, song_id)).strip()
+        check("并发购买只写一条购买记录", concurrent_buys == "1", "rows=%s" % concurrent_buys)
+        # 后续清理按 song_id 删购买记录，余额由 finally 统一恢复
+        sql("UPDATE %s.t_wallet SET balance=%s WHERE user_id=%s;" % (DB, uid, balance_after_buy))
+        sql("DELETE FROM %s.t_song_purchase WHERE user_id=%s AND song_id=%s;" % (DB, uid, song_id))
 
         print("== 5. 免费歌曲无需购买 ==")
         r = api("POST", "/music/purchase/1", user_token)

@@ -94,6 +94,22 @@ public class SongPurchaseService {
 
         String tradeNo = "SONG" + LocalDateTime.now().format(TIME_FMT)
                 + String.format("%04d", ThreadLocalRandom.current().nextInt(10000));
+
+        // 先抢占「用户 + 歌曲」唯一购买记录，再扣星币：
+        // 并发/双击时只有抢到唯一键的请求会去扣款，其余请求直接按「已拥有」返回，避免重复扣费。
+        SongPurchase record = new SongPurchase();
+        record.setUserId(userId);
+        record.setSongId(songId);
+        record.setPriceCoin(price);
+        record.setTradeNo(tradeNo);
+        try {
+            purchaseMapper.insert(record);
+        } catch (DuplicateKeyException e) {
+            // 另一个并发请求已经写入（或已购买）：不再扣费
+            log.info("[单曲购买] 并发重复购买 userId={} songId={}", userId, songId);
+            return result(songId, price, true);
+        }
+
         Map<String, Object> spendBody = new LinkedHashMap<>();
         spendBody.put("userId", userId);
         spendBody.put("coins", price);
@@ -102,26 +118,16 @@ public class SongPurchaseService {
         Result<Map<String, Object>> resp = userClient.spend(spendBody);
         Map<String, Object> data = resp == null ? null : resp.getData();
         if (data == null || !Boolean.TRUE.equals(data.get("paid"))) {
+            // 余额不足：抛异常回滚本地购买记录（远端未扣款）
             String message = (resp == null || resp.getMessage() == null) ? "星币余额不足，请先充值" : resp.getMessage();
             throw new BizException(1006, message);
         }
 
-        SongPurchase record = new SongPurchase();
-        record.setUserId(userId);
-        record.setSongId(songId);
-        record.setPriceCoin(price);
-        record.setTradeNo(tradeNo);
-        boolean inserted = true;
+        // 收费单曲按比例给歌手记收益（待结算）；收益失败不影响用户已购结果，可由 t_song_purchase 对账补记
         try {
-            purchaseMapper.insert(record);
-        } catch (DuplicateKeyException e) {
-            // 并发下另一个请求已经写入：视为已拥有，不再重复记收益
-            inserted = false;
-            log.info("[单曲购买] 并发重复购买 userId={} songId={}", userId, songId);
-        }
-        if (inserted) {
-            // 收费单曲按比例给歌手记收益（待结算）
             incomeService.recordPurchase(song.getArtistId(), price, tradeNo);
+        } catch (Exception e) {
+            log.error("[单曲购买] 收益入账失败 songId={} tradeNo={}", songId, tradeNo, e);
         }
         log.info("[单曲购买] 用户 {} 购买《{}》songId={} 价格={} 流水={}", userId, song.getTitle(), songId, price, tradeNo);
         Map<String, Object> result = result(songId, price, true);
