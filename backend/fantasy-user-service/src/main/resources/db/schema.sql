@@ -91,14 +91,10 @@ CREATE TABLE IF NOT EXISTS `t_appeal`
   DEFAULT CHARSET = utf8mb4
   COLLATE = utf8mb4_unicode_ci COMMENT ='封禁申诉表';
 
--- ============================================================
--- 演示管理员账号（幂等：uk_username 唯一键 + INSERT IGNORE）
--- 账号 admin / 密码 admin123456（BCrypt），role=ADMIN
--- ============================================================
-INSERT IGNORE INTO `t_user`
-  (`username`, `password`, `nickname`, `gender`, `email`, `role`, `status`, `warning_count`, `vip_type`, `create_time`, `update_time`)
-VALUES
-  ('admin', '$2a$10$05z1Jt8KLLG8dq8DuiBL4ejaCbbliGsluw00itKkhG7AA6Jq8TRDO', '平台管理员', 'UNKNOWN', 'admin@demo.fm', 'ADMIN', 'NORMAL', 0, 'NORMAL', NOW(), NOW());
+-- 说明：不再在建库脚本里插入演示管理员 admin/admin123456。
+-- 默认管理员属于「公开口令」，生产部署一启动就存在等于留后门；
+-- 本地/演示环境由 DevAccountBootstrap 在非 prod 启动时补建（账号 admin / 密码 admin123456），
+-- 生产环境请用 scripts/seed_vip_accounts.py 或后台手工创建第一个管理员。
 
 -- 星币（COIN）钱包建表，MySQL 版本
 -- 由 database/migrations/20261101-coin-wallet.sql 复制而来，供 schema.sql / 重置脚本使用
