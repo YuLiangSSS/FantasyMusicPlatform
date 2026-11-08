@@ -2,12 +2,12 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { notificationApi } from '@/api/notification'
-import { userApi } from '@/api/user'
 import { useNotificationStore } from '@/stores/notification'
 import { useUserStore } from '@/stores/user'
 import { useToastStore } from '@/stores/toast'
 import { relativeTime } from '@/utils/format'
 import AppIcon from '@/components/AppIcon.vue'
+import SignInCard from '@/components/SignInCard.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
 
 const router = useRouter()
@@ -146,35 +146,8 @@ async function publishAnnouncement() {
   }
 }
 
-/* ------------------------------------------------------------ 每日签到 */
-const signin = ref({ signedToday: false, rewardCoins: 10, continuousDays: 0, totalDays: 0 })
-const signingIn = ref(false)
-
-async function loadSignin() {
-  try {
-    signin.value = { rewardCoins: 10, ...((await userApi.signinStatus()) || {}) }
-  } catch {
-    /* 未登录或异常时静默 */
-  }
-}
-
-async function doSignIn() {
-  if (signingIn.value || signin.value.signedToday) return
-  signingIn.value = true
-  try {
-    const data = await userApi.signIn()
-    toast.success(`签到成功，${data?.rewardCoins ?? signin.value.rewardCoins} 星币已到账（连续 ${data?.continuousDays ?? 1} 天）`)
-    await loadSignin()
-  } catch (e) {
-    toast.error(e.message || '签到失败')
-  } finally {
-    signingIn.value = false
-  }
-}
-
 onMounted(() => {
   loadPage(1)
-  loadSignin()
   notificationStore.refresh()
 })
 </script>
@@ -204,28 +177,8 @@ onMounted(() => {
         </div>
       </header>
 
-      <!-- 每日签到（SVC-11：签到奖励星币） -->
-      <section class="signin-bar glass">
-        <div class="signin-info">
-          <span class="signin-spark">✦</span>
-          <div>
-            <strong>每日签到</strong>
-            <em>
-              {{ signin.signedToday
-                ? `已签到 · 连续 ${signin.continuousDays || 1} 天 · 累计 ${signin.totalDays || 1} 天`
-                : `连续 ${signin.continuousDays || 0} 天 · 今日签到领 ${signin.rewardCoins} 星币` }}
-            </em>
-          </div>
-        </div>
-        <button
-          class="btn btn-sm"
-          :class="signin.signedToday ? 'btn-ghost' : 'btn-primary'"
-          :disabled="signingIn || signin.signedToday"
-          @click="doSignIn"
-        >
-          {{ signin.signedToday ? '今日已签到' : signingIn ? '签到中…' : '立即签到' }}
-        </button>
-      </section>
+      <!-- 每日签到（SRS 2.12 UC-MSG-02：签到奖励星币 + 连续签到达标奖励） -->
+      <SignInCard compact />
 
       <transition name="fade-up">
         <section v-if="showPublisher && isAdmin" class="publisher glass">
@@ -648,45 +601,4 @@ onMounted(() => {
   }
 }
 
-/* ------------------------------------------------------------ 每日签到 */
-.signin-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 14px 18px;
-  margin-bottom: 14px;
-  border-radius: 16px;
-}
-
-.signin-info {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-}
-
-.signin-spark {
-  flex-shrink: 0;
-  width: 34px;
-  height: 34px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 10px;
-  font-size: 16px;
-  color: #ffd76e;
-  background: rgba(255, 215, 110, 0.14);
-}
-
-.signin-info strong {
-  display: block;
-  font-size: 13.5px;
-}
-
-.signin-info em {
-  font-style: normal;
-  font-size: 12px;
-  color: var(--text-faint);
-}
 </style>

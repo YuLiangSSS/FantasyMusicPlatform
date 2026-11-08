@@ -11,6 +11,7 @@ import { getApiBase, isApiBaseLocked, isNative } from '@/utils/platform'
 import QRCode from 'qrcode'
 import { walletApi } from '@/api/wallet'
 import AppIcon from '@/components/AppIcon.vue'
+import SignInCard from '@/components/SignInCard.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
 import VipBadge from '@/components/VipBadge.vue'
 
@@ -444,6 +445,8 @@ onMounted(async () => {
 
         <!-- 右侧表单 -->
         <div class="profile-forms">
+          <!-- 每日签到（SRS 2.12 UC-MSG-02） -->
+          <SignInCard @signed="loadWallet" />
           <section class="form-card glass">
             <header class="form-head">
               <div>
