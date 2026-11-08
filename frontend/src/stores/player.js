@@ -49,10 +49,10 @@ export const usePlayerStore = defineStore('player', {
 
       audioEl.addEventListener('timeupdate', () => {
         this.currentTime = audioEl.currentTime || 0
-        // VIP 专属歌曲试听片段：到点暂停并引导开通（后端 /play 权益判定下发，seek 绕过也会被再次拦下）
+        // VIP 专属歌曲试听片段：到点暂停并引导开通（后端 /play 权益判定下发）。
+        // 不能因为 previewEnded 就不再拦截：否则「暂停后再点播放」就能听完整首，试听形同虚设。
         if (
           this.previewLimit > 0 &&
-          !this.previewEnded &&
           this.duration > this.previewLimit + 2 &&
           audioEl.currentTime >= this.previewLimit
         ) {
@@ -221,7 +221,11 @@ export const usePlayerStore = defineStore('player', {
 
     seek(seconds) {
       if (!this.ensureAudio()) return
-      const target = Math.max(0, Math.min(Number(seconds) || 0, this.duration || 0))
+      let target = Math.max(0, Math.min(Number(seconds) || 0, this.duration || 0))
+      // 试听中不允许拖到试听边界之后（否则拖一下就绕过 30 秒限制）
+      if (this.previewLimit > 0 && target > this.previewLimit) {
+        target = this.previewLimit
+      }
       try {
         audioEl.currentTime = target
         this.currentTime = target
@@ -320,10 +324,23 @@ export const usePlayerStore = defineStore('player', {
       }
     },
 
-    /** 试听到点：暂停并标记已结束（seek 绕过也会被 timeupdate 再次拦下），引导开通 VIP / 购买 */
+    /**
+     * 试听到点：暂停 + 把播放头钉在试听边界，并只在第一次提示。
+     * 之后用户再点播放仍会被 timeupdate 拦回边界（试听不能通过「暂停再播」续听）。
+     */
     stopPreview() {
-      if (audioEl) audioEl.pause()
+      if (audioEl) {
+        audioEl.pause()
+        try {
+          audioEl.currentTime = this.previewLimit
+        } catch {
+          /* ignore */
+        }
+      }
+      const firstTime = !this.previewEnded
       this.previewEnded = true
+      this.currentTime = this.previewLimit
+      if (!firstTime) return
       const level = this.current?.songLevel
       useToastStore().info(level === 3 ? '试听结束，购买单曲可继续畅听' : '试听结束，开通 VIP 可继续畅听完整歌曲')
     },

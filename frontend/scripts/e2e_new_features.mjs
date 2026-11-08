@@ -83,6 +83,20 @@ async function waitBodyText(text, timeout = 12000) {
   await page.waitForFunction((t) => document.body.innerText.includes(t), text, { timeout })
 }
 
+/** 给当前登录账号充值星币（dev 模拟通道），用于「星币支付 VIP」的端到端验证 */
+async function topupCoins(coins) {
+  const resp = await page.evaluate(async (amount) => {
+    const token = localStorage.getItem('fantasy_token') || ''
+    const res = await fetch('/api/user/wallet/recharge', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      body: JSON.stringify({ coins: amount, method: 'MOCK' })
+    })
+    return res.json()
+  }, coins)
+  return resp && resp.code === 200
+}
+
 async function noHorizontalOverflow(label) {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
   check(`${label} 无横向溢出`, overflow <= 2, `scrollWidth 超出 ${overflow}px`)
@@ -156,6 +170,11 @@ try {
   await logout()
   await login(ACCOUNTS.tester)
   await goto('/profile', 1800)
+  // 上一次运行可能把内测账号的 VIP 模拟成过期，登录后会弹续费弹窗挡住后续点击：先收起
+  if (await page.locator('.vip-expiry').isVisible().catch(() => false)) {
+    await page.locator('.vip-expiry-actions button:has-text("暂不")').click().catch(() => {})
+    await page.waitForTimeout(400)
+  }
   check('内测账号显示「VIP 续费测试」区块', await page.locator('.tester-card').isVisible().catch(() => false))
   check('内测区块说明仅内测可见', await bodyHas('仅内测账号'))
   await shot('07-profile-tester-desktop')
@@ -172,6 +191,9 @@ try {
   check('过期弹窗询问是否续费', await bodyHas('是否立即续费'))
   await shot('08-vip-expiry-dialog-desktop', { full: false })
 
+  // 会员只能用星币支付：先充值再打开弹窗（弹窗打开时会读一次余额，之后再充不会刷新按钮状态）
+  check('星币支付：给内测账号充值演示星币', await topupCoins(5000))
+
   await page.locator('.vip-expiry-actions button:has-text("是，去续费")').click()
   await page.waitForTimeout(1000)
   check('点「是，去续费」打开模拟支付窗口', await page.locator('.vip-dialog').isVisible().catch(() => false))
@@ -180,12 +202,13 @@ try {
 
   await page.locator('.vd-foot button:has-text("立即支付")').click()
   await page.waitForTimeout(1200)
-  check('进入模拟支付步骤（订单号/完成支付按钮）', await bodyHas('完成支付'))
+  check('进入星币支付步骤（订单号 / 应付星币 / 确认支付按钮）',
+    (await bodyHas('应付星币')) && (await bodyHas('确认支付')))
   await shot('10-vip-pay-step2-desktop', { full: false })
 
-  await page.locator('.vd-foot button:has-text("完成支付")').click()
+  await page.locator('.vd-foot button:has-text("确认支付")').click()
   await page.waitForTimeout(1800)
-  check('点击完成支付后支付成功', await page.locator('.vd-success').isVisible().catch(() => false))
+  check('点击确认支付后支付成功', await page.locator('.vd-success').isVisible().catch(() => false))
   check('支付成功展示新的到期时间', await bodyHas('新到期时间'))
   await shot('11-vip-pay-success-desktop', { full: false })
 
