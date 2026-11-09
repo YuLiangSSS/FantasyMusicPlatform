@@ -65,7 +65,7 @@ const floatingDanmaku = ref([])
 let danmakuSeq = 0
 const danmakuTimers = new Set()
 
-const hasLyric = computed(() => !!player.current && player.hasLyric !== false && player.lyric.length === 0 ? !!player.lyricLoading : player.lyric.length > 0)
+const hasLyric = computed(() => player.lyric.length > 0 || !!player.lyricLoading)
 const lyricIndex = computed(() => activeLyricIndex(player.lyric, player.currentTime))
 /** 只渲染当前行附近的一小段，滚动更顺、DOM 也轻 */
 const lyricLines = computed(() => {
