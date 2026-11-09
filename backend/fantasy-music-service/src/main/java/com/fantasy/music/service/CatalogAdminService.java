@@ -29,6 +29,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.StringUtils;
 
 import java.util.ArrayList;
@@ -145,8 +147,11 @@ public class CatalogAdminService {
 
         apply(song, request);
         // 已发布内容被改动：先下架，回到草稿重新走审核，避免线上内容被静默替换
+        // 注意：Redis 不参与数据库事务，删索引必须等数据库提交成功后再做，
+        // 否则数据库回滚后歌曲仍标记「已发布」，但前台已经搜不到（真实踩过的坑）。
         if (wasPublished) {
-            indexService.removeSong(id, song.getGenre());
+            String genre = song.getGenre();
+            runAfterCommit(() -> indexService.removeSong(id, genre));
             song.setPublishStatus(PUBLISH_DRAFT);
         }
         if (REVIEW_APPROVED.equals(fromReview) || wasPublished) {
@@ -169,7 +174,8 @@ public class CatalogAdminService {
     public void delete(Long id) {
         MusicSong song = requireSong(id);
         if (PUBLISH_PUBLISHED.equals(song.getPublishStatus())) {
-            indexService.removeSong(id, song.getGenre());
+            String genre = song.getGenre();
+            runAfterCommit(() -> indexService.removeSong(id, genre));
         }
         tagMapper.delete(new LambdaQueryWrapper<MusicSongTag>().eq(MusicSongTag::getSongId, id));
         lyricMapper.delete(new LambdaQueryWrapper<MusicLyric>().eq(MusicLyric::getSongId, id));
@@ -240,7 +246,9 @@ public class CatalogAdminService {
         song.setPublishStatus(PUBLISH_PUBLISHED);
         song.setUpdateBy(UserContext.getUserId());
         songMapper.updateById(song);
-        indexService.syncSong(song);
+        // 提交成功后再写读模型，避免数据库回滚后 Redis 里多出一首"幽灵歌"
+        MusicSong published = song;
+        runAfterCommit(() -> indexService.syncSong(published));
         audit(id, "PUBLISH", song.getReviewStatus(), song.getReviewStatus(), from, PUBLISH_PUBLISHED, "发布上线");
         return song;
     }
@@ -255,7 +263,8 @@ public class CatalogAdminService {
         song.setPublishStatus(PUBLISH_UNPUBLISHED);
         song.setUpdateBy(UserContext.getUserId());
         songMapper.updateById(song);
-        indexService.removeSong(id, song.getGenre());
+        String genre = song.getGenre();
+        runAfterCommit(() -> indexService.removeSong(id, genre));
         audit(id, "UNPUBLISH", song.getReviewStatus(), song.getReviewStatus(), PUBLISH_PUBLISHED, PUBLISH_UNPUBLISHED,
                 StringUtils.hasText(remark) ? remark : "下架");
         return song;
@@ -296,7 +305,8 @@ public class CatalogAdminService {
         song.setHasLyric(indexService.findLyric(songId) != null);
         songMapper.updateById(song);
         if (PUBLISH_PUBLISHED.equals(song.getPublishStatus())) {
-            indexService.syncSong(song);
+            MusicSong published = song;
+            runAfterCommit(() -> indexService.syncSong(published));
         }
         audit(songId, "EDIT", song.getReviewStatus(), song.getReviewStatus(),
                 song.getPublishStatus(), song.getPublishStatus(), "更新标签");
@@ -748,7 +758,7 @@ public class CatalogAdminService {
             if (exists != null) {
                 lyricMapper.deleteById(exists.getId());
             }
-            indexService.syncLyric(songId, null);
+            runAfterCommit(() -> indexService.syncLyric(songId, null));
             return;
         }
         if (exists == null) {
@@ -760,7 +770,7 @@ public class CatalogAdminService {
             exists.setContent(lyric);
             lyricMapper.updateById(exists);
         }
-        indexService.syncLyric(songId, lyric);
+        runAfterCommit(() -> indexService.syncLyric(songId, lyric));
     }
 
     private void audit(Long songId, String action, String fromReview, String toReview,
@@ -776,5 +786,25 @@ public class CatalogAdminService {
         log.setOperatorName(UserContext.getUsername());
         log.setRemark(remark);
         auditMapper.insert(log);
+    }
+
+    /**
+     * 把 Redis 索引操作推迟到数据库事务提交之后执行。
+     *
+     * <p>Redis 不参与数据库事务：先写 Redis 再写库时，一旦数据库回滚就会出现
+     * 「库里还是已发布、前台已经没歌」或「库里没发布、前台有歌」的不一致。
+     * 没有事务上下文（例如启动引导）时直接执行。</p>
+     */
+    private void runAfterCommit(Runnable action) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    action.run();
+                }
+            });
+        } else {
+            action.run();
+        }
     }
 }

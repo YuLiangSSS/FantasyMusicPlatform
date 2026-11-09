@@ -23,8 +23,10 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -60,17 +62,37 @@ public class ListeningReportServiceImpl implements ListeningReportService {
     @Override
     public WeeklyReportVO weekly(Long userId) {
         LocalDate today = LocalDate.now();
-        LocalDate start = today.minusDays(REPORT_DAYS - 1L);
+        return compute(userId, today.minusDays(REPORT_DAYS - 1L), today);
+    }
+
+    /**
+     * 生成并落库「某个自然周（周一起）」的周报快照。
+     *
+     * <p>之前是把滚动 7 天的窗口直接当周报存，week_start 每天都会变，
+     * 导致「往期周报」一天多一条、区间互相重叠 6 天；这里改为按自然周对齐。</p>
+     */
+    @Override
+    public WeeklyReportVO snapshotWeek(Long userId, LocalDate weekStart) {
+        LocalDate start = weekStart.with(DayOfWeek.MONDAY);
+        WeeklyReportVO vo = compute(userId, start, start.plusDays(6));
+        persistSnapshot(userId, vo);
+        return vo;
+    }
+
+    /** 周报核心聚合：统计 [start, end] 区间内的播放行为 */
+    private WeeklyReportVO compute(Long userId, LocalDate start, LocalDate end) {
         LocalDateTime from = start.atStartOfDay();
+        LocalDateTime to = end.plusDays(1).atStartOfDay();
 
         List<PlayHistory> records = playHistoryMapper.selectList(new LambdaQueryWrapper<PlayHistory>()
                 .eq(PlayHistory::getUserId, userId)
                 .eq(PlayHistory::getActionType, "PLAY")
-                .ge(PlayHistory::getCreateTime, from));
+                .ge(PlayHistory::getCreateTime, from)
+                .lt(PlayHistory::getCreateTime, to));
 
         WeeklyReportVO vo = new WeeklyReportVO();
         vo.setStartDate(start.toString());
-        vo.setEndDate(today.toString());
+        vo.setEndDate(end.toString());
         vo.setPlayCount(records.size());
         vo.setCompletedCount(records.stream().filter(r -> Boolean.TRUE.equals(r.getIsCompleted())).count());
         long totalSeconds = records.stream().mapToLong(r -> r.getPlayDuration() == null ? 0 : r.getPlayDuration()).sum();
@@ -124,8 +146,9 @@ public class ListeningReportServiceImpl implements ListeningReportService {
         vo.setTopSongs(topSongs);
 
         // 每日分布：按天填充（没有播放的补 0）
+        long days = ChronoUnit.DAYS.between(start, end) + 1;
         Map<String, long[]> daily = new LinkedHashMap<>();
-        for (int i = 0; i < REPORT_DAYS; i++) {
+        for (int i = 0; i < days; i++) {
             daily.put(start.plusDays(i).toString(), new long[]{0, 0});
         }
         for (PlayHistory r : records) {
@@ -148,17 +171,18 @@ public class ListeningReportServiceImpl implements ListeningReportService {
             dailyList.add(row);
         });
         vo.setDaily(dailyList);
-        persistSnapshot(userId, vo, songs);
         return vo;
     }
 
     @Override
     public List<Map<String, Object>> history(Long userId, int limit) {
         int max = Math.max(1, Math.min(limit, 52));
-        List<RecListenReport> rows = recListenReportMapper.selectList(new LambdaQueryWrapper<RecListenReport>()
-                .eq(RecListenReport::getUserId, userId)
-                .orderByDesc(RecListenReport::getWeekStart)
-                .last("limit " + max));
+        List<RecListenReport> rows = selectReports(userId, max);
+        if (rows.isEmpty()) {
+            // 首次查看：补算上一个自然周，避免「往期周报」永远是空的
+            snapshotWeek(userId, LocalDate.now().minusWeeks(1));
+            rows = selectReports(userId, max);
+        }
         List<Map<String, Object>> list = new ArrayList<>();
         for (RecListenReport row : rows) {
             Map<String, Object> item = new LinkedHashMap<>();
@@ -176,8 +200,15 @@ public class ListeningReportServiceImpl implements ListeningReportService {
         return list;
     }
 
-    /** 把当周周报 upsert 成快照（同一周重复访问只更新，不新增） */
-    private void persistSnapshot(Long userId, WeeklyReportVO vo, Map<Long, SongVO> songs) {
+    private List<RecListenReport> selectReports(Long userId, int max) {
+        return recListenReportMapper.selectList(new LambdaQueryWrapper<RecListenReport>()
+                .eq(RecListenReport::getUserId, userId)
+                .orderByDesc(RecListenReport::getWeekStart)
+                .last("limit " + max));
+    }
+
+    /** 把某个自然周的周报 upsert 成快照（同一周重复生成只更新，不新增） */
+    private void persistSnapshot(Long userId, WeeklyReportVO vo) {
         try {
             LocalDate start = LocalDate.parse(vo.getStartDate());
             RecListenReport row = recListenReportMapper.selectOne(new LambdaQueryWrapper<RecListenReport>()
@@ -199,8 +230,7 @@ public class ListeningReportServiceImpl implements ListeningReportService {
                 Object songId = vo.getTopSongs().get(0).get("songId");
                 if (songId instanceof Number n) {
                     row.setTopSongId(n.longValue());
-                    SongVO song = songs.get(n.longValue());
-                    row.setTopArtistId(song == null ? null : song.getArtistId());
+                    row.setTopArtistId(artistIdOf(n.longValue()));
                 }
             }
             if (!vo.getTopGenres().isEmpty()) {
@@ -216,6 +246,18 @@ public class ListeningReportServiceImpl implements ListeningReportService {
         } catch (Exception e) {
             // 快照失败不影响周报正常返回
             log.warn("[周报] 快照写入失败 userId={}：{}", userId, e.getMessage());
+        }
+    }
+
+    /** 取歌曲的歌手ID；曲库不可用时返回 null，不影响快照写入 */
+    private Long artistIdOf(Long songId) {
+        try {
+            return musicGateway.songs(List.of(songId)).stream()
+                    .findFirst()
+                    .map(SongVO::getArtistId)
+                    .orElse(null);
+        } catch (Exception e) {
+            return null;
         }
     }
 

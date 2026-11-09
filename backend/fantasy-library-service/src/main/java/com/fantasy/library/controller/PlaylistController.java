@@ -109,7 +109,7 @@ public class PlaylistController {
     @GetMapping("/public")
     public Result<PageResult<PlaylistVO>> publicList(@RequestParam(defaultValue = "1") int page,
                                                      @RequestParam(defaultValue = "12") int size) {
-        return Result.success(playlistService.listPublic(page, size));
+        return Result.success(playlistService.listPublic(page, size, UserContext.getUserId()));
     }
 
     @PostMapping("/{id}/play")

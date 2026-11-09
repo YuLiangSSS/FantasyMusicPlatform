@@ -3,6 +3,7 @@ package com.fantasy.library.service;
 import com.fantasy.library.dto.AchievementVO;
 import com.fantasy.library.dto.WeeklyReportVO;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
@@ -13,10 +14,13 @@ import java.util.Map;
  */
 public interface ListeningReportService {
 
-    /** 最近 7 天听歌周报（同时把当周快照 upsert 到 rec_listen_report） */
+    /** 最近 7 天听歌周报（滚动窗口，展示用，不落库） */
     WeeklyReportVO weekly(Long userId);
 
-    /** 往期周报（按周倒序，最多 limit 条） */
+    /** 生成并落库某个自然周（周一起）的周报快照；定时任务与往期补算共用 */
+    WeeklyReportVO snapshotWeek(Long userId, LocalDate weekStart);
+
+    /** 往期周报（按自然周倒序，最多 limit 条） */
     List<Map<String, Object>> history(Long userId, int limit);
 
     /** 成就墙（达标自动解锁） */

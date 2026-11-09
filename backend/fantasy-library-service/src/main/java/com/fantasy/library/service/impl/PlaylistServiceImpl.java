@@ -3,6 +3,7 @@ package com.fantasy.library.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.fantasy.common.constant.RedisKeys;
 import com.fantasy.common.exception.BizException;
 import com.fantasy.common.model.SongVO;
 import com.fantasy.common.result.ErrorCode;
@@ -24,10 +25,12 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -46,6 +49,7 @@ public class PlaylistServiceImpl implements PlaylistService {
     private final PlaylistSongMapper playlistSongMapper;
     private final PlaylistFavoriteMapper playlistFavoriteMapper;
     private final MusicGateway musicGateway;
+    private final StringRedisTemplate redisTemplate;
 
     @Value("${fantasy.library.max-playlists:50}")
     private int maxPlaylists;
@@ -80,6 +84,11 @@ public class PlaylistServiceImpl implements PlaylistService {
             return List.of();
         }
         List<PlaylistVO> vos = playlists.stream().map(p -> toVO(p, null)).collect(Collectors.toList());
+        // 收藏数统一用明细表实时统计，避免与冗余列不一致
+        Map<Long, Long> favoriteCounts = countFavorites(vos.stream().map(PlaylistVO::getId).toList());
+        for (PlaylistVO vo : vos) {
+            vo.setFavoriteCount(favoriteCounts.getOrDefault(vo.getId(), 0L));
+        }
         fillCovers(vos);
         return vos;
     }
@@ -268,11 +277,16 @@ public class PlaylistServiceImpl implements PlaylistService {
     // ---------------------------------------------------------------- SVC-04 公开歌单 / 播放数
 
     @Override
-    public PageResult<PlaylistVO> listPublic(int page, int size) {
+    public PageResult<PlaylistVO> listPublic(int page, int size, Long currentUserId) {
         Page<Playlist> pageParam = new Page<>(Math.max(page, 1), Math.max(Math.min(size, 50), 1));
-        Page<Playlist> result = playlistMapper.selectPage(pageParam, new LambdaQueryWrapper<Playlist>()
-                .eq(Playlist::getIsPublic, true)
-                .orderByDesc(Playlist::getUpdateTime));
+        LambdaQueryWrapper<Playlist> wrapper = new LambdaQueryWrapper<Playlist>()
+                .eq(Playlist::getIsPublic, true);
+        // 「发现歌单」不展示自己的歌单（自己的在「我的歌单」里）
+        if (currentUserId != null) {
+            wrapper.ne(Playlist::getUserId, currentUserId);
+        }
+        wrapper.orderByDesc(Playlist::getUpdateTime);
+        Page<Playlist> result = playlistMapper.selectPage(pageParam, wrapper);
         List<PlaylistVO> vos = result.getRecords().stream()
                 .map(p -> toVO(p, null))
                 .collect(Collectors.toList());
@@ -291,8 +305,14 @@ public class PlaylistServiceImpl implements PlaylistService {
     @Transactional(rollbackFor = Exception.class)
     public long recordPlay(Long userId, Long playlistId) {
         Playlist playlist = requirePlaylist(userId, playlistId, false);
-        playlistMapper.adjustPlayCount(playlistId, 1);
-        return (playlist.getPlayCount() == null ? 0L : playlist.getPlayCount()) + 1;
+        // 播放防刷：同一用户 5 分钟内重复播放同一歌单只计一次
+        Boolean first = redisTemplate.opsForValue().setIfAbsent(
+                RedisKeys.playlistPlayDedup(userId, playlistId), "1", Duration.ofMinutes(5));
+        if (Boolean.TRUE.equals(first)) {
+            playlistMapper.adjustPlayCount(playlistId, 1);
+            return (playlist.getPlayCount() == null ? 0L : playlist.getPlayCount()) + 1;
+        }
+        return playlist.getPlayCount() == null ? 0L : playlist.getPlayCount();
     }
 
     // ---------------------------------------------------------------- SVC-04 歌单歌曲排序
@@ -312,14 +332,8 @@ public class PlaylistServiceImpl implements PlaylistService {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
 
-        int index = 0;
-        for (Long songId : ordered) {
-            PlaylistSong update = new PlaylistSong();
-            update.setSortOrder(++index);
-            playlistSongMapper.update(update, new LambdaQueryWrapper<PlaylistSong>()
-                    .eq(PlaylistSong::getPlaylistId, playlistId)
-                    .eq(PlaylistSong::getSongId, songId));
-        }
+        // 一条 SQL 批量重写排序（原来逐条 UPDATE，500 首要 500 次往返）
+        playlistSongMapper.reorder(playlistId, ordered);
         log.info("[歌单排序] userId={} playlistId={} size={}", userId, playlistId, ordered.size());
     }
 

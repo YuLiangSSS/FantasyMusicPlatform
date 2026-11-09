@@ -51,6 +51,24 @@ public class MusicServiceImpl implements MusicService {
         }
         String needle = tag.trim();
         int max = Math.max(1, Math.min(limit, 200));
+
+        // 优先走标签索引（发布时维护的 Set），命中就直接批量取歌，避免全量扫描
+        Set<String> indexed = redis.opsForSet().members(RedisKeys.tag(needle));
+        if (indexed != null && !indexed.isEmpty()) {
+            List<Long> ids = indexed.stream()
+                    .map(Long::valueOf)
+                    .toList();
+            List<SongVO> songs = repository.findSongs(ids).stream()
+                    .sorted(Comparator.comparingLong((SongVO s) -> s.getPlayCount() == null ? 0L : s.getPlayCount())
+                            .reversed())
+                    .limit(max)
+                    .toList();
+            if (!songs.isEmpty()) {
+                return overlayPlayCount(songs);
+            }
+        }
+
+        // 索引缺失（老数据 / Redis 刚被清空）时回落到全量匹配，行为与之前一致
         return overlayPlayCount(repository.allSongs().stream()
                 .filter(song -> song.getTags() != null && song.getTags().stream().anyMatch(needle::equals))
                 .sorted(Comparator.comparingLong((SongVO s) -> s.getPlayCount() == null ? 0L : s.getPlayCount()).reversed())

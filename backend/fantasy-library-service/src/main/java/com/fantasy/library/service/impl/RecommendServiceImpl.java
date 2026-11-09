@@ -9,6 +9,7 @@ import com.fantasy.library.dto.RecommendPool;
 import com.fantasy.library.mapper.PlayHistoryMapper;
 import com.fantasy.library.service.DislikeService;
 import com.fantasy.library.service.FavoriteService;
+import com.fantasy.library.service.PreferenceService;
 import com.fantasy.library.service.RecommendService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -51,6 +52,8 @@ public class RecommendServiceImpl implements RecommendService {
     private final MusicGateway musicGateway;
     private final DislikeService dislikeService;
     private final StringRedisTemplate redisTemplate;
+    /** SVC-10：偏好画像（定时任务落库）优先，未命中时回落到实时计算 */
+    private final PreferenceService preferenceService;
 
     @Value("${fantasy.recommend.cache-ttl-seconds:3600}")
     private long cacheTtlSeconds;
@@ -141,6 +144,24 @@ public class RecommendServiceImpl implements RecommendService {
                 .collect(Collectors.toList());
         if (topGenresList.isEmpty()) {
             return hotPool(dislikedIds, mutedArtistIds);
+        }
+
+        // SVC-10：优先用「偏好画像」里的曲风（播放1分/收藏3分、近30天，定时任务已落库），
+        // 读不到或为空时沿用上面的实时计算结果，保证行为不变。
+        try {
+            String preferred = preferenceService.topGenreOf(userId);
+            if (StringUtils.hasText(preferred)) {
+                List<String> merged = new ArrayList<>();
+                merged.add(preferred);
+                for (String genre : topGenresList) {
+                    if (!genre.equals(preferred)) {
+                        merged.add(genre);
+                    }
+                }
+                topGenresList = merged.stream().limit(Math.max(1, topGenres)).toList();
+            }
+        } catch (Exception e) {
+            log.debug("[猜你喜欢] userId={} 读取偏好画像失败，使用实时计算：{}", userId, e.getMessage());
         }
 
         Set<Long> seen = new HashSet<>();

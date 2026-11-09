@@ -79,7 +79,8 @@ public class RecommendFeedbackService {
             record.setSongId(songId);
             record.setScene(safeScene);
             record.setBatchId(batchId);
-            record.setPosition(0);
+            // position = -1：这条不是真实曝光（用户没走推荐），统计时不计入曝光/CTR
+            record.setPosition(-1);
             record.setClicked(true);
             record.setPlayed(true);
             record.setClickTime(LocalDateTime.now());
@@ -97,12 +98,13 @@ public class RecommendFeedbackService {
         return result;
     }
 
-    /** 推荐效果统计（默认近 7 天）：整体曝光/点击/CTR + Top 歌曲明细 */
+    /** 推荐效果统计（默认近 7 天）：整体曝光/点击/CTR + 推荐外直点 + 单曲明细 */
     public Map<String, Object> stats(int days) {
         int safeDays = Math.max(1, Math.min(days, 90));
         LocalDateTime since = LocalDate.now().minusDays(safeDays - 1L).atStartOfDay();
         long exposure = recordMapper.countSince(since);
         long clicks = recordMapper.clickedSince(since);
+        long directClicks = recordMapper.directClickSince(since);
         double ctr = exposure == 0 ? 0D : Math.round(clicks * 10000.0 / exposure) / 100.0;
 
         Map<String, Object> result = new LinkedHashMap<>();
@@ -110,6 +112,7 @@ public class RecommendFeedbackService {
         result.put("exposure", exposure);
         result.put("clicks", clicks);
         result.put("ctr", ctr);
+        result.put("directClicks", directClicks);
         result.put("songs", recordMapper.statsBySong(since, 50));
         return result;
     }

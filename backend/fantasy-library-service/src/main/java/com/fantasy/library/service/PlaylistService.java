@@ -42,8 +42,8 @@ public interface PlaylistService {
 
     // ---------------------------------------------------------------- SVC-04 公开歌单 / 播放数
 
-    /** 公开歌单分页列表（供「发现歌单」页签，收藏别人的歌单用） */
-    PageResult<PlaylistVO> listPublic(int page, int size);
+    /** 公开歌单分页列表（供「发现歌单」页签，收藏别人的歌单用）；currentUserId 为空时不过滤 */
+    PageResult<PlaylistVO> listPublic(int page, int size, Long currentUserId);
 
     /** 播放歌单：play_count 原子自增，返回最新播放数 */
     long recordPlay(Long userId, Long playlistId);

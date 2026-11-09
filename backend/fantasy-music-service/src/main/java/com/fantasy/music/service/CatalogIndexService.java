@@ -22,7 +22,9 @@ import org.springframework.util.StringUtils;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * 曲库索引同步（SVC-02「观看热歌与检索索引数据供给」）。
@@ -89,6 +91,23 @@ public class CatalogIndexService {
         if (song.getAlbumId() != null) {
             redis.opsForSet().add(albumSongsKey(song.getAlbumId()), String.valueOf(id));
         }
+
+        // 标签索引（SVC-02 按标签检索）：先清掉旧标签里的这首歌，再写入当前标签
+        List<String> tags = vo.getTags() == null ? List.of() : vo.getTags();
+        Set<String> currentTags = new HashSet<>(tags);
+        Set<String> knownTags = redis.opsForSet().members(RedisKeys.TAGS);
+        if (knownTags != null) {
+            for (String oldTag : knownTags) {
+                if (!currentTags.contains(oldTag)) {
+                    redis.opsForSet().remove(RedisKeys.tag(oldTag), String.valueOf(id));
+                }
+            }
+        }
+        for (String tag : tags) {
+            redis.opsForSet().add(RedisKeys.tag(tag), String.valueOf(id));
+            redis.opsForSet().add(RedisKeys.TAGS, tag);
+        }
+
         log.info("[曲库索引] 已同步歌曲 id={} title={}", id, song.getTitle());
     }
 
@@ -106,9 +125,15 @@ public class CatalogIndexService {
         if (StringUtils.hasText(genre)) {
             redis.opsForSet().remove(RedisKeys.genre(genre), id);
         }
-        // 歌手/专辑的歌曲集合里也移除（扫描成本可接受：仅管理员下架时触发）
+        // 歌手/专辑/标签的歌曲集合里也移除（扫描成本可接受：仅管理员下架时触发）
         redis.keys(RedisKeys.PREFIX + "music:artist:*:songs").forEach(key -> redis.opsForSet().remove(key, id));
         redis.keys(RedisKeys.PREFIX + "music:album:*:songs").forEach(key -> redis.opsForSet().remove(key, id));
+        Set<String> knownTags = redis.opsForSet().members(RedisKeys.TAGS);
+        if (knownTags != null) {
+            for (String tag : knownTags) {
+                redis.opsForSet().remove(RedisKeys.tag(tag), id);
+            }
+        }
         log.info("[曲库索引] 已移除歌曲 id={}", songId);
     }
 

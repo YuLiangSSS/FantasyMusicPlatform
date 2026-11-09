@@ -97,7 +97,20 @@ public class PreferenceService {
         preference.setTopGenre(sorted.isEmpty() ? null : sorted.keySet().iterator().next());
         preference.setGenreJson(JsonUtils.toJson(sorted));
         if (preference.getId() == null) {
-            preferenceMapper.insert(preference);
+            try {
+                preferenceMapper.insert(preference);
+            } catch (org.springframework.dao.DuplicateKeyException e) {
+                // 并发首次访问：另一请求已插入（uk_user），改成更新它
+                RecUserPreference existing = preferenceMapper.selectOne(
+                        new LambdaQueryWrapper<RecUserPreference>()
+                                .eq(RecUserPreference::getUserId, userId)
+                                .last("limit 1"));
+                if (existing == null) {
+                    throw e;
+                }
+                preference.setId(existing.getId());
+                preferenceMapper.updateById(preference);
+            }
         } else {
             preferenceMapper.updateById(preference);
         }

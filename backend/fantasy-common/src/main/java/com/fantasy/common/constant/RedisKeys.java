@@ -39,6 +39,14 @@ public final class RedisKeys {
 
     public static final String GENRES = PREFIX + "music:genres";
 
+    /** 标签索引：tag -> 歌曲ID集合（SVC-02 按标签检索用，避免全量扫歌） */
+    public static String tag(String tag) {
+        return PREFIX + "music:tag:" + tag;
+    }
+
+    /** 全部标签名集合（用于发布/下架时清理旧标签索引） */
+    public static final String TAGS = PREFIX + "music:tags";
+
     /** 播放量排行 ZSet */
     public static final String RANK_PLAY = PREFIX + "music:rank:play";
 
@@ -135,4 +143,11 @@ public final class RedisKeys {
 
     /** 异常频次用户集合（score=最近一次触发时间戳），供后台/风控排查 */
     public static final String RISK_USERS = PREFIX + "music:risk:users";
+
+    // ---------------------------------------------------------------- 歌单播放防刷（SVC-04）
+
+    /** 同一用户对同一歌单的播放去重标记（5 分钟内重复调 play 不重复加 play_count） */
+    public static String playlistPlayDedup(Long userId, Long playlistId) {
+        return PREFIX + "library:playlist:play:dedup:" + userId + ":" + playlistId;
+    }
 }
