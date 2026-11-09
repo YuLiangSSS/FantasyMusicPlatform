@@ -51,6 +51,14 @@ const route = useRoute()
       <AppIcon name="star" :size="14" />
       歌手内容
     </router-link>
+    <router-link to="/admin/albums" class="admin-link" :class="{ active: route.name === 'admin-albums' }">
+      <AppIcon name="disc" :size="14" />
+      专辑管理
+    </router-link>
+    <router-link to="/admin/recommend" class="admin-link" :class="{ active: route.name === 'admin-recommend' }">
+      <AppIcon name="sparkles" :size="14" />
+      推荐效果
+    </router-link>
   </nav>
 </template>
 

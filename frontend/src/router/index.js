@@ -27,6 +27,8 @@ const routes = [
   { path: '/admin/catalog', name: 'admin-catalog', component: () => import('@/views/AdminCatalogView.vue'), meta: { requiresAuth: true, requiresAdmin: true } },
   // SVC-02 歌手扩展资料（艺名 / 地区 / 曲风 / 简介 / 头像封面 / 状态）
   { path: '/admin/singers', name: 'admin-singers', component: () => import('@/views/AdminSingersView.vue'), meta: { requiresAuth: true, requiresAdmin: true } },
+  { path: '/admin/albums', name: 'admin-albums', component: () => import('@/views/AdminAlbumsView.vue'), meta: { requiresAuth: true, requiresAdmin: true } },
+  { path: '/admin/recommend', name: 'admin-recommend', component: () => import('@/views/AdminRecommendView.vue'), meta: { requiresAuth: true, requiresAdmin: true } },
   { path: '/admin/users', name: 'admin-users', component: () => import('@/views/AdminUsersView.vue'), meta: { requiresAuth: true, requiresAdmin: true } },
   // SRS ADM-06 举报处理
   { path: '/admin/reports', name: 'admin-reports', component: () => import('@/views/AdminReportsView.vue'), meta: { requiresAuth: true, requiresAdmin: true } },
