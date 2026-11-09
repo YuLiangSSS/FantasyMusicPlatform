@@ -42,8 +42,17 @@ public class PayProperties {
     }
 
     /**
-     * 微信支付（APIv3 Native 扫码）。需要自己的商户号 + 商户证书 + APIv3 密钥，
-     * 没有商户号时保持 enabled=false，前端会提示「未配置」并回退模拟支付。
+     * 微信支付（APIv3 Native 扫码）。
+     *
+     * <pre>
+     * FANTASY_PAY_WXPAY_ENABLED=true
+     * FANTASY_PAY_WXPAY_APP_ID=wx74862e0dfcf69954
+     * FANTASY_PAY_WXPAY_MCH_ID=1558950191
+     * FANTASY_PAY_WXPAY_SERIAL_NO=&lt;商户 API 证书序列号&gt;
+     * FANTASY_PAY_WXPAY_API_V3_KEY=&lt;32 位 APIv3 密钥&gt;
+     * FANTASY_PAY_WXPAY_PRIVATE_KEY=&lt;apiclient_key.pem 内容，PEM 或单行 base64 均可&gt;
+     * FANTASY_PAY_WXPAY_NOTIFY_URL=http://&lt;公网地址&gt;/api/user/pay/wechat/notify
+     * </pre>
      */
     @Data
     public static class Wxpay {
@@ -52,8 +61,9 @@ public class PayProperties {
         private String mchId;
         private String apiV3Key;
         private String serialNo;
-        /** 商户私钥 apiclient_key.pem 内容（PKCS#8 base64 单行） */
+        /** 商户私钥 apiclient_key.pem 内容（PKCS#8 PEM，或去掉头尾的 base64 单行） */
         private String privateKey;
         private String notifyUrl;
+        private String gateway = "https://api.mch.weixin.qq.com";
     }
 }

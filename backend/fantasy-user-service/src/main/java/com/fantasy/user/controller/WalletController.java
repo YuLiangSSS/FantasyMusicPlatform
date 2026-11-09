@@ -68,6 +68,12 @@ public class WalletController {
         return Result.success(walletService.payRecharge(UserContext.requireUserId(), id, method));
     }
 
+    /** 充值单状态（扫码后轮询；微信单会主动查单补单，付完钱不用等异步回调） */
+    @GetMapping("/recharge/{id}/status")
+    public Result<Map<String, Object>> rechargeStatus(@PathVariable Long id) {
+        return Result.success(walletService.rechargeStatus(UserContext.requireUserId(), id));
+    }
+
     /** 提现申请 */
     @PostMapping("/withdraw")
     public Result<CoinOrder> withdraw(@RequestBody WithdrawRequest request) {

@@ -42,7 +42,7 @@ const rechargeYuan = ref(6)
 const withdrawCoins = ref(600)
 const withdrawChannel = ref('ALIPAY')
 const walletBusy = ref(false)
-const rechargeQr = ref({ size: 0, modules: [], yuan: 0, payUrl: '' })
+const rechargeQr = ref({ size: 0, modules: [], yuan: 0, payUrl: '', channel: '' })
 const walletYuan = computed(() => (Number(wallet.value.balance || 0) / 100).toFixed(2))
 
 async function loadWallet() {
@@ -79,10 +79,11 @@ async function doRecharge(method) {
         size: qr.modules.size,
         modules: Array.from(qr.modules.data, (v) => v === 1),
         yuan,
-        payUrl: result.payUrl || ''
+        payUrl: result.payUrl || '',
+        channel: result.payMethod || method
       }
-      toast.success('二维码已生成，用支付宝 App 扫码支付')
-      await waitRechargeArrived(coins)
+      toast.success(result.payMethod === 'WXPAY' ? '二维码已生成，用微信扫码支付' : '二维码已生成，用支付宝 App 扫码支付')
+      await waitRechargeArrived(coins, result.orderId)
       return
     }
     toast.error('未拿到支付地址，请稍后重试')
@@ -93,12 +94,27 @@ async function doRecharge(method) {
   }
 }
 
-async function waitRechargeArrived(coins) {
+async function waitRechargeArrived(coins, orderId) {
   const before = Number(wallet.value.balance || 0)
   for (let i = 0; i < 40; i++) {
     await new Promise((resolve) => setTimeout(resolve, 3000))
+    // 优先查订单状态：微信单会由后端主动查单补单（本机没有公网回调也能到账）
+    if (orderId) {
+      try {
+        const status = await walletApi.rechargeStatus(orderId)
+        if (status?.status === 'PAID') {
+          rechargeQr.value = { size: 0, modules: [], yuan: 0, payUrl: '', channel: '' }
+          toast.success(`充值成功，${coins} 星币已到账`)
+          await loadWallet()
+          return
+        }
+      } catch {
+        // 查单失败不影响继续轮询余额
+      }
+    }
     await loadWallet()
     if (Number(wallet.value.balance || 0) >= before + coins) {
+      rechargeQr.value = { size: 0, modules: [], yuan: 0, payUrl: '', channel: '' }
       toast.success(`充值成功，${coins} 星币已到账`)
       return
     }
@@ -578,8 +594,13 @@ onMounted(async () => {
                 />
               </div>
               <div class="wallet-qr-side">
-                <strong>用支付宝扫码支付 ¥{{ rechargeQr.yuan.toFixed(2) }}</strong>
-                <p>付完星币自动到账；不方便扫码可以点下面的链接在电脑上打开收银台。</p>
+                <strong>
+                  {{ rechargeQr.channel === 'WXPAY' ? '用微信扫码支付' : '用支付宝扫码支付' }}
+                  ¥{{ rechargeQr.yuan.toFixed(2) }}
+                </strong>
+                <p>{{ rechargeQr.channel === 'WXPAY'
+                  ? '付完星币自动到账；用手机微信扫一扫，电脑端不能直接付款。'
+                  : '付完星币自动到账；不方便扫码可以点下面的链接在电脑上打开收银台。' }}</p>
                 <a v-if="rechargeQr.payUrl" :href="rechargeQr.payUrl" target="_blank" rel="noopener">在电脑上打开收银台</a>
               </div>
             </div>            <div class="wallet-row">
@@ -587,8 +608,8 @@ onMounted(async () => {
               <input id="wallet-recharge-yuan" name="rechargeYuan" v-model.number="rechargeYuan" type="number" min="0.01" step="1" class="wallet-input" />
               <span class="wallet-unit">元（={{ Math.round((Number(rechargeYuan) || 0) * 100) }} 星币）</span>
               <button class="btn btn-primary btn-sm" :disabled="walletBusy" @click="doRecharge('ALIPAY')">支付宝</button>
+              <button class="btn btn-ghost btn-sm" :disabled="walletBusy" @click="doRecharge('WXPAY')">微信</button>
               <button class="btn btn-ghost btn-sm" :disabled="walletBusy" @click="doRecharge('MOCK')">模拟</button>
-              <button class="btn btn-ghost btn-sm" disabled title="需要微信支付商户号，暂未开通">微信</button>
             </div>
             <div class="wallet-row">
               <label for="wallet-withdraw-coins">提现</label>

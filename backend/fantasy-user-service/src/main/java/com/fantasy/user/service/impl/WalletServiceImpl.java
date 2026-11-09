@@ -11,6 +11,7 @@ import com.fantasy.user.mapper.CoinOrderMapper;
 import com.fantasy.user.mapper.WalletMapper;
 import com.fantasy.user.mapper.WalletTxMapper;
 import com.fantasy.user.pay.AlipayPayService;
+import com.fantasy.user.pay.WxpayPayService;
 import com.fantasy.user.service.WalletService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -60,6 +61,7 @@ public class WalletServiceImpl implements WalletService {
     private final WalletTxMapper walletTxMapper;
     private final CoinOrderMapper coinOrderMapper;
     private final AlipayPayService alipayPayService;
+    private final WxpayPayService wxpayPayService;
     private final PayProperties payProperties;
     private final Environment environment;
 
@@ -147,8 +149,18 @@ public class WalletServiceImpl implements WalletService {
             return result;
         }
         if (METHOD_WXPAY.equals(channel)) {
-            throw new BizException(CODE_PAY_CHANNEL,
-                    "微信支付未配置（需要你己方的商户号、APIv3 密钥与商户证书），请先用支付宝或模拟充值");
+            if (!wxpayPayService.isEnabled()) {
+                throw new BizException(CODE_PAY_CHANNEL,
+                        "微信支付未配置（需要商户号、APIv3 密钥与商户证书），请先用支付宝或模拟充值");
+            }
+            String wxSubject = "幻乐星币充值 " + order.getCoins() + " 星币";
+            String codeUrl = wxpayPayService.nativePay(order.getOrderNo(), order.getAmount(), wxSubject);
+            result.put("payMethod", METHOD_WXPAY);
+            result.put("status", STATUS_PENDING);
+            result.put("qrCode", codeUrl);
+            result.put("qrMode", "NATIVE_WX");
+            result.put("payUrl", null);
+            return result;
         }
         if (!alipayPayService.isEnabled()) {
             throw new BizException(CODE_PAY_CHANNEL, "支付宝通道未配置，请先用模拟充值");
@@ -168,6 +180,12 @@ public class WalletServiceImpl implements WalletService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public boolean settleRecharge(String orderNo, String tradeNo, BigDecimal amount) {
+        return settleRecharge(orderNo, tradeNo, amount, METHOD_ALIPAY);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public boolean settleRecharge(String orderNo, String tradeNo, BigDecimal amount, String channel) {
         CoinOrder order = coinOrderMapper.selectOne(new LambdaQueryWrapper<CoinOrder>()
                 .eq(CoinOrder::getOrderNo, orderNo));
         if (order == null) {
@@ -186,7 +204,49 @@ public class WalletServiceImpl implements WalletService {
         if (STATUS_PAID.equals(order.getStatus())) {
             return true;
         }
-        return settleRechargeInternal(order, tradeNo, METHOD_ALIPAY);
+        return settleRechargeInternal(order, tradeNo, StringUtils.hasText(channel) ? channel : METHOD_ALIPAY);
+    }
+
+    /**
+     * 充值单状态（前端扫码后轮询）。
+     *
+     * <p>本机/内网没有公网回调地址时，微信的异步通知到不了，这里主动查单补单：
+     * PENDING 的微信单会调一次 {@code /v3/pay/transactions/out-trade-no/{no}}，
+     * 查到 SUCCESS 就立刻入账，保证「付了钱一定到账」。</p>
+     */
+    @Override
+    public Map<String, Object> rechargeStatus(Long userId, Long orderId) {
+        CoinOrder order = coinOrderMapper.selectById(orderId);
+        if (order == null || !userId.equals(order.getUserId()) || !TYPE_RECHARGE.equals(order.getType())) {
+            throw new BizException(CODE_ORDER_NOT_FOUND, "充值订单不存在");
+        }
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("orderId", order.getId());
+        data.put("orderNo", order.getOrderNo());
+        data.put("status", order.getStatus());
+        data.put("coins", order.getCoins());
+        if (!STATUS_PENDING.equals(order.getStatus())) {
+            data.put("balance", balance(userId));
+            return data;
+        }
+        if (!wxpayPayService.isEnabled()) {
+            return data;
+        }
+        Map<String, Object> query = wxpayPayService.query(order.getOrderNo());
+        String tradeState = String.valueOf(query.getOrDefault("tradeState", "UNKNOWN"));
+        data.put("tradeState", tradeState);
+        if ("SUCCESS".equals(tradeState)) {
+            Object amount = query.get("amount");
+            BigDecimal paid = amount instanceof BigDecimal ? (BigDecimal) amount : order.getAmount();
+            String transactionId = query.get("transactionId") == null ? null : String.valueOf(query.get("transactionId"));
+            if (settleRecharge(order.getOrderNo(), transactionId, paid, METHOD_WXPAY)) {
+                CoinOrder latest = coinOrderMapper.selectById(orderId);
+                data.put("status", latest == null ? STATUS_PAID : latest.getStatus());
+                data.put("balance", balance(userId));
+                log.info("[星币充值补单] 轮询查到已支付并完成入账 orderNo={}", order.getOrderNo());
+            }
+        }
+        return data;
     }
 
     private boolean settleRechargeInternal(CoinOrder order, String tradeNo, String channel) {

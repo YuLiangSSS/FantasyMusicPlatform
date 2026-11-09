@@ -1,16 +1,24 @@
 package com.fantasy.user.controller;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fantasy.user.pay.AlipayPayService;
+import com.fantasy.user.pay.WxpayPayService;
 import com.fantasy.user.service.VipService;
 import com.fantasy.user.service.WalletService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.Map;
 
 /**
@@ -20,7 +28,8 @@ import java.util.Map;
  * 直接把 {@code /api/user/**} 转发过来），所以这里必须写 {@code /api/user/pay}，
  * 少写 /api 就会变成 404「接口不存在」——支付宝回调会一直重试但订单永远不会变已支付。</p>
  *
- * <p>支付宝要求的响应是纯文本 {@code success}，返回其他内容会触发它重试。</p>
+ * <p>支付宝要求的响应是纯文本 {@code success}；微信 APIv3 要求 HTTP 200 +
+ * {@code {"code":"SUCCESS"}}，返回其他内容都会触发重试。</p>
  */
 @Slf4j
 @RestController
@@ -33,6 +42,7 @@ public class PayNotifyController {
     private static final String TRADE_FINISHED = "TRADE_FINISHED";
 
     private final AlipayPayService alipayPayService;
+    private final WxpayPayService wxpayPayService;
     private final VipService vipService;
     private final WalletService walletService;
 
@@ -72,5 +82,66 @@ public class PayNotifyController {
             applied = vipService.markPaidByAlipay(outTradeNo, tradeNo, amount);
         }
         return applied ? "success" : "failure";
+    }
+
+    /**
+     * 微信支付 APIv3 回调（Native 扫码）。
+     *
+     * <p>微信要求：成功必须返回 HTTP 200 + {@code {"code":"SUCCESS"}}，否则会按策略重试。
+     * 报文是 JSON，签名在请求头里，交易数据在 {@code resource} 用 APIv3 密钥加密。</p>
+     */
+    @PostMapping("/wechat/notify")
+    public ResponseEntity<Map<String, String>> wechatNotify(@RequestHeader Map<String, String> headers,
+                                                           @RequestBody(required = false) String body) {
+        if (!StringUtils.hasText(body)) {
+            log.warn("[微信回调] 空报文");
+            return wechatFail("空报文");
+        }
+        JsonNode payload;
+        try {
+            payload = wxpayPayService.verifyAndDecryptNotify(headers, body);
+        } catch (Exception e) {
+            log.warn("[微信回调] 验签或解密失败：{}", e.getMessage());
+            return wechatFail("验签失败");
+        }
+        String eventType = payload.path("event_type").asText();
+        String tradeState = payload.path("trade_state").asText();
+        String outTradeNo = payload.path("out_trade_no").asText(null);
+        String transactionId = payload.path("transaction_id").asText(null);
+        String mchId = payload.path("mchid").asText(null);
+        String appId = payload.path("appid").asText(null);
+        log.info("[微信回调] event={} tradeState={} outTradeNo={} transactionId={}",
+                eventType, tradeState, outTradeNo, transactionId);
+
+        if (!wxpayPayService.matchesMchId(mchId) || !wxpayPayService.matchesAppId(appId)) {
+            log.warn("[微信回调] 商户号/AppID 不匹配，已忽略 outTradeNo={} mchId={} appId={}", outTradeNo, mchId, appId);
+            return wechatFail("商户号不匹配");
+        }
+        if (!"SUCCESS".equalsIgnoreCase(tradeState)) {
+            // 非成功状态（如用户取消）只记录，不改订单
+            return wechatOk();
+        }
+        BigDecimal amount = BigDecimal.valueOf(payload.path("amount").path("payer_total").asLong(
+                payload.path("amount").path("total").asLong(0)))
+                .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
+        if (!StringUtils.hasText(outTradeNo) || !outTradeNo.startsWith("COIN")) {
+            log.warn("[微信回调] 非星币充值单，忽略 outTradeNo={}", outTradeNo);
+            return wechatOk();
+        }
+        boolean applied = walletService.settleRecharge(outTradeNo, transactionId, amount, "WXPAY");
+        if (!applied) {
+            log.warn("[微信回调] 入账失败（金额不匹配或订单异常）outTradeNo={} amount={}", outTradeNo, amount);
+            return wechatFail("入账失败");
+        }
+        return wechatOk();
+    }
+
+    private static ResponseEntity<Map<String, String>> wechatOk() {
+        return ResponseEntity.ok(Map.of("code", "SUCCESS", "message", "成功"));
+    }
+
+    private static ResponseEntity<Map<String, String>> wechatFail(String message) {
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(Map.of("code", "FAIL", "message", message));
     }
 }

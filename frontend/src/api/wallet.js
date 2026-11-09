@@ -11,12 +11,14 @@ export const walletApi = {
   /**
    * 充值：创建充值单并立即发起支付
    * @param {number} coins 星币数量（1 元 = 100 星币）
-   * @param {'ALIPAY'|'MOCK'} method 当前微信通道未配置
+   * @param {'ALIPAY'|'WXPAY'|'MOCK'} method 支付宝扫码 / 微信扫码（Native）/ 模拟
    */
   recharge: (coins, method = 'ALIPAY') => http.post('/user/wallet/recharge', { coins, method }),
   /** 继续支付未完成的充值单 */
   payRecharge: (orderId, method = 'ALIPAY') =>
     http.post(`/user/wallet/recharge/${orderId}/pay`, null, { params: { method } }),
+  /** 扫码后轮询：微信单由后端主动查单补单，付完钱立即到账 */
+  rechargeStatus: (orderId) => http.get(`/user/wallet/recharge/${orderId}/status`),
   /** 提现申请（立即扣星币，等渠道打款） */
   withdraw: (coins, channel = 'ALIPAY') => http.post('/user/wallet/withdraw', { coins, channel }),
 

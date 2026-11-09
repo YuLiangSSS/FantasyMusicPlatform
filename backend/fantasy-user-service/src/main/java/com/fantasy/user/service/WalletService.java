@@ -29,10 +29,14 @@ public interface WalletService {
     CoinOrder createRecharge(Long userId, long coins);
 
     /**
-     * 发起充值支付：method=ALIPAY 返回二维码/链接；method=MOCK 直接到账（仅非 prod）。
+     * 发起充值支付：method=ALIPAY 返回二维码/链接；method=WXPAY 返回微信 Native code_url；
+     * method=MOCK 直接到账（仅非 prod）。
      * <p>method 缺省或非法一律拒绝，避免「不传支付方式」被当成模拟支付免费到账。</p>
      */
     Map<String, Object> payRecharge(Long userId, Long orderId, String method);
+
+    /** 充值单状态（前端扫码轮询；微信单会顺手主动查单补单） */
+    Map<String, Object> rechargeStatus(Long userId, Long orderId);
 
     /**
      * 支付宝回调：给充值单加星币（幂等）。
@@ -40,6 +44,13 @@ public interface WalletService {
      * @param amount 支付宝通知里的实付金额（元），非空时必须与订单金额一致
      */
     boolean settleRecharge(String orderNo, String tradeNo, java.math.BigDecimal amount);
+
+    /**
+     * 支付回调统一入账（幂等）：channel 决定流水里记的支付渠道（ALIPAY / WXPAY）。
+     *
+     * @param amount 第三方通知里的实付金额（元），必须与订单金额一致
+     */
+    boolean settleRecharge(String orderNo, String tradeNo, java.math.BigDecimal amount, String channel);
 
     /** 提现申请：立即扣星币，生成提现单（人工/后续运营打款） */
     CoinOrder withdraw(Long userId, long coins, String channel);

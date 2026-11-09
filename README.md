@@ -559,15 +559,17 @@ MusicPlatform/
 | `frontend/scripts/ui_screenshot.mjs` | Playwright 截图巡检（需 `npm i --no-save playwright-core`） |
 | `frontend/scripts/e2e_new_features.mjs` | Playwright 新功能端到端验收（桌面 + 手机，含截图） |
 
-### 9. 支付通道（VIP 订单）
+### 9. 支付通道（星币充值）
 
-VIP 下单支持三种支付方式，前端在支付弹窗里切换（`VipPayDialog.vue`）：
+星币充值支持三种支付方式，前端在「个人中心 → 星币钱包」里切换：
 
 | 方式 | 走什么 | 前置条件 | 行为 |
 | --- | --- | --- | --- |
-| `MOCK` | 后端直接置为已支付 | 无 | 演示默认，不产生真实扣费 |
-| `ALIPAY` | 支付宝**沙箱**电脑网站支付（`alipay.trade.page.pay`） | 沙箱 APPID + 应用私钥 + 支付宝公钥 | 前端打开收银台，付完由异步回调把订单置 PAID 并加 VIP |
-| `WXPAY` | 微信支付 APIv3 Native（预留） | **自己的**微信支付商户号 + APIv3 密钥 + 商户证书 | 未配置时返回 4007 并提示改用支付宝/模拟 |
+| `MOCK` | 后端直接置为已支付 | 仅 dev（prod 强制关闭） | 演示默认，不产生真实扣费 |
+| `ALIPAY` | 支付宝**沙箱**电脑网站支付（`alipay.trade.page.pay`）+ 当面付预下单 | 沙箱 APPID + 应用私钥 + 支付宝公钥 | 返回二维码/收银台链接，付完由异步回调入账 |
+| `WXPAY` | 微信支付 **APIv3 Native 扫码**（`/v3/pay/transactions/native`） | 商户号 + 商户 API 证书序列号 + `apiclient_key.pem` + APIv3 密钥 | 前端把 `code_url` 画成二维码，微信扫码付款；异步回调入账，**没有公网回调时靠前端轮询 `/api/user/wallet/recharge/{id}/status` 主动查单补单** |
+
+VIP 会员按之前的约定**只能用星币购买**，支付宝/微信只负责买星币。
 
 配置全部走环境变量（仓库里没有任何密钥），服务器写在 `/opt/fantasy/fantasy.env`（600 权限）：
 
@@ -579,13 +581,24 @@ FANTASY_PAY_ALIPAY_PUBLIC_KEY=<支付宝公钥 base64 单行>
 FANTASY_PAY_ALIPAY_GATEWAY=https://openapi-sandbox.dl.alipaydev.com/gateway.do
 FANTASY_PAY_ALIPAY_NOTIFY_URL=http://<公网地址>/api/user/pay/alipay/notify
 FANTASY_PAY_ALIPAY_RETURN_URL=http://<公网地址>/vip
-FANTASY_PAY_WXPAY_ENABLED=false
+
+FANTASY_PAY_WXPAY_ENABLED=true
+FANTASY_PAY_WXPAY_APP_ID=wx74862e0dfcf69954
+FANTASY_PAY_WXPAY_MCH_ID=1558950191
+FANTASY_PAY_WXPAY_SERIAL_NO=<商户 API 证书序列号>
+FANTASY_PAY_WXPAY_API_V3_KEY=<32 位 APIv3 密钥>
+FANTASY_PAY_WXPAY_PRIVATE_KEY=<apiclient_key.pem 内容：单行 base64 或 PEM 全文均可>
+FANTASY_PAY_WXPAY_GATEWAY=https://api.mch.weixin.qq.com
+FANTASY_PAY_WXPAY_NOTIFY_URL=http://<公网地址>/api/user/pay/wechat/notify
 ```
 
 要点：
 
-- 回调地址 `/api/user/pay/alipay/notify` 在网关白名单里（支付平台服务器没有登录态），**靠 RSA2 验签**保证可信；
+- 回调地址 `/api/user/pay/alipay/notify`、`/api/user/pay/wechat/notify` 都在网关白名单里（支付平台服务器没有登录态）：
+  支付宝靠 **RSA2 验签 + app_id 校验**，微信靠 **平台证书验签（`Wechatpay-Serial` → `/v3/certificates` 解密并缓存）+ mchid/appid 校验 + APIv3 密钥 AES-256-GCM 解密**；
 - 回调处理是**幂等**的：重复通知只生效一次；金额与订单不一致会拒绝并留日志；
+- 微信 APIv3 的两个易错点已在代码里处理：请求必须带 `Content-Type: application/json`（否则 `INVALID_REQUEST`）、查询/下单需 `Accept-Language: zh-CN`（否则 `406 PARAM_ERROR`）；
 - 私钥、`apiclient_key.pem`、APIv3 密钥**绝不进仓库**（`.tools/` 与 `deploy/.env` 都已 gitignore）；
+- 本地没有公网地址时，微信回调到不了，**充值页轮询会主动查单补单**，付完钱照样立即到账；
 - 支付宝沙箱的「应用公钥」要上传到沙箱控制台，`FANTASY_PAY_ALIPAY_PUBLIC_KEY` 必须填控制台里的**支付宝公钥**（不是应用公钥）。
 

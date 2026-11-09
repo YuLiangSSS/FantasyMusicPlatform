@@ -103,6 +103,26 @@ fantasy:
   pay:
     # 模拟充值开关：prod 下强制关闭（WalletServiceImpl.mockEnabled 还会按 profile 兜底）
     mock-enabled: true
+    # 支付通道参数一律从环境变量注入（仓库里不出现任何密钥）：
+    #   本地：.tools\local\pay\server.env（gitignore，start-backend.ps1 会载入）
+    #   服务器：/opt/fantasy/fantasy.env（systemd EnvironmentFile）
+    alipay:
+      enabled: ${FANTASY_PAY_ALIPAY_ENABLED:false}
+      app-id: ${FANTASY_PAY_ALIPAY_APP_ID:}
+      private-key: ${FANTASY_PAY_ALIPAY_PRIVATE_KEY:}
+      public-key: ${FANTASY_PAY_ALIPAY_PUBLIC_KEY:}
+      gateway: ${FANTASY_PAY_ALIPAY_GATEWAY:https://openapi-sandbox.dl.alipaydev.com/gateway.do}
+      notify-url: ${FANTASY_PAY_ALIPAY_NOTIFY_URL:}
+      return-url: ${FANTASY_PAY_ALIPAY_RETURN_URL:}
+    wxpay:
+      enabled: ${FANTASY_PAY_WXPAY_ENABLED:false}
+      app-id: ${FANTASY_PAY_WXPAY_APP_ID:}
+      mch-id: ${FANTASY_PAY_WXPAY_MCH_ID:}
+      serial-no: ${FANTASY_PAY_WXPAY_SERIAL_NO:}
+      api-v3-key: ${FANTASY_PAY_WXPAY_API_V3_KEY:}
+      private-key: ${FANTASY_PAY_WXPAY_PRIVATE_KEY:}
+      notify-url: ${FANTASY_PAY_WXPAY_NOTIFY_URL:}
+      gateway: ${FANTASY_PAY_WXPAY_GATEWAY:https://api.mch.weixin.qq.com}
 
 logging:
   level:
