@@ -77,7 +77,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="admin-recommend">
+  <div class="admin-recommend page">
     <AdminNav />
 
     <header class="head">
@@ -199,6 +199,10 @@ onMounted(async () => {
   display: flex;
   flex-direction: column;
   gap: 18px;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding-left: 24px;
+  padding-right: 24px;
 }
 
 .head {
