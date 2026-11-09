@@ -23,7 +23,7 @@ import java.util.UUID;
  * <ul>
  *     <li>图片：创作者中心开通音乐人身份时的歌手头像、歌手主页封面；
  *         发布新歌时的歌曲封面（{@code uploads/creator/cover}）；</li>
- *     <li>音频：发布新歌时上传的本地 MP3 / MP4 文件（{@code uploads/creator/song}）。</li>
+ *     <li>音频：发布新歌时上传的本地音频文件（MP3 / M4A / AAC / OGG / WAV / FLAC / WEBM 等，{@code uploads/creator/song}）。</li>
  * </ul>
  */
 @Slf4j
@@ -33,16 +33,24 @@ public class MediaUploadService {
     /** 单张图片上限，与用户头像保持一致 */
     private static final long MAX_IMAGE_SIZE = 5L * 1024 * 1024;
 
-    /** 单个音频/视频文件上限（MP3 / MP4） */
-    private static final long MAX_AUDIO_SIZE = 50L * 1024 * 1024;
+    /** 单个音频/视频文件上限（无损格式如 WAV / FLAC 体积较大，留足空间） */
+    private static final long MAX_AUDIO_SIZE = 100L * 1024 * 1024;
 
     /** 允许的图片用途：只用来决定落盘子目录，避免前端随意拼路径 */
     private static final Set<String> ALLOWED_KINDS = Set.of("avatar", "cover");
 
-    /** 允许音频上传的浏览器 Content-Type（部分浏览器会退化成 octet-stream） */
-    private static final Set<String> AUDIO_CONTENT_TYPES = Set.of(
-            "audio/mpeg", "audio/mp3", "audio/mp4", "audio/x-m4a",
-            "video/mp4", "application/mp4", "application/octet-stream", "");
+    /**
+     * 允许上传的音频扩展名：覆盖主流格式（含容器格式），
+     * 播放端是浏览器/Android WebView，能否出声取决于设备对编码的支持。
+     */
+    private static final Set<String> AUDIO_EXTENSIONS = Set.of(
+            "mp3", "mp4", "m4a", "aac", "ogg", "oga", "opus",
+            "wav", "flac", "webm", "aiff", "aif");
+
+    /** audio/* 之外还要额外放行的 Content-Type（视频容器 / 通用二进制） */
+    private static final Set<String> AUDIO_EXTRA_CONTENT_TYPES = Set.of(
+            "video/mp4", "video/webm", "application/ogg", "application/ogg; codecs=opus",
+            "application/octet-stream", "binary/octet-stream", "");
 
     @Value("${fantasy.upload.dir:./uploads}")
     private String uploadDir;
@@ -88,7 +96,7 @@ public class MediaUploadService {
     }
 
     /**
-     * 保存发布新歌时上传的本地音频文件（MP3 / MP4），返回可直接写进歌曲的 audioUrl。
+     * 保存发布新歌时上传的本地音频文件（主流音频格式），返回可直接写进歌曲的 audioUrl。
      *
      * @param userId 当前登录用户（仅用于日志排查）
      */
@@ -97,11 +105,11 @@ public class MediaUploadService {
             throw new BizException("请选择要上传的音频文件");
         }
         if (file.getSize() > MAX_AUDIO_SIZE) {
-            throw new BizException("音频文件不能超过 50MB");
+            throw new BizException("音频文件不能超过 100MB");
         }
         String ext = audioExtension(file);
         if (ext == null) {
-            throw new BizException("仅支持 MP3 / MP4 文件");
+            throw new BizException("仅支持常见音频格式（MP3 / M4A / AAC / OGG / WAV / FLAC / WEBM 等）");
         }
 
         Path baseDir = Paths.get(uploadDir).toAbsolutePath().normalize();
@@ -132,19 +140,25 @@ public class MediaUploadService {
         };
     }
 
-    /** MP3 / MP4：扩展名必须是这两种，Content-Type 允许常见值或 octet-stream */
+    /**
+     * 音频校验：扩展名必须在主流音频白名单里；Content-Type 允许 audio/*、
+     * 常见视频容器（mp4/webm）或 octet-stream（部分浏览器不提供准确类型）。
+     */
     private String audioExtension(MultipartFile file) {
         String original = file.getOriginalFilename();
         if (!StringUtils.hasText(original) || !original.contains(".")) {
             return null;
         }
         String ext = original.substring(original.lastIndexOf('.') + 1).trim().toLowerCase(Locale.ROOT);
-        if (!"mp3".equals(ext) && !"mp4".equals(ext)) {
+        if (!AUDIO_EXTENSIONS.contains(ext)) {
             return null;
         }
         String contentType = file.getContentType();
         String normalized = contentType == null ? "" : contentType.trim().toLowerCase(Locale.ROOT);
-        if (!AUDIO_CONTENT_TYPES.contains(normalized)) {
+        if (normalized.startsWith("audio/")) {
+            return ext;
+        }
+        if (!AUDIO_EXTRA_CONTENT_TYPES.contains(normalized)) {
             return null;
         }
         return ext;

@@ -16,7 +16,7 @@ import java.util.Map;
  * 通用媒体上传接口（需要登录）。
  *
  * <p>创作者中心里的本地文件都走这里上传，返回的 URL 直接写进资料 / 歌曲，不再让用户手填地址：
- * 歌手头像与主页封面、发布新歌时的歌曲封面（图片），以及新歌音频（MP3 / MP4）。</p>
+ * 歌手头像与主页封面、发布新歌时的歌曲封面（图片），以及新歌音频（MP3 / M4A / AAC / OGG / WAV / FLAC / WEBM 等主流格式）。</p>
  */
 @RestController
 @RequestMapping("/api/user/uploads")
@@ -33,7 +33,7 @@ public class UploadController {
         return Result.success("图片上传成功", Map.of("url", url));
     }
 
-    /** 上传歌曲音频：仅支持 MP3 / MP4，最大 50MB */
+    /** 上传歌曲音频：支持 MP3 / M4A / AAC / OGG / WAV / FLAC / WEBM 等主流格式，最大 100MB */
     @PostMapping("/audio")
     public Result<Map<String, String>> uploadAudio(@RequestParam("file") MultipartFile file) {
         String url = mediaUploadService.uploadAudio(UserContext.requireUserId(), file);

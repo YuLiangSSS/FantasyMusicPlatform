@@ -102,17 +102,21 @@ function pickSongFile(kind) {
   target?.click()
 }
 
+/** 允许上传的音频扩展名：覆盖主流格式（浏览器/设备不支持的编码会没声音，但文件可上传） */
+const AUDIO_EXTENSIONS = ['mp3', 'mp4', 'm4a', 'aac', 'ogg', 'oga', 'opus', 'wav', 'flac', 'webm', 'aiff', 'aif']
+const AUDIO_MAX_SIZE = 100 * 1024 * 1024
+
 async function onSongAudioPicked(event) {
   const file = event.target.files && event.target.files[0]
   event.target.value = ''
   if (!file) return
   const ext = String(file.name || '').split('.').pop().toLowerCase()
-  if (!['mp3', 'mp4'].includes(ext)) {
-    songError.value = '请选择 MP3 或 MP4 音频文件'
+  if (!AUDIO_EXTENSIONS.includes(ext)) {
+    songError.value = '请选择常见音频文件（MP3 / M4A / AAC / OGG / WAV / FLAC / WEBM 等）'
     return
   }
-  if (file.size > 50 * 1024 * 1024) {
-    songError.value = '音频文件不能超过 50MB'
+  if (file.size > AUDIO_MAX_SIZE) {
+    songError.value = '音频文件不能超过 100MB'
     return
   }
   songError.value = ''
@@ -1008,7 +1012,7 @@ onMounted(load)
           {{ songForm.songLevel === 2 ? '超级会员' : '会员' }}专属：非会员仅 30 秒试听
         </p>
         <div class="field full">
-          <label class="field-label">歌曲音频（MP3 / MP4）</label>
+          <label class="field-label">歌曲音频（MP3 / M4A / OGG / WAV / FLAC 等）</label>
           <div class="upload">
             <div class="upload-thumb audio empty"><AppIcon name="music" :size="18" /></div>
             <div class="upload-meta">
@@ -1019,10 +1023,10 @@ onMounted(load)
                 <button v-if="songForm.audioUrl" type="button" class="btn btn-ghost btn-xs" @click="clearSongFile('audio')">移除</button>
               </div>
               <span class="upload-hint">
-                {{ songForm.audioUrl ? (songFiles.audio || '已上传音频') : '从本机选择 MP3 / MP4，单个文件 ≤ 50MB' }}
+                {{ songForm.audioUrl ? (songFiles.audio || '已上传音频') : '支持 MP3 / M4A / AAC / OGG / WAV / FLAC / WEBM 等主流格式，≤ 100MB' }}
               </span>
             </div>
-            <input ref="songAudioInput" class="upload-input" type="file" accept=".mp3,.mp4,audio/mpeg,audio/mp4,video/mp4" @change="onSongAudioPicked" />
+            <input ref="songAudioInput" class="upload-input" type="file" accept="audio/*,video/mp4,video/webm,.mp3,.mp4,.m4a,.aac,.ogg,.oga,.opus,.wav,.flac,.webm,.aiff,.aif" @change="onSongAudioPicked" />
           </div>
         </div>
         <div class="field full">
