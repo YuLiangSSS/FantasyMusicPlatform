@@ -1038,7 +1038,7 @@ onMounted(load)
                 <button v-if="songForm.coverUrl" type="button" class="btn btn-ghost btn-xs" @click="clearSongFile('cover')">移除</button>
               </div>
               <span class="upload-hint">
-                {{ songForm.coverUrl ? (songFiles.cover || '已上传封面') : '从本机选择 jpg / png / webp / gif，≤ 5MB' }}
+                {{ songForm.coverUrl ? (songFiles.cover || '沿用歌手主页封面，可点击更换') : '从本机选择 jpg / png / webp / gif，≤ 5MB' }}
               </span>
             </div>
             <input ref="songCoverInput" class="upload-input" type="file" accept="image/*" @change="onSongCoverPicked" />

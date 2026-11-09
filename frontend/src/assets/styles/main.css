@@ -301,6 +301,27 @@ p {
   transition: border-color 0.2s, background 0.2s, box-shadow 0.2s;
 }
 
+/*
+ * 原生下拉的弹层（option 列表）由浏览器绘制，默认是白底 + 系统文字色：
+ * 深色主题下 input 里的浅色文字会被带进弹层，未选中项几乎看不见。
+ * 这里显式声明 dark 配色方案，并给 option 指定深色底/浅色字，保证每一项都可读。
+ */
+select {
+  color-scheme: dark;
+  cursor: pointer;
+}
+
+select option {
+  background-color: #0f1220;
+  color: var(--text);
+}
+
+select option:checked,
+select option:hover {
+  background-color: #1b2136;
+  color: #ffffff;
+}
+
 .input::placeholder {
   color: var(--text-faint);
 }
