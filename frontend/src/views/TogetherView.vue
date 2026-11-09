@@ -76,32 +76,54 @@ const lyricLines = computed(() => {
   return all.slice(start, idx + 6).map((line, i) => ({ ...line, index: start + i, active: start + i === lyricIndex.value }))
 })
 
-/** 新弹幕进来就排进飘屏队列 */
+/**
+ * 已经上过屏的弹幕 id（永久记录，只增不减）。
+ *
+ * <p>不能用「当前正在飘的那几条」判断是否播过：一条弹幕飘完 8 秒后就从 floatingDanmaku 里删掉了，
+ * 但它仍然在 store 的 danmaku 列表里；只要 store 的 id 串变化（来了新弹幕），
+ * 旧的那几条就会被当成「没播过」重新飘一遍——这就是之前「发新弹幕会把之前的一起重发」的原因。</p>
+ */
+const shownDanmaku = new Set()
+
+/** 进房 / 换房时，把房间里已有的弹幕标记为「已播」，避免一进来就刷屏重放 */
+watch(
+  () => together.roomNo,
+  () => {
+    shownDanmaku.clear()
+    for (const item of together.danmaku) shownDanmaku.add(item.id)
+    floatingDanmaku.value = []
+  },
+  { immediate: true }
+)
+
+/** 只有真正没播过的弹幕才排进飘屏队列 */
 watch(
   () => together.danmaku.map((d) => d.id).join(','),
   () => {
-    const seenKeys = new Set(floatingDanmaku.value.map((f) => f.id))
+    let batch = 0
     for (const item of together.danmaku) {
-      if (seenKeys.has(item.id)) continue
-      pushDanmaku(item)
+      if (shownDanmaku.has(item.id)) continue
+      shownDanmaku.add(item.id)
+      pushDanmaku(item, batch++ * 0.5)
     }
   }
 )
 
-function pushDanmaku(item) {
+function pushDanmaku(item, delay = 0) {
   const duration = 8 + Math.random() * 3
   const entry = {
     key: 'd' + ++danmakuSeq,
     id: item.id,
     text: item.nickname ? `${item.nickname}：${item.detail}` : item.detail,
     top: 6 + Math.random() * 64,
-    duration
+    duration,
+    delay
   }
   floatingDanmaku.value = [...floatingDanmaku.value, entry].slice(-8)
   const timer = setTimeout(() => {
     floatingDanmaku.value = floatingDanmaku.value.filter((f) => f.key !== entry.key)
     danmakuTimers.delete(timer)
-  }, duration * 1000 + 500)
+  }, (duration + delay) * 1000 + 500)
   danmakuTimers.add(timer)
 }
 
@@ -516,7 +538,7 @@ onMounted(async () => {
                   v-for="item in floatingDanmaku"
                   :key="item.key"
                   class="tg-danmaku"
-                  :style="{ top: item.top + '%', animationDuration: item.duration + 's' }"
+                  :style="{ top: item.top + '%', animationDuration: item.duration + 's', animationDelay: item.delay + 's' }"
                 >{{ item.text }}</span>
               </div>
             </div>
