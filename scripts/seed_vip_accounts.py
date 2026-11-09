@@ -1,20 +1,24 @@
 # -*- coding: utf-8 -*-
 """创建/准备本轮演示账号与论坛演示数据（幂等，可重复执行）
 
-新增三个账号：
+新增四个账号：
 - 普通演示账号：fantasy / fantasy123（登录页有提示，由其它初始化流程创建时本脚本只兜底）
 - VIP 账号（2 天 VIP）：vip_member / vip123456
 - 内测账号（role=TESTER，个人主页最下方有「VIP 续费测试」按钮，可免费任意续费、可模拟过期）：
   internal_test / test123456
 - 管理员账号（role=ADMIN，可访问申诉管理 /admin/appeals 与用户管理 /admin/users）：
   admin / admin123456
+- 歌手演示账号（role=ARTIST，自动开通音乐人身份，可进创作者中心发布/管理作品）：
+  artist_demo / artist123456
 
 说明：
 - 账号通过网关的注册接口创建（密码 BCrypt 由后端生成）；
-- VIP 状态与 TESTER / ADMIN 角色通过 MySQL 直接写入，写入方式自动适配：
+- VIP 状态与 TESTER / ADMIN / ARTIST 角色通过 MySQL 直接写入，写入方式自动适配：
   * 本地开发：`docker exec fantasy-mysql mysql ...`
   * 原生部署（Linux 服务器，MySQL 由 apt 安装）：`mysql -uroot ...`
   也可用环境变量覆盖：FANTASY_MYSQL_CMD（自定义命令前缀）、FANTASY_MYSQL_PASSWORD；
+- 歌手账号的歌手资料通过创作者中心「开通音乐人身份」接口创建（cre_singer_info.user_id 指向该账号），
+  已有歌手资料时自动跳过，可重复执行；
 - 网关地址可用 FANTASY_API 覆盖（默认 http://127.0.0.1:8080）；
 - 重复执行会把 VIP 账号的到期时间刷新为「当前时间 + 2 天」，方便重新演示；
 - `--with-forum-demo`（默认开启）会以两个账号发布少量歌曲乐评/楼中楼/点赞，方便展示论坛；
@@ -61,6 +65,25 @@ ADMIN_USER = {
     "vip_days": 0,
     "role": "ADMIN",
     "vip": False,
+}
+# 歌手演示账号：歌手本质是用户，只是多一个音乐人身份（ARTIST + cre_singer_info 资料）
+ARTIST_USER = {
+    "username": "artist_demo",
+    "password": "artist123456",
+    "nickname": "拾光旅人",
+    "email": "artist_demo@demo.fm",
+    "vip_days": 0,
+    "role": "ARTIST",
+    "vip": False,
+    "reset_vip": True,
+    "singer": {
+        "name": "拾光旅人",
+        "region": "上海",
+        "genre": "华语流行",
+        "bio": "幻乐演示歌手：把城市的光收进歌里，用声音记录傍晚到凌晨。",
+        "avatarUrl": "/avatars/a20.svg",
+        "coverUrl": "/covers/c20.svg",
+    },
 }
 
 sys.stdout.reconfigure(encoding="utf-8")
@@ -154,6 +177,12 @@ def apply_db_state(cfg):
             "WHERE `username`='{name}';"
         ).format(db=DB_NAME, role=cfg["role"], name=cfg["username"])
     mysql_exec(sql)
+    if cfg.get("reset_vip"):
+        # 注册接口会送 3 天体验卡：歌手演示账号固定为普通用户，避免演示状态漂移
+        mysql_exec(
+            "UPDATE `{db}`.`t_user` SET `vip_type`='NORMAL', `vip_expire_time`=NULL "
+            "WHERE `username`='{name}';".format(db=DB_NAME, name=cfg["username"])
+        )
     row = mysql_exec(
         "SELECT `id`,`username`,`role`,`vip_type`,DATE_FORMAT(`vip_expire_time`,'%Y-%m-%d %H:%i:%s') "
         "FROM `{db}`.`t_user` WHERE `username`='{name}';".format(db=DB_NAME, name=cfg["username"])
@@ -161,12 +190,32 @@ def apply_db_state(cfg):
     print("  数据库状态：%s" % row)
 
 
+def ensure_artist_profile(cfg, token):
+    """开通歌手身份（幂等）：已有歌手资料时跳过，否则调创作者中心「开通音乐人身份」。
+
+    歌手就是平台用户：开通会在 cre_singer_info 建一条 user_id = 当前账号 的资料，
+    并把 t_user.role 升级为 ARTIST（apply 内部会调 user-service 升级角色）。
+    """
+    singer = cfg.get("singer")
+    if not singer:
+        return
+    dashboard = call("GET", "/api/music/creator/dashboard", token=token)
+    if (dashboard.get("data") or {}).get("enrolled"):
+        print("  歌手身份已存在：%s（跳过开通）" % singer["name"])
+        return
+    payload = call("POST", "/api/music/creator/apply", singer, token=token)
+    data = payload.get("data") or {}
+    print("  已开通歌手身份：%s（singerId=%s）" % (data.get("name"), data.get("id")))
+
+
 def ensure_vip_accounts():
     result = {}
-    for cfg in (VIP_USER, TEST_USER, ADMIN_USER):
+    for cfg in (VIP_USER, TEST_USER, ADMIN_USER, ARTIST_USER):
         print("\n>> 准备账号 %s" % cfg["username"])
         token, created = ensure_account(cfg)
         apply_db_state(cfg)
+        if cfg.get("singer"):
+            ensure_artist_profile(cfg, token)
         result[cfg["username"]] = token
     return result
 
@@ -275,11 +324,14 @@ def main():
         seed_forum_demo(tokens)
 
     print("\n" + "=" * 74)
-    print("完成。演示账号如下（不要在登录页展示，仅供本机测试使用）：")
+    print("完成。演示账号如下（仅供本机测试使用）：")
     print("  普通账号（已有） : fantasy        / fantasy123")
     print("  VIP 账号（2 天） : vip_member     / vip123456")
     print("  内测账号         : internal_test  / test123456")
+    print("  歌手账号         : artist_demo    / artist123456")
     print("  内测账号进入「我的 → 个人中心」页面最下方，可使用「VIP 续费测试」免费续费或模拟过期。")
+    print("  歌手账号已开通音乐人身份，登录后进「创作者中心」可看数据看板 / 发布作品；")
+    print("  账号对应的歌手主页：/artist/<singerId>（艺名「拾光旅人」，资料在创作者中心维护）。")
     print("=" * 74)
 
 

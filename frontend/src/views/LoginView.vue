@@ -348,6 +348,7 @@ async function submitForgot() {
           <div class="hint-lines">
             <template v-if="loginMode === 'password'">
               <span>演示账号 <strong>fantasy</strong> / <strong>fantasy123</strong></span>
+              <span>歌手账号 <strong>artist_demo</strong> / <strong>artist123456</strong></span>
               <span>管理员账号 <strong>admin</strong> / <strong>admin123456</strong></span>
             </template>
             <span v-else-if="loginMode === 'sms'">本地测试号码 <strong>13800000000</strong>（验证码自动回显，不发短信）</span>

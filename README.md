@@ -270,7 +270,7 @@ npm run dev
 若手机连不上：当前 Wi-Fi 为「公共网络」时 Node 通常已有放行规则；否则以管理员身份运行
 `scripts\open-firewall.ps1` 放行 TCP 5173 与 8080（或把网络类型改为「专用网络」），并确认路由器未开启 AP 隔离。
 
-**演示账号：`fantasy` / `fantasy123`**（也可自行注册）。另有两个本地演示账号：`vip_member`（2 天 VIP，用于验证会员身份与支付界面）、`internal_test`（内测角色，个人主页最下方可免费续费 / 模拟 VIP 过期）。账号与密码仅写入本机 `docs/` 交付说明，不在登录页展示。
+**演示账号：`fantasy` / `fantasy123`**（也可自行注册）。另有本地演示账号：`vip_member`（2 天 VIP，用于验证会员身份与支付界面）、`internal_test`（内测角色，个人主页最下方可免费续费 / 模拟 VIP 过期）、`artist_demo`（歌手账号，已开通音乐人身份，可直接进创作者中心发布 / 管理作品）；登录页下方也给出了演示 / 歌手 / 管理员账号的提示。
 短信验证码登录可使用本地测试号码 `13800000000` / `13800000001`（验证码直接回显，不真正发短信）；邮箱验证码登录可使用本地测试邮箱 `test@fantasy.fm` / `test2@fantasy.fm`（验证码直接回显，不真正发邮件）。
 
 > 换绑手机号 / 邮箱的验证码在演示环境通过 `fantasy.security.expose-code: true` 回显；登录 / 注册短信走 Spug 推送助手短信 Webhook（`fantasy.sms.url`），邮箱验证码走邮件 Webhook（`fantasy.mail.url`），其他手机号 / 邮箱会真实下发，验证码 5 分钟内有效。
@@ -547,7 +547,7 @@ MusicPlatform/
 | `scripts/smoke_test.py` | 28 项接口冒烟测试 |
 | `scripts/smoke_test_vip_comment.py` | VIP / 模拟支付 / 歌曲论坛接口冒烟测试（29 项） |
 | `scripts/smoke_test_wallet_hardening.py` | 钱包安全边界：充值方式必填、金额上下限、提现渠道（10 项） |
-| `scripts/seed_vip_accounts.py` | 创建 VIP / 内测演示账号，把 `fantasy` 复位为普通账号，并写入论坛演示乐评 |
+| `scripts/seed_vip_accounts.py` | 创建 VIP / 内测 / 歌手演示账号，把 `fantasy` 复位为普通账号，并写入论坛演示乐评 |
 | `scripts/seed_demo_data.py` | 生成演示账号与歌单数据 |
 | `scripts/generate_catalog.py` | 生成曲库种子 JSON |
 | `scripts/generate_covers.py` / `generate_avatars.py` / `generate_audio.py` | 生成封面、头像、试听音频 |

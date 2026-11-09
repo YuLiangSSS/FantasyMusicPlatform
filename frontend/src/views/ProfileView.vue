@@ -135,6 +135,8 @@ const roleLabel = computed(() => {
   const role = userStore.user?.role
   if (role === 'ADMIN') return '管理员'
   if (role === 'TESTER') return '内测账号'
+  // 歌手就是多了一个音乐人身份的平台用户
+  if (role === 'ARTIST') return '歌手'
   return '普通用户'
 })
 const vipStatusText = computed(() => {
