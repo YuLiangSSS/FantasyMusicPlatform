@@ -1,0 +1,14 @@
+# dev-lite：不依赖 Nacos（scripts/start-dev.ps1 会带上这个 profile）
+server:
+  address: 127.0.0.1
+spring:
+  cloud:
+    nacos:
+      discovery:
+        enabled: false
+      config:
+        enabled: false
+
+logging:
+  level:
+    com.alibaba.nacos: warn

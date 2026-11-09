@@ -1,0 +1,71 @@
+server:
+  port: 8084
+
+spring:
+  profiles:
+    # 本地默认 dev（关 Nacos、只监听 127.0.0.1），与其它服务保持一致
+    default: dev
+  application:
+    name: fantasy-ai-service
+  config:
+    import:
+      - optional:nacos:fantasy-common.yaml
+      - optional:nacos:fantasy-ai-service.yaml
+  cloud:
+    nacos:
+      server-addr: 127.0.0.1:8848
+      discovery:
+        server-addr: 127.0.0.1:8848
+        namespace: public
+      config:
+        server-addr: 127.0.0.1:8848
+        namespace: public
+        file-extension: yaml
+        refresh-enabled: true
+  data:
+    redis:
+      host: 127.0.0.1
+      port: 6380
+      database: 0
+      timeout: 3s
+  jackson:
+    date-format: yyyy-MM-dd HH:mm:ss
+    time-zone: Asia/Shanghai
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+fantasy:
+  jwt:
+    secret: ${FANTASY_JWT_SECRET:}
+  internal:
+    key: ${FANTASY_INTERNAL_KEY:}
+  ai:
+    # 总开关；关掉后 /api/ai/** 一律返回「未启用」，业务侧自动放行
+    enabled: true
+    # 火山方舟（OpenAI 兼容）；换成 https://api.deepseek.com 也能直接用
+    base-url: ${AI_BASE_URL:https://ark.cn-beijing.volces.com/api/v3}
+    # 密钥优先级：这里 > 环境变量 ARK_API_KEY / DEEPSEEK_API_KEY > 本地 .tools/ai-key.txt
+    api-key: ${ARK_API_KEY:}
+    key-file: .tools/ai-key.txt
+    # 模型或推理接入点 ID（方舟控制台「开通管理」里开通后取这里的 ID）
+    model: ${AI_MODEL:doubao-seed-2-1-lite-260915}
+    timeout-seconds: 20
+    max-tokens: 300
+    temperature: 0
+    moderation:
+      enabled: true
+      # 相同文本 24 小时内直接复用判定结果，省钱
+      cache-ttl-seconds: 86400
+      # 单用户每日 AI 复核次数
+      daily-quota: 200
+      max-input-chars: 1500
+
+logging:
+  level:
+    com.fantasy: info
+  pattern:
+    console: "%d{HH:mm:ss.SSS} %-5level [%thread] %logger{36} - %msg%n"

@@ -137,6 +137,7 @@ $catalog = @(
     @{ Key = 'user';    Name = 'user-service';    Jar = 'fantasy-user-service\target\fantasy-user-service.jar';       Port = 8081 },
     @{ Key = 'music';   Name = 'music-service';   Jar = 'fantasy-music-service\target\fantasy-music-service.jar';     Port = 8082 },
     @{ Key = 'library'; Name = 'library-service'; Jar = 'fantasy-library-service\target\fantasy-library-service.jar'; Port = 8083 },
+    @{ Key = 'ai';      Name = 'ai-service';      Jar = 'fantasy-ai-service\target\fantasy-ai-service.jar';           Port = 8084 },
     @{ Key = 'gateway'; Name = 'gateway';         Jar = 'fantasy-gateway\target\fantasy-gateway.jar';                 Port = 8080 }
 )
 
@@ -149,7 +150,7 @@ foreach ($item in $Services) {
 foreach ($item in $requested) {
     $hit = $catalog | Where-Object { $_.Key -eq $item -or $_.Name -eq $item } | Select-Object -First 1
     if (-not $hit) {
-        throw "未知服务 '$item'，可选：user / music / library / gateway"
+        throw "未知服务 '$item'，可选：user / music / library / ai / gateway"
     }
     if (-not ($selected | Where-Object { $_.Name -eq $hit.Name })) {
         $selected += $hit
@@ -159,8 +160,8 @@ if ($selected.Count -eq 0) {
     throw "至少选择一个服务"
 }
 
-# 固定按依赖顺序启动：user -> music -> library -> gateway
-$order = @('user', 'music', 'library', 'gateway')
+# 固定按依赖顺序启动：user -> music -> library -> ai -> gateway
+$order = @('user', 'music', 'library', 'ai', 'gateway')
 $selected = @($order | ForEach-Object {
     $key = $_
     $selected | Where-Object { $_.Key -eq $key }

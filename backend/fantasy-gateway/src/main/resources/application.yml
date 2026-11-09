@@ -42,6 +42,10 @@ spring:
           uri: lb://fantasy-library-service
           predicates:
             - Path=/api/library/**
+        - id: fantasy-ai-service
+          uri: lb://fantasy-ai-service
+          predicates:
+            - Path=/api/ai/**
   data:
     redis:
       host: 127.0.0.1

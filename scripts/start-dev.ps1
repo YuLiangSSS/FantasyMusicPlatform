@@ -1,10 +1,10 @@
 ﻿# dev-lite 一键启动：只启动 MySQL / Redis（不启动 Nacos），后端以 dev profile 运行
 # 用法：
-#   scripts\start-dev.ps1                          # 全部 4 个服务
+#   scripts\start-dev.ps1                          # 全部 5 个服务（含 AI 内容安全服务）
 #   scripts\start-dev.ps1 -Services user,library   # 只启动需要改的服务
-#   scripts\start-dev.ps1 -Services user,music,library,gateway -Rebuild
+#   scripts\start-dev.ps1 -Services user,music,library,ai,gateway -Rebuild
 param(
-    [string[]]$Services = @('user', 'music', 'library', 'gateway'),
+    [string[]]$Services = @('user', 'music', 'library', 'ai', 'gateway'),
     [switch]$Rebuild,
     [switch]$SkipWait
 )

@@ -2,7 +2,7 @@
 $root = Split-Path -Parent $PSScriptRoot
 $logs = Join-Path $root "logs"
 
-foreach ($name in @("gateway", "library-service", "music-service", "user-service")) {
+foreach ($name in @("gateway", "ai-service", "library-service", "music-service", "user-service")) {
     $pidFile = Join-Path $logs ("{0}.pid" -f $name)
     if (-not (Test-Path $pidFile)) { continue }
     $procId = (Get-Content $pidFile -Raw).Trim()

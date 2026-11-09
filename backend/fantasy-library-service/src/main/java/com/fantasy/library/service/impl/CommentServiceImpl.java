@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fantasy.common.exception.BizException;
 import com.fantasy.common.model.SongVO;
+import com.fantasy.library.client.AiModerationClient;
 import com.fantasy.library.client.MusicGateway;
 import com.fantasy.library.dto.CommentCreateRequest;
 import com.fantasy.library.dto.CommentLikeResult;
@@ -67,6 +68,7 @@ public class CommentServiceImpl implements CommentService {
     private final MusicGateway musicGateway;
     private final NotificationService notificationService;
     private final SensitiveWordService sensitiveWordService;
+    private final AiModerationClient aiModerationClient;
 
     @Override
     public CommentPageVO page(Long userId, Long songId, int page, int size, String sort) {
@@ -147,6 +149,10 @@ public class CommentServiceImpl implements CommentService {
         }
         // 敏感词过滤（SRS BR-08）：命中即拒绝并留痕
         sensitiveWordService.check(userId, "COMMENT", content);
+        // 第二道防线：AI 语义复核（默认异步，不拖慢发布；AI 不可用时自动放行）
+        if (!aiModerationClient.allow(userId, "COMMENT", content)) {
+            throw new BizException(CODE_CONTENT_INVALID, "评论内容可能包含违规信息，请修改后再发");
+        }
 
         Long songId = request.getSongId();
         requireSong(songId);

@@ -53,6 +53,7 @@
 - **内测演示通道**：内测账号（role=TESTER）在个人主页最下方显示「VIP 续费测试」面板，可免费续费任意天数（1~3650 天），并可一键模拟 VIP 过期以验收全局过期提醒与续费引导流程
 - **歌曲论坛**：歌曲维度评论区（帖子列表 / 最新·最热排序 / 500 字编辑器 / 点赞 / 楼中楼回复 / 删除自己的评论 / 热门讨论歌曲入口），全屏播放器与顶部导航均可进入；评论者昵称与头像按用户 ID 批量补全
 - **敏感词过滤与播放量防刷（SRS BR-08 / BR-15）**：新增 t_sensitive_word 词库与 t_sensitive_hit 命中留痕，后台「敏感词」页（/admin/sensitive）可增删词条、查看命中记录；**评论、私信、动态、昵称/简介**写入前统一过词库（匹配前做归一化，忽略空格/符号，「敏 感 词」这类绕过写法同样命中），命中即拒绝并留痕（留痕用独立事务，不会被业务回滚冲掉）。播放量防刷：同用户同歌 **5 分钟内重复上报只计一次**（Redis 去重键 fantasy:music:play:dedup:{userId}:{songId}），单用户每分钟上报超过 60 次会记入风控集合 fantasy:music:risk:users 供排查
+- **AI 内容安全复核（第二道防线，`fantasy-ai-service` :8084）**：敏感词库之后再用大模型复核评论内容，专抓谐音、拆字、符号插入、变体辱骂和「加微信代刷」这类导流（词库抓不到的）。接入的是 **OpenAI 兼容协议**，默认火山方舟（`https://ark.cn-beijing.volces.com/api/v3`），换成 DeepSeek 只改 `base-url` + `model` 两行。密钥优先级：`fantasy.ai.api-key` → 环境变量 `ARK_API_KEY` / `DEEPSEEK_API_KEY` → 本地 `.tools/ai-key.txt`（已 gitignore）。**默认异步复核**（`fantasy.ai.moderation.mode=ASYNC`）：用户发布零等待，命中违规写日志；改成 `SYNC` 则直接拒绝发布（会多等 1~4 秒）。模型未开通、超时、服务挂掉一律 **fail-open 放行** + 连续失败熔断 60 秒，绝不影响发评论。接口：`GET /api/ai/health`（是否配置/模型）、`POST /api/ai/moderate`
 - **平台经营数据看板（SRS ADM-01）**：后台新增「经营看板」页（/admin/dashboard）——今日收入（充值 + 会员）、今日新增/活跃用户、今日播放与收费单曲成交、待处理工单数；累计经营数据（用户总数、VIP 用户、累计播放、累计充值/会员收入、累计打赏、单曲成交、已发布歌曲与歌手）；近 7 天播放趋势柱状图；工单待办直达各后台页；近 7 天热门歌曲。每次打开自动 upsert 当天快照到 t_stat_daily（另有「刷新今日快照」按钮），趋势直接读快照，避免每次聚合流水表
 - **听歌报告与成就（SRS REC-03 / REC-04）**：新增「听歌报告」页（/report，顶部用户菜单进入）——最近 7 天收听时长 / 播放次数 / 完整听完 / 去重歌曲与歌手、7 日柱状分布、常听曲风 / 歌手 / 单曲 Top5；周报会自动**落库快照**（`rec_listen_report`），页面下方可看「往期周报」，另有每日 03:20 / 每周一 04:10 的定时任务补算。成就墙含 7 个成就（首次播放、100 次播放、600 分钟、5 种曲风、10 位歌手、20 首收藏、10 条乐评），按 `t_achievement.metric` 口径统计、达标自动解锁写入 `t_user_achievement`（唯一索引防重复），未解锁展示进度条
 - **推荐效果回写与偏好画像（SVC-10）**：首页「猜你喜欢」展示一批就上报曝光（`POST /api/library/recommend/exposure`，返回 batchId），点击/播放回写 `POST /api/library/recommend/click`，后台「推荐效果」页（`/admin/recommend`）可按近 7/30 天看曝光 / 点击 / CTR / 直接点播与单曲明细（**CTR 只统计真实曝光行**，用户绕过推荐直接点播单独计入 `directClicks`，不会虚增曝光），同页还有当前账号的偏好画像；用户曲风偏好按「播放 1 分 / 收藏 3 分、近 30 天」计算并落库 `rec_user_preference`（每日 03:20 定时重算，`GET /api/library/recommend/preference` 可查），「猜你喜欢」召回时优先使用该偏好画像
@@ -114,6 +115,7 @@
 | fantasy-user-service | 8081 | 用户、认证、资料（MySQL） |
 | fantasy-music-service | 8082 | 曲库、推荐、搜索、歌词（Redis） |
 | fantasy-library-service | 8083 | 收藏、歌单、播放记录（MySQL） |
+| fantasy-ai-service | 8084 | AI 内容安全语义复核（调用火山方舟 / 任意 OpenAI 兼容模型） |
 | fantasy-redis | 6380 | Redis 容器 |
 | fantasy-mysql | 3307 | MySQL 容器 |
 | fantasy-nacos | 8848 / 9848 | Nacos 容器 |

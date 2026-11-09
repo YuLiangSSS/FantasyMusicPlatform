@@ -25,6 +25,7 @@
         <module>fantasy-user-service</module>
         <module>fantasy-music-service</module>
         <module>fantasy-library-service</module>
+        <module>fantasy-ai-service</module>
     </modules>
 
     <properties>
