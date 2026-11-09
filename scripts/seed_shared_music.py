@@ -2,12 +2,15 @@
 """把团队共享测试音乐导入曲库（幂等，不重置数据库、不覆盖已有歌曲）
 
 前置：
-1. 后端网关 8080 已启动；
+1. 后端网关已启动（默认 http://127.0.0.1:8080，可用环境变量 FANTASY_BASE_URL 覆盖）；
 2. 已执行过 scripts\\reset-db.ps1 或 scripts\\seed_vip_accounts.py（存在 artist_demo 账号）；
 3. 共享音频已随 Git 拉取到 frontend/public/audio/team/。
 
 用法：
     python scripts\\seed_shared_music.py
+    # 没有本地后端、想直接导到服务器时（配合 SSH 隧道）：
+    #   ssh -N -L 18080:127.0.0.1:8080 root@<服务器>
+    #   $env:FANTASY_BASE_URL="http://127.0.0.1:18080"; python scripts\\seed_shared_music.py
 
 行为：
 - 按歌名查找自己的作品：已存在就跳过，不修改任何已有歌曲；
@@ -22,7 +25,8 @@ import sys
 import urllib.error
 import urllib.request
 
-BASE = "http://127.0.0.1:8080"
+# 默认连本机网关；要导到别的环境（如通过 SSH 隧道连服务器）用 FANTASY_BASE_URL 覆盖
+BASE = os.environ.get("FANTASY_BASE_URL", "http://127.0.0.1:8080").rstrip("/")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # 需要共享的测试曲；新增歌曲时在这里加一条，并把音频放进 frontend/public/audio/team/
@@ -55,6 +59,11 @@ def call(method, path, body=None, token=None, timeout=120):
             return json.loads(raw)
         except Exception:
             return {"code": e.code, "message": raw[:200]}
+    except urllib.error.URLError as e:
+        # 连不上后端时给一句人话，别甩 traceback（初学者常被 traceback 吓到）
+        print("连不上后端 %s：%s" % (BASE, e.reason))
+        print("请确认网关已启动，或用 FANTASY_BASE_URL 指定地址（配合 SSH 隧道导到服务器）")
+        sys.exit(1)
 
 
 def check_local_files():
