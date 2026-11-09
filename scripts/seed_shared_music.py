@@ -93,30 +93,39 @@ def main():
     mine = call("GET", "/api/music/creator/songs", token=artist_token).get("data") or []
     existing = {song.get("title"): song for song in mine}
 
-    created = skipped = 0
+    created = skipped = repaired = 0
     for item in SHARED:
         title = item["title"]
-        if title in existing:
-            song = existing[title]
-            print("跳过：%s 已存在（id=%s，%s/%s），不修改" % (
-                title, song.get("id"), song.get("reviewStatus"), song.get("publishStatus")))
-            skipped += 1
-            continue
+        song_id = None
+        song = existing.get(title)
 
-        body = {
-            "title": title,
-            "genre": item.get("genre", "华语流行"),
-            "duration": item.get("duration", 0),
-            "songLevel": item.get("song_level", 0),
-            "audioUrl": item["audio_url"],
-            "coverUrl": item.get("cover_url"),
-        }
-        result = call("POST", "/api/music/creator/songs", body, artist_token)
-        song_id = (result.get("data") or {}).get("id")
-        if result.get("code") != 200 or not song_id:
-            print("创建失败：%s %s" % (title, result.get("message")))
-            sys.exit(1)
-        print("已创建：%s（id=%s）" % (title, song_id))
+        if song:
+            # 已经是上架状态：完全不改动
+            if song.get("publishStatus") == "PUBLISHED":
+                print("跳过：%s 已存在（id=%s，%s/%s），不修改" % (
+                    title, song.get("id"), song.get("reviewStatus"), song.get("publishStatus")))
+                skipped += 1
+                continue
+            # 之前审核没过（例如当时音频校验不通过）：重新提交审核并发布，帮队友把状态修正
+            print("修复：%s 已存在但状态异常（id=%s，%s/%s），重新提交审核" % (
+                title, song.get("id"), song.get("reviewStatus"), song.get("publishStatus")))
+            song_id = song.get("id")
+            repaired += 1
+        else:
+            body = {
+                "title": title,
+                "genre": item.get("genre", "华语流行"),
+                "duration": item.get("duration", 0),
+                "songLevel": item.get("song_level", 0),
+                "audioUrl": item["audio_url"],
+                "coverUrl": item.get("cover_url"),
+            }
+            result = call("POST", "/api/music/creator/songs", body, artist_token)
+            song_id = (result.get("data") or {}).get("id")
+            if result.get("code") != 200 or not song_id:
+                print("创建失败：%s %s" % (title, result.get("message")))
+                sys.exit(1)
+            print("已创建：%s（id=%s）" % (title, song_id))
 
         submitted = call("POST", "/api/music/creator/songs/%s/submit" % song_id, None, artist_token)
         data = submitted.get("data") or {}
@@ -144,7 +153,7 @@ def main():
             sys.exit(1)
         created += 1
 
-    print("\n完成：新增 %d 首，跳过 %d 首" % (created, skipped))
+    print("\n完成：新增 %d 首，跳过 %d 首，修复 %d 首" % (created, skipped, repaired))
     print("队友执行后可在搜索中按歌名找到并播放；音频来自 frontend/public/audio/team/，不需要 uploads/ 目录。")
 
 
