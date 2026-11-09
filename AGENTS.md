@@ -104,7 +104,7 @@ git pull --rebase origin <当前分支>     # 本项目默认 master
 
 - 后端：Java 21、Spring Boot 3.2、Spring Cloud Alibaba 2023、Nacos、Gateway、OpenFeign、MyBatis-Plus、MySQL 8、Redis、JWT
 - 前端：Vue 3、Vite、Pinia、Vue Router、Capacitor
-- 服务端口：gateway `8080`、user `8081`、music `8082`、library `8083`
+- 服务端口：gateway `8080`、user `8081`、music `8082`、library `8083`、ai（可选）`8084`
 - 基础设施：MySQL `3307`（容器 `fantasy-mysql`）、Redis `6380`（容器 `fantasy-redis`）、Nacos `8848`（可选）
 - 主要功能：账户/鉴权、短信与邮箱验证码登录、曲库/搜索/推荐、播放器/歌词、收藏/歌单、评论论坛、VIP 与模拟支付、通知中心、封禁申诉、运营后台、移动端 App
 
@@ -197,22 +197,66 @@ powershell -ExecutionPolicy Bypass -File frontend\android\build-apk.ps1 -NoOpen
 - `docs/` 是本地目录（已 gitignore）：需求任务清单 `docs/需求任务清单.xlsx`、架构文档、交付说明都不提交。实现需求后按用户习惯更新本地 Excel，但不要覆盖用户已有行/状态。
 - 新增/修改功能后同步更新 `README.md`；涉及接口、表结构、Redis key 时同步更新 `docs/架构与接口说明.md`（本地）。
 
-## 6. 收尾：任务完成后停掉占用端口的测试进程（硬性要求）
+## 6. 收尾：重启受影响的服务，清掉临时测试进程
 
-任务（功能开发、修复、验证、打包）一结束，**必须把自己为验证而启动的一切占端口进程停掉**，不要留在后台占着端口等用户来问：
+### 6.1 改完代码后主动重启受影响的服务（含 IDEA 里运行的，长期约定）
 
-1. 停止顺序与命令：
+用户要求：**只要本次改动需要重启某个微服务或前端，就由 agent 直接重启，不需要再问用户**。
+包括服务是他自己在 IDEA 里 Run 的：照常停掉再以新版本启动，并在最终回复里说明。
+
+判断服务是谁启动的：看 `8080~8084` 端口的监听进程，`java.exe` 命令行含 `idea_rt.jar` / `IntelliJ`
+即 IDEA 启动；命令行是 `-jar ...\target\...jar` 则是脚本启动。两者都可以按下面步骤重启。
+
+后端（以 user-service 为例）：
+
+1. 停旧进程：`Get-NetTCPConnection -State Listen -LocalPort 8081` 取 PID，
+   核对命令行含 `fantasy-user-service` 后 `taskkill /T /F /PID <pid>`；
+   IDEA 启动的也照样停（IDEA 运行面板会显示进程结束，属预期，不要动 IDE 窗口本身）。
+2. 重新构建（改哪个模块就重建哪个，`fantasy-common` 改动要连带重建）：
    ```powershell
-   powershell -ExecutionPolicy Bypass -File scripts\stop-backend.ps1   # 8080~8083 四个服务
+   cd backend
+   mvn -o -B -DskipTests -pl fantasy-common,fantasy-user-service -am package
    ```
-   - 前端 dev server（5173，`npm run dev` / `vite`）用 `Get-NetTCPConnection -State Listen -LocalPort 5173` 找到 PID 后停止；
-   - Playwright / e2e 跑完残留的无头浏览器（`msedge.exe` / `chrome.exe` 且命令行含 `--headless` 或临时 `scoped_dir` 用户目录）用 `taskkill /T /F /PID <pid>` 连同子进程一起结束；
-   - 临时测试脚本（放在 `frontend/node_modules/` 下的 `*_check.mjs`、`e2e_*`、`_m.mjs` 等）用完删除，不要留在工作区。
-2. 结束前逐个确认端口已释放（`8080`、`8081`、`8082`、`8083`、`5173` 应为 free），并在最终回复里说明「已停止哪些进程、哪些端口已释放」。
-3. **不要误停**：
-   - 用户自己开的 IDE（`java.exe` 且命令行含 `idea` / `IntelliJ`）、编辑器、正常打开的浏览器（无 `--headless`）一律不动；
-   - `fantasy-mysql`（3307）、`fantasy-redis`（6380）这类基础设施容器是项目依赖，不是测试进程，默认保留运行；只有用户明确要求时才 `docker stop`（不要 `docker rm`、不要删数据卷）。
-4. 只停自己启动的进程：停止前先核对 PID / 命令行 / 工作目录，不要按名字批量杀 `java.exe`、`node.exe`，避免误伤用户或其他项目。
+3. 启动新版本：优先 `scripts\start-dev.ps1 -Services user`（自动带 dev profile）；
+   脚本不可用时直接
+   `java -jar backend\fantasy-user-service\target\fantasy-user-service.jar --spring.profiles.active=dev`，
+   并把 PID 写进 `logs\user-service.pid`（这样 `scripts\stop-backend.ps1` 能停到它）。
+4. 等端口就绪后做一次最小验证（登录/接口或冒烟脚本），确认新版本生效。
+
+服务、端口与 jar 对应关系：
+
+| 服务 | 端口 | 模块 / 启动 jar |
+| --- | --- | --- |
+| fantasy-gateway | 8080 | `backend/fantasy-gateway/target/fantasy-gateway.jar` |
+| fantasy-user-service | 8081 | `backend/fantasy-user-service/target/fantasy-user-service.jar` |
+| fantasy-music-service | 8082 | `backend/fantasy-music-service/target/fantasy-music-service.jar` |
+| fantasy-library-service | 8083 | `backend/fantasy-library-service/target/fantasy-library-service.jar` |
+| fantasy-ai-service | 8084 | `backend/fantasy-ai-service/target/fantasy-ai-service.jar`（首次需先构建；`start-dev.ps1` 默认包含 ai） |
+
+前端：改了 `frontend/src`、`vite.config.js`、`.env*` 后重启 Vite（kill 5173 上的 node 进程 → `npm run dev`），
+并确认页面加载的是新代码；纯 CSS/组件改动 HMR 会自动生效，但收尾时仍要确认 dev server 在运行。
+
+重启后在最终回复里说明：重启了哪些服务、现在是脚本进程还是仍在 IDEA、各端口状态。
+提醒用户：若之后想在 IDEA 里重新 Run，先 `scripts\stop-backend.ps1` 停掉脚本进程，避免端口冲突。
+
+例外：用户明确说「先不要重启 / 我自己重启」时遵从；IDE 编辑器窗口本身、其他项目进程、MySQL/Redis 容器不动。
+
+### 6.2 临时测试进程必须清掉
+
+正式服务按 6.1 重启并保留运行；但**自己为验证额外启动的临时实例和测试工具必须清掉**：
+
+- 临时端口实例（如为验证新代码临时起的 `18080` / `18081`）、临时 gateway 配置、临时日志；
+- Playwright / e2e 跑完残留的无头浏览器（`msedge.exe` / `chrome.exe` 且命令行含 `--headless` 或临时 `scoped_dir` 用户目录），
+  用 `taskkill /T /F /PID <pid>` 连同子进程一起结束；
+- 临时测试脚本（`frontend/node_modules/` 下的 `*_check.mjs`、`e2e_*`、`_probe*.mjs`、`scripts/_*.py`）用完删除；
+- 结束前确认这些临时端口已释放，并在最终回复说明清理情况。
+
+### 6.3 不要误停
+
+- 用户 IDE 的编辑器窗口、其他项目的进程、正常打开的浏览器（无 `--headless`）一律不动；
+- `fantasy-mysql`（3307）、`fantasy-redis`（6380）这类基础设施容器是项目依赖，不是测试进程，默认保留运行；
+  只有用户明确要求时才 `docker stop`（不要 `docker rm`、不要删数据卷）；
+- 只停本项目对应的进程：停止前核对 PID / 命令行 / 工作目录，不要按名字批量杀 `java.exe`、`node.exe`。
 
 ## 7. 明确不要做
 
@@ -222,7 +266,8 @@ powershell -ExecutionPolicy Bypass -File frontend\android\build-apk.ps1 -NoOpen
 - 不要把真实短信/邮件 Webhook 用于非用户本人手机号/邮箱的测试。
 - 不要在没有备份的情况下重置数据库或清空 Redis。
 - 不要只改数据库而不同步建库脚本、迁移说明和重置/种子脚本。
-- 不要在任务结束后把验证用的后端服务、dev server、无头浏览器留在后台占端口（见第 6 节）。
+- 不要在任务结束后留下临时验证实例（临时端口实例、临时 gateway 配置、无头浏览器、临时脚本，见第 6.2 节）；
+  正式服务按 6.1 重启并保留运行，不要把所有服务一关了之。
 
 ## 8. 完成检查清单
 
@@ -231,7 +276,8 @@ powershell -ExecutionPolicy Bypass -File frontend\android\build-apk.ps1 -NoOpen
 - [ ] 数据库改动已同步 `schema.sql`、`database/mysql-schema.sql`、迁移/重置/种子脚本和 `database/README.md`
 - [ ] 相关 README / 本地架构文档已更新
 - [ ] 测试数据、测试账号、测试 Redis key 已清理
-- [ ] 已停掉自己启动的占端口测试进程（8080~8083 / 5173 / 无头浏览器），确认端口释放，并在最终回复说明
+- [ ] 需要重启的微服务 / 前端已按 6.1 重启并验证（IDEA 里运行的也由 agent 停掉重起，已在回复说明）
+- [ ] 临时验证实例（临时端口、临时 gateway 配置、无头浏览器、临时脚本）已清理，端口状态已在回复说明
 - [ ] `git status` 已检查，只包含本次相关文件
 - [ ] 拉取/推送如失败，已按规则询问用户重试或跳过；第二次仍失败的已跳过并在最终回复中说明
 - [ ] 已 `git commit` 并 `git push` 到 origin 当前分支，最终回复给出 commit hash 和推送结果；确实未推送的已说明原因
