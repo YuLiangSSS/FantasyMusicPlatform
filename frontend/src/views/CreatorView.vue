@@ -186,6 +186,37 @@ function clearSongFile(kind) {
   }
 }
 
+/** AI 生成歌词（LRC，带时间轴）：未配置大模型时后端用模板兜底 */
+async function generateLyrics() {
+  if (!songForm.title.trim()) {
+    songError.value = '请先填写歌名，AI 需要歌名才能写词'
+    toast.error(songError.value)
+    return
+  }
+  if (songForm.lyricLoading) return
+  songError.value = ''
+  songForm.lyricLoading = true
+  try {
+    const data = await aiApi.generateLyrics({
+      title: songForm.title.trim(),
+      genre: songForm.genre.trim(),
+      mood: '',
+      duration: Number(songForm.duration) || 0
+    })
+    songForm.lyric = data?.lyrics || ''
+    if (data?.fallback) {
+      toast.info('未配置大模型，已用模板生成歌词，可手动修改')
+    } else {
+      toast.success(`歌词已生成（${data?.model || 'AI'}），可继续修改`)
+    }
+  } catch (e) {
+    songError.value = e.message || '歌词生成失败，请稍后再试'
+    toast.error(songError.value)
+  } finally {
+    songForm.lyricLoading = false
+  }
+}
+
 
 /** 曲目级别选项（与后端 CatalogAdminService 一致） */
 const SONG_LEVELS = [
