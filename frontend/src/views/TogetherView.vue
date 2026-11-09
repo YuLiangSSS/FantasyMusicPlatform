@@ -1,10 +1,11 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { listenRoomApi } from '@/api/listenRoom'
 import { socialApi } from '@/api/social'
 import { musicApi } from '@/api/music'
 import { usePlayerStore } from '@/stores/player'
+import { useTogetherStore } from '@/stores/together'
 import { useToastStore } from '@/stores/toast'
 import AppIcon from '@/components/AppIcon.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
@@ -12,24 +13,21 @@ import UserAvatar from '@/components/UserAvatar.vue'
 const route = useRoute()
 const router = useRouter()
 const player = usePlayerStore()
+const together = useTogetherStore()
 const toast = useToastStore()
 
-/** 轮询间隔：房间状态 2.5 秒，房主上报进度 5 秒 */
-const STATE_INTERVAL = 2500
-const SYNC_INTERVAL = 5000
-/** 与房主进度偏差超过这个秒数才纠正，避免每轮都跳 */
-const DRIFT_TOLERANCE = 3
+/** 房间状态都在 store 里轮询，所以页面只做展示和交互 */
+const room = computed(() => together.room)
+const members = computed(() => together.members)
+const events = computed(() => together.events)
+const song = computed(() => together.song)
+const loading = computed(() => together.loading)
+const busy = computed(() => together.busy)
+const isOwner = computed(() => together.isOwner)
+const memberCount = computed(() => together.memberCount)
 
-const loading = ref(true)
-const busy = ref(false)
-const errorMessage = ref('')
-
-const room = ref(null)
-const members = ref([])
-const events = ref([])
-const song = ref(null)
-const lastEventId = ref(0)
-
+const localError = ref('')
+const errorMessage = computed(() => localError.value || together.error)
 const joinNo = ref('')
 const createTitle = ref('')
 /** 我的固定房间号（第一次开房时分配，之后一直不变） */
@@ -50,11 +48,6 @@ const pickerKeyword = ref('')
 const pickerResults = ref([])
 const pickerLoading = ref(false)
 
-let stateTimer = null
-let syncTimer = null
-
-const isOwner = computed(() => !!room.value?.isOwner)
-const memberCount = computed(() => members.value.length)
 const friendsNotInRoom = computed(() => {
   const ids = new Set(members.value.map((m) => m.userId))
   return friends.value.filter((f) => !ids.has(f.userId))
@@ -63,22 +56,6 @@ const recentEvents = computed(() => events.value.slice(-6).reverse())
 const songLabel = computed(() => (song.value ? song.value.title : room.value?.songId ? '正在加载歌曲…' : '还没有选歌'))
 
 /* ---------------------------------------------------------------- 加载 */
-
-async function loadCurrent() {
-  loading.value = true
-  errorMessage.value = ''
-  try {
-    const data = await listenRoomApi.current()
-    if (data && data.roomNo) {
-      applyState(data, { reset: true })
-    }
-  } catch (e) {
-    // 不在房间时后端返回空数据，不算错误
-    if (e.code !== 4035) errorMessage.value = e.message || '房间信息加载失败'
-  } finally {
-    loading.value = false
-  }
-}
 
 /** 拉一次我的固定房间号，用于创建面板提示 */
 async function loadMine() {
@@ -89,284 +66,6 @@ async function loadMine() {
   } catch {
     myRoomNo.value = ''
     myRoomStatus.value = ''
-  }
-}
-
-/** 应用一次房间状态：成员、事件、歌曲、播放跟随 */
-function applyState(data, { reset = false } = {}) {
-  if (!data || !data.roomNo) return
-  room.value = data
-  members.value = Array.isArray(data.members) ? data.members : []
-
-  const incoming = Array.isArray(data.events) ? data.events : []
-  if (incoming.length) {
-    const maxId = incoming[incoming.length - 1].id
-    if (reset) {
-      events.value = incoming
-      lastEventId.value = maxId
-    } else {
-      const fresh = incoming.filter((e) => e.id > lastEventId.value)
-      if (fresh.length) {
-        events.value = [...events.value, ...fresh].slice(-40)
-        lastEventId.value = maxId
-        announce(fresh)
-      }
-    }
-  }
-
-  syncSong(data)
-  followPlayback(data)
-}
-
-/** 好友进来 / 换歌 / 离开 都弹一条提示 */
-function announce(list) {
-  for (const event of list) {
-    if (event.userId && room.value && event.userId === room.value.myUserId) continue
-    const text = event.detail || '房间有新动态'
-    if (event.action === 'JOIN') toast.success(text)
-    else if (event.action === 'CLOSE') toast.info(text)
-    else toast.info(text)
-  }
-}
-
-async function syncSong(data) {
-  if (!data.songId) {
-    song.value = null
-    return
-  }
-  if (song.value && song.value.id === data.songId) return
-  try {
-    const detail = await musicApi.song(data.songId)
-    song.value = detail || null
-  } catch {
-    song.value = null
-  }
-}
-
-/** 播放跟随：房主变了歌就切歌，播放/暂停跟着走，进度偏差大了再纠正 */
-async function followPlayback(data) {
-  if (!data.songId || !song.value) return
-  const currentId = player.current?.id
-  if (currentId !== data.songId) {
-    try {
-      await player.playSong(song.value)
-    } catch {
-      return
-    }
-  }
-  if (data.playing && !player.playing) {
-    player.toggle()
-  } else if (!data.playing && player.playing) {
-    player.pause()
-  }
-  const drift = Math.abs((player.currentTime || 0) - (data.elapsedSec || 0))
-  if (data.playing && drift > DRIFT_TOLERANCE) {
-    player.seek(data.elapsedSec)
-  }
-}
-
-/* ---------------------------------------------------------------- 轮询 */
-
-function startPolling() {
-  stopPolling()
-  stateTimer = setInterval(refresh, STATE_INTERVAL)
-}
-
-function stopPolling() {
-  if (stateTimer) {
-    clearInterval(stateTimer)
-    stateTimer = null
-  }
-  stopSync()
-}
-
-async function refresh() {
-  if (!room.value?.roomNo || busy.value) return
-  try {
-    const data = await listenRoomApi.state(room.value.roomNo, lastEventId.value)
-    if (data) applyState(data)
-  } catch (e) {
-    if (e.code === 4030 || e.code === 4035 || e.code === 4032) {
-      // 房间没了 / 被踢 / 已关闭：回到创建面板
-      toast.info(e.message || '房间已结束')
-      resetRoom()
-    }
-  }
-}
-
-/** 房主上报进度（每 5 秒 + 播放状态变化时） */
-function startSync() {
-  stopSync()
-  if (!isOwner.value) return
-  syncTimer = setInterval(pushSync, SYNC_INTERVAL)
-}
-
-function stopSync() {
-  if (syncTimer) {
-    clearInterval(syncTimer)
-    syncTimer = null
-  }
-}
-
-async function pushSync() {
-  if (!room.value?.roomNo || !isOwner.value) return
-  try {
-    await listenRoomApi.sync(room.value.roomNo, {
-      playing: player.playing,
-      positionSec: Math.floor(player.currentTime || 0),
-      songId: player.current?.id || room.value.songId
-    })
-  } catch {
-    // 上报失败下一轮再试
-  }
-}
-
-watch(
-  () => player.playing,
-  (playing) => {
-    if (isOwner.value && room.value?.roomNo) {
-      listenRoomApi
-        .sync(room.value.roomNo, { playing, positionSec: Math.floor(player.currentTime || 0) })
-        .catch(() => {})
-    }
-  }
-)
-
-/* ---------------------------------------------------------------- 操作 */
-
-async function createRoom() {
-  if (busy.value) return
-  busy.value = true
-  errorMessage.value = ''
-  try {
-    const data = await listenRoomApi.create(createTitle.value.trim() || undefined, player.current?.id)
-    applyState(data, { reset: true })
-    createTitle.value = ''
-    await loadMine()
-    startPolling()
-    startSync()
-    toast.success(myRoomNo.value ? `房间已开好，房间号 ${myRoomNo.value}` : '房间已创建，把房间号发给好友吧')
-  } catch (e) {
-    errorMessage.value = e.message || '创建房间失败'
-  } finally {
-    busy.value = false
-  }
-}
-
-async function joinRoom(roomNo) {
-  const no = String(roomNo || '').trim()
-  if (!no) {
-    errorMessage.value = '请输入房间号'
-    return
-  }
-  busy.value = true
-  errorMessage.value = ''
-  try {
-    const data = await listenRoomApi.join(no)
-    applyState(data, { reset: true })
-    joinNo.value = ''
-    startPolling()
-    startSync()
-    toast.success('已进入房间，一起听歌吧')
-    if (route.query.room) router.replace('/together')
-  } catch (e) {
-    errorMessage.value = e.message || '加入房间失败'
-  } finally {
-    busy.value = false
-  }
-}
-
-async function leaveRoom() {
-  if (!room.value?.roomNo) return
-  try {
-    await listenRoomApi.leave(room.value.roomNo)
-    toast.info('已退出房间')
-  } catch (e) {
-    toast.error(e.message || '退出失败')
-  } finally {
-    resetRoom()
-  }
-}
-
-async function closeRoom() {
-  if (!room.value?.roomNo) return
-  try {
-    await listenRoomApi.close(room.value.roomNo)
-    toast.info('房间已关闭')
-  } catch (e) {
-    toast.error(e.message || '关闭失败')
-  } finally {
-    resetRoom()
-  }
-}
-
-function resetRoom() {
-  stopPolling()
-  room.value = null
-  members.value = []
-  events.value = []
-  song.value = null
-  lastEventId.value = 0
-  pickerResults.value = []
-  showPicker.value = false
-  renaming.value = false
-  loadMine()
-}
-
-/* ---- 房主改房间名（房间号不变）---- */
-function startRename() {
-  renameTitle.value = room.value?.title || ''
-  renaming.value = true
-}
-
-async function saveRename() {
-  const title = renameTitle.value.trim()
-  if (!room.value?.roomNo || !title) {
-    renaming.value = false
-    return
-  }
-  try {
-    const data = await listenRoomApi.rename(room.value.roomNo, title)
-    applyState(data, { reset: true })
-    renaming.value = false
-    toast.success('房间名已更新')
-  } catch (e) {
-    toast.error(e.message || '改名失败')
-  }
-}
-
-/** 房主操作：踢人 / 转让 / 调整人数上限（SVC-09 房间状态与人数控制） */
-async function kickMember(member) {
-  if (!room.value?.roomNo) return
-  try {
-    await listenRoomApi.kick(room.value.roomNo, member.userId)
-    toast.success(`已把 ${member.nickname} 移出房间`)
-    await refresh()
-  } catch (e) {
-    toast.error(e.message || '踢人失败')
-  }
-}
-
-async function transferOwner(member) {
-  if (!room.value?.roomNo) return
-  try {
-    const data = await listenRoomApi.transfer(room.value.roomNo, member.userId)
-    applyState(data, { reset: true })
-    toast.success(`房主已转让给 ${member.nickname}`)
-  } catch (e) {
-    toast.error(e.message || '转让失败')
-  }
-}
-
-async function changeLimit(value) {
-  if (!room.value?.roomNo) return
-  try {
-    const data = await listenRoomApi.config(room.value.roomNo, Number(value))
-    applyState(data, { reset: true })
-    toast.success(`人数上限已改为 ${value} 人`)
-  } catch (e) {
-    toast.error(e.message || '修改失败')
-    await refresh()
   }
 }
 
@@ -394,14 +93,98 @@ async function loadFriends() {
   }
 }
 
+/* ---------------------------------------------------------------- 操作 */
+
+async function createRoom() {
+  localError.value = ''
+  const data = await together.createRoom(createTitle.value.trim() || undefined)
+  if (!data) return
+  createTitle.value = ''
+  await loadMine()
+  await loadRooms()
+  toast.success(myRoomNo.value ? `房间已开好，房间号 ${myRoomNo.value}` : '房间已创建，把房间号发给好友吧')
+}
+
+async function joinRoom(roomNo) {
+  localError.value = ''
+  const data = await together.joinRoom(roomNo)
+  if (!data) return
+  joinNo.value = ''
+  toast.success('已进入房间，一起听歌吧')
+  if (route.query.room) router.replace('/together')
+}
+
+async function leaveRoom() {
+  const no = room.value?.roomNo
+  await together.leave()
+  toast.info('已退出房间')
+  resetLocal()
+  await loadRooms()
+  return no
+}
+
+async function closeRoom() {
+  await together.close()
+  toast.info('房间已关闭')
+  resetLocal()
+  await loadMine()
+  await loadRooms()
+}
+
+function resetLocal() {
+  pickerResults.value = []
+  showPicker.value = false
+  renaming.value = false
+  localError.value = ''
+}
+
+/* ---- 房主改房间名（房间号不变）---- */
+function startRename() {
+  renameTitle.value = room.value?.title || ''
+  renaming.value = true
+}
+
+async function saveRename() {
+  const title = renameTitle.value.trim()
+  if (!title) {
+    renaming.value = false
+    return
+  }
+  const ok = await together.rename(title)
+  renaming.value = false
+  if (ok) toast.success('房间名已更新')
+  else toast.error(together.error || '改名失败')
+}
+
+/** 房主操作：踢人 / 转让 / 调整人数上限（SVC-09 房间状态与人数控制） */
+async function kickMember(member) {
+  const ok = await together.kick(member)
+  if (ok) toast.success(`已把 ${member.nickname} 移出房间`)
+  else toast.error(together.error || '踢人失败')
+}
+
+async function transferOwner(member) {
+  const ok = await together.transfer(member)
+  if (ok) toast.success(`房主已转让给 ${member.nickname}`)
+  else toast.error(together.error || '转让失败')
+}
+
+async function changeLimit(value) {
+  const ok = await together.changeLimit(value)
+  if (ok) toast.success(`人数上限已改为 ${value} 人`)
+  else {
+    toast.error(together.error || '修改失败')
+    await together.refresh()
+  }
+}
+
 async function inviteFriend(friend) {
-  if (!room.value?.roomNo || inviting.value[friend.userId]) return
+  if (inviting.value[friend.userId]) return
   inviting.value = { ...inviting.value, [friend.userId]: true }
   try {
-    await listenRoomApi.invite(room.value.roomNo, friend.userId)
-    toast.success(`已邀请 ${friend.nickname}`)
-  } catch (e) {
-    toast.error(e.message || '邀请失败')
+    const ok = await together.invite(friend.userId)
+    if (ok) toast.success(`已邀请 ${friend.nickname}`)
+    else toast.error(together.error || '邀请失败')
   } finally {
     inviting.value = { ...inviting.value, [friend.userId]: false }
   }
@@ -438,15 +221,16 @@ async function searchSongs() {
   }
 }
 
+/**
+ * 换歌：直接把这首放进全局播放器，App 里的监听会把房主的新歌同步给房间。
+ * 这样在房间页换歌和在别的页面（首页/搜索/歌单）点歌，行为完全一致。
+ */
 async function pickSong(item) {
-  if (!room.value?.roomNo) return
+  showPicker.value = false
+  pickerKeyword.value = ''
+  pickerResults.value = []
   try {
-    const data = await listenRoomApi.changeSong(room.value.roomNo, item.id, item.title)
-    data.myUserId = room.value.myUserId
-    applyState(data, { reset: true })
-    showPicker.value = false
-    pickerKeyword.value = ''
-    pickerResults.value = []
+    await player.playSong(item)
     toast.success('已换歌：' + item.title)
   } catch (e) {
     toast.error(e.message || '换歌失败')
@@ -455,25 +239,19 @@ async function pickSong(item) {
 
 function togglePlay() {
   player.toggle()
-  pushSync()
 }
 
 onMounted(async () => {
-  await loadCurrent()
+  await together.loadCurrent()
   await loadMine()
   await loadFriends()
   await loadRooms()
-  if (room.value?.roomNo) {
-    startPolling()
-    startSync()
-  }
   const inviteNo = route.query.room
   if (inviteNo && !room.value) {
     await joinRoom(inviteNo)
   }
 })
 
-onBeforeUnmount(stopPolling)
 </script>
 
 <template>

@@ -3,12 +3,14 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { usePlayerStore } from '@/stores/player'
 import { useLibraryStore } from '@/stores/library'
+import { useTogetherStore } from '@/stores/together'
 import { useToastStore } from '@/stores/toast'
 import { formatTime } from '@/utils/format'
 import AppIcon from './AppIcon.vue'
 
 const player = usePlayerStore()
 const library = useLibraryStore()
+const together = useTogetherStore()
 const toast = useToastStore()
 const router = useRouter()
 
@@ -78,6 +80,15 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocumentClick))
             <div class="mini-title">
               <strong>{{ song.title }}</strong>
               <span v-if="player.loading" class="mini-loading">缓冲中</span>
+              <button
+                v-if="together.active"
+                class="mini-together"
+                :title="together.isOwner ? '你是房主，换歌会同步给房间' : '房间由房主控制播放'"
+                @click="router.push('/together')"
+              >
+                <AppIcon name="headphones" :size="12" />
+                一起听 {{ together.roomNo }} · {{ together.memberCount }}/{{ together.memberLimit }}
+              </button>
             </div>
             <span class="mini-artist">{{ song.artistName }}</span>
           </div>
@@ -274,7 +285,12 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocumentClick))
   text-overflow: ellipsis;
 }
 
-.mini-loading {
+.mini-together {
+  display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; padding: 2px 8px;
+  border-radius: 999px; border: 1px solid rgba(240, 200, 120, 0.45); background: rgba(240, 200, 120, 0.12);
+  color: #f0c878; font-size: 11px; line-height: 1.6; cursor: pointer; font-family: inherit; flex-shrink: 0;
+}
+.mini-together:hover { background: rgba(240, 200, 120, 0.2); }.mini-loading {
   font-size: 10px;
   color: var(--cyan);
   opacity: 0.8;

@@ -15,6 +15,7 @@ import { useUserStore } from '@/stores/user'
 import { useLibraryStore } from '@/stores/library'
 import { usePlayerStore } from '@/stores/player'
 import { usePreviewStore } from '@/stores/preview'
+import { useTogetherStore } from '@/stores/together'
 import { useToastStore } from '@/stores/toast'
 import { useVipStore } from '@/stores/vip'
 import { isNative } from '@/utils/platform'
@@ -25,6 +26,7 @@ const userStore = useUserStore()
 const library = useLibraryStore()
 const player = usePlayerStore()
 const preview = usePreviewStore()
+const together = useTogetherStore()
 const toast = useToastStore()
 const vip = useVipStore()
 
@@ -67,10 +69,38 @@ watch(
   () => preview.stop()
 )
 
+/**
+ * 一起听歌：把全局播放器接进房间。
+ * 只要人在房间里（任何页面），播放条就是「房间里正在听的那首」：
+ * - 房主在首页/搜索/歌单点歌 → 自动把新歌同步给房间，其他人跟着换；
+ * - 房主播放/暂停 → 立即同步给房间；
+ * - 房间换歌、播放状态变化 → store 轮询到后自动让本机播放器跟上。
+ */
+watch(
+  () => player.current?.id,
+  (id) => {
+    if (!together.active || together.applying || !id) return
+    if (together.isOwner) {
+      together.changeSong(player.current)
+    } else if (id !== together.room?.songId) {
+      toast.info('一起听房间由房主换歌，已切回房间里的歌')
+    }
+  }
+)
+watch(
+  () => player.playing,
+  (playing) => {
+    if (together.active && together.isOwner && playing !== undefined) {
+      together.syncPlayback()
+    }
+  }
+)
+
 function onUnauthorized() {
   userStore.clear()
   library.reset()
   vip.reset()
+  together.reset()
   toast.info('登录状态已过期，请重新登录')
   router.push({ name: 'login', query: { redirect: router.currentRoute.value.fullPath } })
 }
@@ -131,6 +161,8 @@ onMounted(async () => {
     if (userStore.isLoggedIn) {
       library.loadAll()
       syncVipState()
+      // 之前在房间里：刷新页面后继续同步（播放条在任何页面都跟着房间）
+      together.loadCurrent()
     }
   }
 })
@@ -138,6 +170,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   window.removeEventListener('fantasy:unauthorized', onUnauthorized)
   window.removeEventListener('fantasy:banned', onBanned)
+  together.stopPolling()
 })
 </script>
 
