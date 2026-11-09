@@ -91,6 +91,92 @@ const songForm = reactive({
   priceCoin: 0
 })
 const songError = ref('')
+/** 新歌音频 / 封面：本地上传，选中文件后立刻上传，表单里只留返回的 URL */
+const songAudioInput = ref(null)
+const songCoverInput = ref(null)
+const songUploading = reactive({ audio: false, cover: false })
+const songFiles = reactive({ audio: '', cover: '' })
+
+function pickSongFile(kind) {
+  const target = kind === 'audio' ? songAudioInput.value : songCoverInput.value
+  target?.click()
+}
+
+async function onSongAudioPicked(event) {
+  const file = event.target.files && event.target.files[0]
+  event.target.value = ''
+  if (!file) return
+  const ext = String(file.name || '').split('.').pop().toLowerCase()
+  if (!['mp3', 'mp4'].includes(ext)) {
+    songError.value = '请选择 MP3 或 MP4 音频文件'
+    return
+  }
+  if (file.size > 50 * 1024 * 1024) {
+    songError.value = '音频文件不能超过 50MB'
+    return
+  }
+  songError.value = ''
+  songUploading.audio = true
+  try {
+    const data = await creatorApi.uploadAudio(file)
+    const url = data && data.url ? data.url : data
+    songForm.audioUrl = url
+    songFiles.audio = file.name
+    // 顺手按音频元数据补齐时长，避免用户手填
+    try {
+      const probe = new Audio(url)
+      probe.onloadedmetadata = () => {
+        if (Number.isFinite(probe.duration) && probe.duration > 0) {
+          songForm.duration = Math.max(1, Math.round(probe.duration))
+        }
+      }
+    } catch {
+      /* 读不到时长就保留原值 */
+    }
+    toast.success('音频已上传')
+  } catch (e) {
+    songError.value = e.message || '音频上传失败，请稍后再试'
+  } finally {
+    songUploading.audio = false
+  }
+}
+
+async function onSongCoverPicked(event) {
+  const file = event.target.files && event.target.files[0]
+  event.target.value = ''
+  if (!file) return
+  if (!String(file.type || '').startsWith('image/')) {
+    songError.value = '请选择图片文件（jpg / png / webp / gif）'
+    return
+  }
+  if (file.size > 5 * 1024 * 1024) {
+    songError.value = '封面图片不能超过 5MB'
+    return
+  }
+  songError.value = ''
+  songUploading.cover = true
+  try {
+    const data = await creatorApi.uploadImage(file, 'cover')
+    const url = data && data.url ? data.url : data
+    songForm.coverUrl = url
+    songFiles.cover = file.name
+    toast.success('封面已上传')
+  } catch (e) {
+    songError.value = e.message || '封面上传失败，请稍后再试'
+  } finally {
+    songUploading.cover = false
+  }
+}
+
+function clearSongFile(kind) {
+  if (kind === 'audio') {
+    songForm.audioUrl = ''
+    songFiles.audio = ''
+  } else {
+    songForm.coverUrl = ''
+    songFiles.cover = ''
+  }
+}
 
 /** 曲目级别选项（与后端 CatalogAdminService 一致） */
 const SONG_LEVELS = [
@@ -356,6 +442,10 @@ function openPublish() {
   songForm.releaseDate = ''
   songForm.songLevel = 0
   songForm.priceCoin = 0
+  songFiles.audio = ''
+  songFiles.cover = ''
+  songUploading.audio = false
+  songUploading.cover = false
   songError.value = ''
   songForm.open = true
 }
@@ -918,18 +1008,47 @@ onMounted(load)
           {{ songForm.songLevel === 2 ? '超级会员' : '会员' }}专属：非会员仅 30 秒试听
         </p>
         <div class="field full">
-          <label class="field-label">音频地址</label>
-          <input v-model="songForm.audioUrl" class="input" placeholder="/audio/preview-1.mp3" />
+          <label class="field-label">歌曲音频（MP3 / MP4）</label>
+          <div class="upload">
+            <div class="upload-thumb audio empty"><AppIcon name="music" :size="18" /></div>
+            <div class="upload-meta">
+              <div class="upload-actions">
+                <button type="button" class="btn btn-ghost btn-xs" :disabled="songUploading.audio" @click="pickSongFile('audio')">
+                  {{ songUploading.audio ? '上传中…' : (songForm.audioUrl ? '重新上传' : '上传音频') }}
+                </button>
+                <button v-if="songForm.audioUrl" type="button" class="btn btn-ghost btn-xs" @click="clearSongFile('audio')">移除</button>
+              </div>
+              <span class="upload-hint">
+                {{ songForm.audioUrl ? (songFiles.audio || '已上传音频') : '从本机选择 MP3 / MP4，单个文件 ≤ 50MB' }}
+              </span>
+            </div>
+            <input ref="songAudioInput" class="upload-input" type="file" accept=".mp3,.mp4,audio/mpeg,audio/mp4,video/mp4" @change="onSongAudioPicked" />
+          </div>
         </div>
         <div class="field full">
-          <label class="field-label">封面地址</label>
-          <input v-model="songForm.coverUrl" class="input" placeholder="/covers/c01.svg" />
+          <label class="field-label">歌曲封面</label>
+          <div class="upload">
+            <img v-if="songForm.coverUrl" class="upload-thumb cover" :src="songForm.coverUrl" alt="封面预览" />
+            <div v-else class="upload-thumb cover empty"><AppIcon name="camera" :size="18" /></div>
+            <div class="upload-meta">
+              <div class="upload-actions">
+                <button type="button" class="btn btn-ghost btn-xs" :disabled="songUploading.cover" @click="pickSongFile('cover')">
+                  {{ songUploading.cover ? '上传中…' : (songForm.coverUrl ? '更换封面' : '上传封面') }}
+                </button>
+                <button v-if="songForm.coverUrl" type="button" class="btn btn-ghost btn-xs" @click="clearSongFile('cover')">移除</button>
+              </div>
+              <span class="upload-hint">
+                {{ songForm.coverUrl ? (songFiles.cover || '已上传封面') : '从本机选择 jpg / png / webp / gif，≤ 5MB' }}
+              </span>
+            </div>
+            <input ref="songCoverInput" class="upload-input" type="file" accept="image/*" @change="onSongCoverPicked" />
+          </div>
         </div>
       </div>
       <p v-if="songError" class="form-error">{{ songError }}</p>
       <template #footer>
         <button class="btn btn-ghost btn-sm" @click="songForm.open = false">取消</button>
-        <button class="btn btn-primary btn-sm" :disabled="songForm.saving" @click="createSong">
+        <button class="btn btn-primary btn-sm" :disabled="songForm.saving || songUploading.audio || songUploading.cover" @click="createSong">
           {{ songForm.saving ? '创建中…' : '创建草稿' }}
         </button>
       </template>
@@ -1628,6 +1747,14 @@ onMounted(load)
   width: 132px;
   height: 60px;
   border-radius: 10px;
+}
+
+.upload-thumb.audio {
+  width: 60px;
+  height: 60px;
+  border-radius: 10px;
+  color: var(--cyan);
+  background: rgba(125, 211, 252, 0.12);
 }
 
 .upload-thumb.empty {

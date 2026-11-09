@@ -143,7 +143,7 @@ server {
 
     root $APP/web;
     index index.html;
-    client_max_body_size 20m;
+    client_max_body_size 60m;
     server_tokens off;
 
     gzip on;

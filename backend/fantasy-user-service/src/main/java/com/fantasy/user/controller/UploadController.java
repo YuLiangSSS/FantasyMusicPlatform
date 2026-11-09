@@ -13,10 +13,10 @@ import org.springframework.web.multipart.MultipartFile;
 import java.util.Map;
 
 /**
- * 通用图片上传接口（需要登录）。
+ * 通用媒体上传接口（需要登录）。
  *
- * <p>创作者中心「开通音乐人身份 / 编辑歌手资料」的艺名头像与主页封面都走这里上传本地文件，
- * 返回的 URL 直接写进歌手资料，不再让用户手填图片地址。</p>
+ * <p>创作者中心里的本地文件都走这里上传，返回的 URL 直接写进资料 / 歌曲，不再让用户手填地址：
+ * 歌手头像与主页封面、发布新歌时的歌曲封面（图片），以及新歌音频（MP3 / MP4）。</p>
  */
 @RestController
 @RequestMapping("/api/user/uploads")
@@ -25,11 +25,18 @@ public class UploadController {
 
     private final MediaUploadService mediaUploadService;
 
-    /** 上传图片：kind=avatar（歌手头像）/ cover（主页封面） */
+    /** 上传图片：kind=avatar（歌手头像）/ cover（主页封面 / 歌曲封面） */
     @PostMapping("/image")
     public Result<Map<String, String>> uploadImage(@RequestParam("file") MultipartFile file,
                                                    @RequestParam(value = "kind", defaultValue = "avatar") String kind) {
         String url = mediaUploadService.uploadImage(UserContext.requireUserId(), file, kind);
         return Result.success("图片上传成功", Map.of("url", url));
+    }
+
+    /** 上传歌曲音频：仅支持 MP3 / MP4，最大 50MB */
+    @PostMapping("/audio")
+    public Result<Map<String, String>> uploadAudio(@RequestParam("file") MultipartFile file) {
+        String url = mediaUploadService.uploadAudio(UserContext.requireUserId(), file);
+        return Result.success("音频上传成功", Map.of("url", url));
     }
 }
