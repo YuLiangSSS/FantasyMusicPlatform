@@ -14,6 +14,23 @@ $backend = Join-Path $root "backend"
 $logs = Join-Path $root "logs"
 New-Item -ItemType Directory -Force -Path $logs | Out-Null
 
+# 可选：加载本机 AI 配置（.tools\ai-env.txt 已 gitignore，每行 KEY=VALUE，可设置 AI_BASE_URL / AI_MODEL / AI_STT_*）
+$aiEnv = Join-Path $root '.tools\ai-env.txt'
+if (Test-Path $aiEnv) {
+    Get-Content $aiEnv -Encoding UTF8 | ForEach-Object {
+        $line = $_.Trim()
+        if ($line -and -not $line.StartsWith('#')) {
+            $idx = $line.IndexOf('=')
+            if ($idx -gt 0) {
+                $name = $line.Substring(0, $idx).Trim()
+                $value = $line.Substring($idx + 1).Trim()
+                if ($name) { [Environment]::SetEnvironmentVariable($name, $value, 'Process') }
+            }
+        }
+    }
+    Write-Host '>> 已加载本机 AI 配置 .tools\ai-env.txt' -ForegroundColor DarkGray
+}
+
 # 选择一个 21 及以上的 JDK：依次看 JAVA_HOME、项目内 .tools\jdk*、PATH、~\.jdks。
 # 机器上常同时装着 JDK 8/17（给别的项目用），直接调用 java 会拿到低版本，
 # 导致 UnsupportedClassVersionError（jar 是 release 21 编译的）。

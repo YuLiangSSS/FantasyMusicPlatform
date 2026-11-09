@@ -97,9 +97,10 @@ public class ArkClient {
         payload.put("messages", messages);
         payload.put("temperature", temperature);
         payload.put("max_tokens", maxTokens);
-        payload.put("response_format", Map.of("type", "json_object"));
-        // 豆包 Seed 系列默认开启「深度思考」，审核场景关闭后快 3~4 倍且判定一致
-        payload.put("thinking", Map.of("type", properties.isThinkingEnabled() ? "enabled" : "disabled"));
+        payload.put("response_format", Map.of("type", "json_object"));        // 「深度思考」是火山方舟 Seed 系列参数；DeepSeek 等其它 OpenAI 兼容服务不认识，按域名判断后再下发
+        if (properties.getBaseUrl() != null && properties.getBaseUrl().contains("volces")) {
+            payload.put("thinking", Map.of("type", properties.isThinkingEnabled() ? "enabled" : "disabled"));
+        }
 
         long start = System.currentTimeMillis();
         String body = restClient.post()

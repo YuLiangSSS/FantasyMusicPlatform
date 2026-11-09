@@ -53,7 +53,7 @@ fantasy:
     key-file: .tools/ai-key.txt
     # 模型或推理接入点 ID（方舟控制台「开通管理」里开通后取这里的 ID）
     model: ${AI_MODEL:doubao-seed-2-1-lite-260915}
-    timeout-seconds: 20
+    timeout-seconds: ${AI_TIMEOUT_SECONDS:30}
     max-tokens: 300
     temperature: 0
     # 豆包 Seed 系列默认开「深度思考」，实测审核场景关闭后 1~2 秒且判定一致
