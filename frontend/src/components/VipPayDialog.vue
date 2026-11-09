@@ -41,7 +41,7 @@ const payMethod = ref('COIN')
 const payButtonText = computed(() => (orderCoins.value ? '确认支付 ' + orderCoins.value + ' 星币' : '确认支付'))
 const payBusyText = computed(() => '支付中…')
 /** 支付宝二维码（data URL）与收银台链接；MOCK 时都为空 */
-const orderCoins = computed(() => Math.round((Number(orderPrice.value) || 0) * 100))
+const orderCoins = computed(() => planCoins(order.value?.price))
 const walletBalance = ref(0)
 /** 星币是否够付这一单；不够时引导去充值 */
 const coinEnough = computed(() => walletBalance.value >= orderCoins.value)
@@ -61,7 +61,8 @@ const steps = [
 ]
 
 const selectedPlan = computed(() => vip.plans.find((plan) => plan.id === selectedId.value) || null)
-const selectedPrice = computed(() => formatPrice(selectedPlan.value?.price))
+/** 选中的套餐价格（星币） */
+const selectedCoins = computed(() => planCoins(selectedPlan.value?.price))
 const payVip = computed(() => payResult.value?.vip || vip.status || null)
 const successExpire = computed(() => payVip.value?.vipExpireTime || '—')
 const successRemaining = computed(() => payVip.value?.remainingText || '')
@@ -71,19 +72,19 @@ const successBadge = computed(() => {
   if (status.expired) return 'EXPIRED'
   return status.vipType === 'EXPERIENCE' ? 'EXPERIENCE' : 'VIP'
 })
-const orderPrice = computed(() => formatPrice(order.value?.price))
 
-function formatPrice(value) {
+/** 平台星币与人民币固定 1 元 = 100 星币：套餐价格统一按星币展示 */
+function planCoins(value) {
   const number = Number(value)
-  if (!Number.isFinite(number)) return '0.00'
-  return number.toFixed(2)
+  return Number.isFinite(number) ? Math.round(number * 100) : 0
 }
 
-function perDay(plan) {
+/** 每天折算星币 */
+function perDayCoins(plan) {
   const days = Number(plan?.days)
   const price = Number(plan?.price)
   if (!days || !Number.isFinite(price)) return '—'
-  return (price / days).toFixed(2)
+  return Math.round((price * 100) / days)
 }
 
 /** 默认选中：store 预选的套餐 → 推荐套餐 → 最短周期套餐 */
@@ -245,6 +246,13 @@ async function confirmPay() {
     return
   }
   if (payMethod.value === 'COIN') {
+    // 余额不足不提前禁用按钮：点支付时再提示去充值星币，并给出差额
+    if (!coinEnough.value) {
+      const gap = Math.max(orderCoins.value - walletBalance.value, 0)
+      error.value = `星币余额不足，还差 ${gap} 星币，请先充值星币后再支付`
+      toast.error(error.value)
+      return
+    }
     await payWithCoins()
     return
   }
@@ -451,13 +459,13 @@ const qrCells = computed(() => {
                       <span v-if="plan.badge" class="vd-plan-tag">{{ plan.badge }}</span>
                     </span>
                     <span class="vd-plan-desc">
-                      {{ plan.days }} 天 · 约 ¥{{ perDay(plan) }}/天
+                      {{ plan.days }} 天 · 约 {{ perDayCoins(plan) }} 星币/天
                       <template v-if="plan.desc"> · {{ plan.desc }}</template>
                     </span>
                   </span>
                   <span class="vd-plan-price">
-                    <strong>¥{{ formatPrice(plan.price) }}</strong>
-                    <em>¥{{ formatPrice(plan.originPrice) }}</em>
+                    <strong>{{ planCoins(plan.price) }} 星币</strong>
+                    <em>{{ planCoins(plan.originPrice) }} 星币</em>
                   </span>
                 </button>
               </div>
@@ -530,7 +538,7 @@ const qrCells = computed(() => {
             <template v-if="step === 1">
               <button class="btn btn-ghost" @click="close">取消</button>
               <button class="btn btn-gold" :disabled="!selectedPlan || creating" @click="createOrder">
-                {{ creating ? '创建订单…' : `立即支付 ¥${selectedPrice}` }}
+                {{ creating ? '创建订单…' : `立即支付 ${selectedCoins} 星币` }}
               </button>
             </template>
             <template v-else-if="step === 2">
@@ -547,7 +555,7 @@ const qrCells = computed(() => {
                 </button>
               </div>
               <button class="btn btn-ghost" :disabled="paying" @click="close">取消</button>
-              <button class="btn btn-gold" :disabled="paying || !coinEnough" @click="confirmPay">
+              <button class="btn btn-gold" :disabled="paying" @click="confirmPay">
                 {{ paying ? payBusyText : payButtonText }}
               </button>
             </template>

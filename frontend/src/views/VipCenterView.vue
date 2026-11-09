@@ -64,17 +64,12 @@ const statUnit = computed(() => {
 
 const ctaText = computed(() => (vip.active ? '立即续费' : '立即开通'))
 
-function formatPrice(value) {
-  const number = Number(value)
-  if (!Number.isFinite(number)) return '0.00'
-  return number.toFixed(2)
-}
-
-function perDay(plan) {
+/** 套餐价格按星币展示（1 元 = 100 星币） */
+function perDayCoins(plan) {
   const days = Number(plan?.days)
   const price = Number(plan?.price)
   if (!days || !Number.isFinite(price)) return '—'
-  return (price / days).toFixed(2)
+  return Math.round((price * 100) / days)
 }
 
 function orderStatusText(status) {
@@ -284,11 +279,10 @@ function notifyTester() {
               <span v-if="plan.badge" class="plan-tag">{{ plan.badge }}</span>
             </header>
             <div class="plan-price">
-              <span class="plan-currency">¥</span>
               <strong>{{ Math.round(Number(plan.price) * 100) }} <small>星币</small></strong>
               <em v-if="Number(plan.originPrice) > Number(plan.price)">{{ Math.round(Number(plan.originPrice) * 100) }} 星币</em>
             </div>
-            <p class="plan-days">{{ plan.days }} 天会员 · 约 ¥{{ perDay(plan) }}/天</p>
+            <p class="plan-days">{{ plan.days }} 天会员 · 约 {{ perDayCoins(plan) }} 星币/天</p>
             <p class="plan-desc">{{ plan.desc || '开通即享全部会员特权' }}</p>
             <button class="btn btn-gold plan-btn" @click="openPay(plan.id)">
               {{ ctaText }}
@@ -769,11 +763,6 @@ function notifyTester() {
   gap: 3px;
   margin-top: 16px;
   color: #f5d76e;
-}
-
-.plan-currency {
-  font-size: 14px;
-  font-weight: 700;
 }
 
 .plan-price strong {
