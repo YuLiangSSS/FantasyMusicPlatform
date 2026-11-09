@@ -42,6 +42,8 @@ const guessLoading = ref(false)
 const guessError = ref('')
 const guessScroller = ref(null)
 const removingIds = ref([])
+/** SVC-10：本轮推荐的曝光批次号，点击回写时带回去 */
+const guessBatchId = ref('')
 
 const featured = computed(() => home.value.banners[activeBanner.value] || null)
 const guessSubtitle = computed(() => {
@@ -74,6 +76,10 @@ function playLocal(song) {
 
 function playGuess(song) {
   player.playSong(song, guess.value.songs)
+  // SVC-10 效果回写：点击/播放上报（失败不影响播放）
+  libraryApi
+    .clickRecommend({ songId: song.id, scene: 'GUESS', batchId: guessBatchId.value || undefined })
+    .catch(() => {})
 }
 
 async function loadGuess(page = 1, refresh = false) {
@@ -95,6 +101,16 @@ async function loadGuess(page = 1, refresh = false) {
         cached: Boolean(data.cached)
       }
       if (guessScroller.value) guessScroller.value.scrollTo({ left: 0, behavior: 'smooth' })
+      // SVC-10 效果回写：曝光上报，拿到批次号供点击归因
+      const ids = (guess.value.songs || []).map((item) => item.id).filter(Boolean)
+      if (ids.length) {
+        libraryApi
+          .exposeRecommend({ songIds: ids, scene: 'GUESS' })
+          .then((r) => {
+            guessBatchId.value = r?.batchId || ''
+          })
+          .catch(() => {})
+      }
     }
   } catch (e) {
     guessError.value = e.message || '推荐加载失败'

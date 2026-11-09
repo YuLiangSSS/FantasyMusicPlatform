@@ -8,9 +8,11 @@ import com.fantasy.library.service.ListeningReportService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * 听歌报告与成就（SRS REC-03 / REC-04）。
@@ -29,6 +31,12 @@ public class ListeningReportController {
     @GetMapping("/report/weekly")
     public Result<WeeklyReportVO> weekly() {
         return Result.success(listeningReportService.weekly(UserContext.requireUserId()));
+    }
+
+    /** 往期周报（SVC-10：周报快照，按周倒序） */
+    @GetMapping("/report/history")
+    public Result<List<Map<String, Object>>> history(@RequestParam(defaultValue = "8") int limit) {
+        return Result.success(listeningReportService.history(UserContext.requireUserId(), limit));
     }
 
     /** 成就墙：全部成就 + 进度 + 是否解锁（达标自动解锁） */

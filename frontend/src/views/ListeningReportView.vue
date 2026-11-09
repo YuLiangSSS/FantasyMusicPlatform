@@ -10,6 +10,8 @@ const toast = useToastStore()
 const loading = ref(true)
 const report = ref(null)
 const achievements = ref([])
+/** SVC-10：往期周报快照 */
+const history = ref([])
 
 const hasReport = computed(() => (report.value?.playCount || 0) > 0)
 const maxDaily = computed(() => Math.max(1, ...(report.value?.daily || []).map((d) => d.count)))
@@ -27,12 +29,14 @@ const milestoneText = (metric) =>
 async function load() {
   loading.value = true
   try {
-    const [weekly, list] = await Promise.all([
+    const [weekly, list, past] = await Promise.all([
       http.get('/library/report/weekly'),
-      http.get('/library/achievements')
+      http.get('/library/achievements'),
+      http.get('/library/report/history', { params: { limit: 8 } })
     ])
     report.value = weekly
     achievements.value = list || []
+    history.value = past || []
   } catch (e) {
     toast.error(e.message || '听歌报告加载失败')
   } finally {
@@ -141,6 +145,21 @@ onMounted(load)
           </section>
         </div>
       </template>
+
+      <!-- 往期周报（SVC-10：周报快照） -->
+      <section class="panel glass">
+        <header class="panel-head">
+          <h2>往期周报</h2>
+          <span class="faint">共 {{ history.length }} 期</span>
+        </header>
+        <ul class="rank-list">
+          <li v-for="item in history" :key="item.weekStart">
+            <span>{{ item.weekStart }} ~ {{ item.weekEnd }}</span>
+            <em>{{ item.playCount }} 次 · {{ item.totalMinutes }} 分钟</em>
+          </li>
+        </ul>
+        <p v-if="!history.length" class="faint">还没有历史周报，打开本页会自动生成当周快照</p>
+      </section>
 
       <!-- 成就墙 -->
       <section class="panel glass">

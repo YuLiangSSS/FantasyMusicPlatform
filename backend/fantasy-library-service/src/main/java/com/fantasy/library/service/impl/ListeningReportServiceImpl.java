@@ -2,6 +2,7 @@ package com.fantasy.library.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fantasy.common.model.SongVO;
+import com.fantasy.common.util.JsonUtils;
 import com.fantasy.library.client.MusicGateway;
 import com.fantasy.library.dto.AchievementVO;
 import com.fantasy.library.dto.WeeklyReportVO;
@@ -9,11 +10,13 @@ import com.fantasy.library.entity.Achievement;
 import com.fantasy.library.entity.Comment;
 import com.fantasy.library.entity.Favorite;
 import com.fantasy.library.entity.PlayHistory;
+import com.fantasy.library.entity.RecListenReport;
 import com.fantasy.library.entity.UserAchievement;
 import com.fantasy.library.mapper.AchievementMapper;
 import com.fantasy.library.mapper.CommentMapper;
 import com.fantasy.library.mapper.FavoriteMapper;
 import com.fantasy.library.mapper.PlayHistoryMapper;
+import com.fantasy.library.mapper.RecListenReportMapper;
 import com.fantasy.library.mapper.UserAchievementMapper;
 import com.fantasy.library.service.ListeningReportService;
 import lombok.RequiredArgsConstructor;
@@ -49,6 +52,7 @@ public class ListeningReportServiceImpl implements ListeningReportService {
     private final CommentMapper commentMapper;
     private final AchievementMapper achievementMapper;
     private final UserAchievementMapper userAchievementMapper;
+    private final RecListenReportMapper recListenReportMapper;
     private final MusicGateway musicGateway;
 
     // ---------------------------------------------------------------- 周报
@@ -144,7 +148,75 @@ public class ListeningReportServiceImpl implements ListeningReportService {
             dailyList.add(row);
         });
         vo.setDaily(dailyList);
+        persistSnapshot(userId, vo, songs);
         return vo;
+    }
+
+    @Override
+    public List<Map<String, Object>> history(Long userId, int limit) {
+        int max = Math.max(1, Math.min(limit, 52));
+        List<RecListenReport> rows = recListenReportMapper.selectList(new LambdaQueryWrapper<RecListenReport>()
+                .eq(RecListenReport::getUserId, userId)
+                .orderByDesc(RecListenReport::getWeekStart)
+                .last("limit " + max));
+        List<Map<String, Object>> list = new ArrayList<>();
+        for (RecListenReport row : rows) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("weekStart", row.getWeekStart() == null ? null : row.getWeekStart().toString());
+            item.put("weekEnd", row.getWeekEnd() == null ? null : row.getWeekEnd().toString());
+            item.put("playCount", row.getPlayCount());
+            item.put("completedCount", row.getCompletedCount());
+            item.put("totalMinutes", row.getTotalSeconds() == null ? 0L : row.getTotalSeconds() / 60);
+            item.put("uniqueSongs", row.getUniqueSongs());
+            item.put("uniqueArtists", row.getUniqueArtists());
+            item.put("topGenre", row.getTopGenre());
+            item.put("topSongId", row.getTopSongId());
+            list.add(item);
+        }
+        return list;
+    }
+
+    /** 把当周周报 upsert 成快照（同一周重复访问只更新，不新增） */
+    private void persistSnapshot(Long userId, WeeklyReportVO vo, Map<Long, SongVO> songs) {
+        try {
+            LocalDate start = LocalDate.parse(vo.getStartDate());
+            RecListenReport row = recListenReportMapper.selectOne(new LambdaQueryWrapper<RecListenReport>()
+                    .eq(RecListenReport::getUserId, userId)
+                    .eq(RecListenReport::getWeekStart, start)
+                    .last("limit 1"));
+            if (row == null) {
+                row = new RecListenReport();
+                row.setUserId(userId);
+                row.setWeekStart(start);
+            }
+            row.setWeekEnd(LocalDate.parse(vo.getEndDate()));
+            row.setPlayCount((int) vo.getPlayCount());
+            row.setCompletedCount((int) vo.getCompletedCount());
+            row.setTotalSeconds(vo.getTotalSeconds());
+            row.setUniqueSongs((int) vo.getUniqueSongs());
+            row.setUniqueArtists((int) vo.getUniqueArtists());
+            if (!vo.getTopSongs().isEmpty()) {
+                Object songId = vo.getTopSongs().get(0).get("songId");
+                if (songId instanceof Number n) {
+                    row.setTopSongId(n.longValue());
+                    SongVO song = songs.get(n.longValue());
+                    row.setTopArtistId(song == null ? null : song.getArtistId());
+                }
+            }
+            if (!vo.getTopGenres().isEmpty()) {
+                Object name = vo.getTopGenres().get(0).get("name");
+                row.setTopGenre(name == null ? null : name.toString());
+            }
+            row.setSummaryJson(JsonUtils.toJson(vo));
+            if (row.getId() == null) {
+                recListenReportMapper.insert(row);
+            } else {
+                recListenReportMapper.updateById(row);
+            }
+        } catch (Exception e) {
+            // 快照失败不影响周报正常返回
+            log.warn("[周报] 快照写入失败 userId={}：{}", userId, e.getMessage());
+        }
     }
 
     // ---------------------------------------------------------------- 成就

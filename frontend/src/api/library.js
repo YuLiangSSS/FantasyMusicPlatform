@@ -40,6 +40,12 @@ export const libraryApi = {
   removeDownload: (songId) => http.delete(`/library/downloads/${songId}`),
 
   guessLike: (params) => http.get('/library/recommend/guess', { params }),
+  // SVC-10：推荐效果回写 / 偏好 / 往期周报
+  exposeRecommend: (data) => http.post('/library/recommend/exposure', data),
+  clickRecommend: (data) => http.post('/library/recommend/click', data),
+  recommendStats: (params) => http.get('/library/recommend/stats', { params }),
+  myPreference: () => http.get('/library/recommend/preference'),
+  weeklyReportHistory: (params) => http.get('/library/report/history', { params }),
   dislike: (songId) => http.post(`/library/dislikes/${songId}`),
   undoDislike: (songId) => http.delete(`/library/dislikes/${songId}`),
   dislikeIds: () => http.get('/library/dislikes/ids')
