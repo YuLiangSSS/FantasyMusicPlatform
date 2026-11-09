@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { vipApi } from '@/api/vip'
 import { useUserStore } from '@/stores/user'
@@ -42,7 +42,8 @@ const rechargeYuan = ref(6)
 const withdrawCoins = ref(600)
 const withdrawChannel = ref('ALIPAY')
 const walletBusy = ref(false)
-const rechargeQr = ref({ size: 0, modules: [], yuan: 0, payUrl: '', channel: '' })
+const rechargeQr = ref({ text: '', yuan: 0, payUrl: '', channel: '' })
+const qrCanvas = ref(null)
 const walletYuan = computed(() => (Number(wallet.value.balance || 0) / 100).toFixed(2))
 
 async function loadWallet() {
@@ -74,14 +75,14 @@ async function doRecharge(method) {
       return
     }
     if (result?.qrCode) {
-      const qr = QRCode.create(result.qrCode, { errorCorrectionLevel: 'M' })
       rechargeQr.value = {
-        size: qr.modules.size,
-        modules: Array.from(qr.modules.data, (v) => v === 1),
+        text: result.qrCode,
         yuan,
         payUrl: result.payUrl || '',
         channel: result.payMethod || method
       }
+      await nextTick()
+      await drawQr(result.qrCode)
       toast.success(result.payMethod === 'WXPAY' ? '二维码已生成，用微信扫码支付' : '二维码已生成，用支付宝 App 扫码支付')
       await waitRechargeArrived(coins, result.orderId)
       return
@@ -94,6 +95,39 @@ async function doRecharge(method) {
   }
 }
 
+/**
+ * 用 canvas 精确绘制二维码。
+ *
+ * <p>之前是用 CSS grid 铺 span（每个格子之间还有 1px gap、总宽 148px 导致模块尺寸不是整数），
+ * 画出来的图案格子宽窄不一，微信/支付宝扫不出来。canvas 按模块整数像素绘制，
+ * 再加 2 个模块宽的白边（静区），才能保证真机可扫。</p>
+ */
+async function drawQr(text) {
+  const canvas = qrCanvas.value
+  if (!canvas) return
+  try {
+    const dpr = window.devicePixelRatio || 1
+    // 目标显示尺寸：手机窄屏时缩小，桌面 180px 左右
+    const targetCss = Math.min(180, Math.max(120, Math.round(window.innerWidth * 0.42)))
+    const modules = QRCode.create(text, { errorCorrectionLevel: 'M' }).modules.size
+    const total = modules + 4 // margin=2 各边，共 4 个模块
+    // 关键：模块必须落在整数像素上，否则缩放后格子宽窄不一，扫码器识别不了
+    const scale = Math.max(2, Math.floor((targetCss * dpr) / total))
+    const px = total * scale
+    await QRCode.toCanvas(canvas, text, {
+      errorCorrectionLevel: 'M',
+      margin: 2,
+      width: px,
+      color: { dark: '#0b0d18ff', light: '#ffffffff' }
+    })
+    // 覆盖 toCanvas 写入的内联 300px，按整数比例显示
+    canvas.style.width = Math.round(px / dpr) + 'px'
+    canvas.style.height = Math.round(px / dpr) + 'px'
+  } catch (e) {
+    toast.error('二维码绘制失败：' + (e.message || '未知错误'))
+  }
+}
+
 async function waitRechargeArrived(coins, orderId) {
   const before = Number(wallet.value.balance || 0)
   for (let i = 0; i < 40; i++) {
@@ -103,7 +137,7 @@ async function waitRechargeArrived(coins, orderId) {
       try {
         const status = await walletApi.rechargeStatus(orderId)
         if (status?.status === 'PAID') {
-          rechargeQr.value = { size: 0, modules: [], yuan: 0, payUrl: '', channel: '' }
+          rechargeQr.value = { text: '', yuan: 0, payUrl: '', channel: '' }
           toast.success(`充值成功，${coins} 星币已到账`)
           await loadWallet()
           return
@@ -114,7 +148,7 @@ async function waitRechargeArrived(coins, orderId) {
     }
     await loadWallet()
     if (Number(wallet.value.balance || 0) >= before + coins) {
-      rechargeQr.value = { size: 0, modules: [], yuan: 0, payUrl: '', channel: '' }
+      rechargeQr.value = { text: '', yuan: 0, payUrl: '', channel: '' }
       toast.success(`充值成功，${coins} 星币已到账`)
       return
     }
@@ -581,18 +615,8 @@ onMounted(async () => {
               <strong>{{ wallet.balance }}</strong>
               <em>星币 ≈ ¥{{ walletYuan }}</em>
             </div>
-            <div v-if="rechargeQr.size" class="wallet-qr-box">
-              <div
-                class="wallet-qr"
-                :style="{ gridTemplateColumns: `repeat(${rechargeQr.size}, 1fr)`, gridTemplateRows: `repeat(${rechargeQr.size}, 1fr)` }"
-              >
-                <span
-                  v-for="(dark, index) in rechargeQr.modules"
-                  :key="index"
-                  class="wallet-qr-cell"
-                  :class="{ dark }"
-                />
-              </div>
+            <div v-if="rechargeQr.text" class="wallet-qr-box">
+              <canvas ref="qrCanvas" class="wallet-qr-canvas" width="300" height="300" />
               <div class="wallet-qr-side">
                 <strong>
                   {{ rechargeQr.channel === 'WXPAY' ? '用微信扫码支付' : '用支付宝扫码支付' }}
@@ -1403,9 +1427,10 @@ select.input {
 
 <style scoped>
 .wallet-qr-box { display: flex; gap: 16px; align-items: center; margin: 4px 0 14px; }
-.wallet-qr { width: 148px; height: 148px; flex-shrink: 0; display: grid; gap: 1px; padding: 8px; background: #fff; border-radius: 10px; }
-.wallet-qr-cell { background: transparent; }
-.wallet-qr-cell.dark { background: #0b0d18; }
+.wallet-qr-canvas {
+  width: 168px; height: 168px; flex-shrink: 0; background: #fff; border-radius: 10px;
+  padding: 0; image-rendering: pixelated; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
 .wallet-qr-side strong { display: block; margin-bottom: 6px; }
 .wallet-qr-side p { font-size: 12px; opacity: 0.7; margin: 0 0 8px; }
 .wallet-qr-side a { font-size: 13px; color: #f0c878; }

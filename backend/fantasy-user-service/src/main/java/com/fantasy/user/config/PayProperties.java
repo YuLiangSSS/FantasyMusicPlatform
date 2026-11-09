@@ -1,11 +1,21 @@
 package com.fantasy.user.config;
 
+import jakarta.annotation.PostConstruct;
 import lombok.Data;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.List;
 
 /**
- * 支付通道配置（VIP 订单）。
+ * 支付通道配置（星币充值）。
  *
  * <p>密钥一律从环境变量注入，仓库里不出现任何私钥：
  * <pre>
@@ -16,16 +26,87 @@ import org.springframework.stereotype.Component;
  * FANTASY_PAY_ALIPAY_GATEWAY=https://openapi-sandbox.dl.alipaydev.com/gateway.do
  * FANTASY_PAY_ALIPAY_NOTIFY_URL=http://&lt;公网地址&gt;/api/user/pay/alipay/notify
  * FANTASY_PAY_ALIPAY_RETURN_URL=http://&lt;公网地址&gt;/vip
+ *
+ * FANTASY_PAY_WXPAY_ENABLED=true
+ * FANTASY_PAY_WXPAY_APP_ID=wx...
+ * FANTASY_PAY_WXPAY_MCH_ID=1558...
+ * FANTASY_PAY_WXPAY_SERIAL_NO=&lt;商户 API 证书序列号&gt;
+ * FANTASY_PAY_WXPAY_API_V3_KEY=&lt;32 位 APIv3 密钥&gt;
+ * FANTASY_PAY_WXPAY_PRIVATE_KEY=&lt;apiclient_key.pem 内容&gt;
+ * FANTASY_PAY_WXPAY_NOTIFY_URL=http://&lt;公网地址&gt;/api/user/pay/wechat/notify
  * </pre>
- * 未启用时 {@code payOrder} 自动回退到 MOCK，演示环境不受影响。</p>
+ * 未启用时星币充值会提示「未配置」，演示仍可用模拟通道。</p>
+ *
+ * <p><b>本地兜底</b>：IDEA 里直接 Run 不会经过 start-backend.ps1，因此拿不到
+ * {@code .tools/local/pay/server.env} 里的密钥（表现为「微信支付未配置」）。
+ * 这里在启动时补一次：若关键字段为空且该文件存在，就把里面的 KEY=VALUE 读进来。
+ * 服务器上没有这个文件，生产仍只认环境变量。</p>
  */
+@Slf4j
 @Data
 @Component
 @ConfigurationProperties(prefix = "fantasy.pay")
 public class PayProperties {
 
+    private static final String LOCAL_ENV_FILE = ".tools/local/pay/server.env";
+
     private final Alipay alipay = new Alipay();
     private final Wxpay wxpay = new Wxpay();
+
+    /** 本地开发兜底：环境变量缺失时读取 .tools/local/pay/server.env */
+    @PostConstruct
+    void loadLocalPayEnvFallback() {
+        if (StringUtils.hasText(wxpay.getMchId()) && StringUtils.hasText(alipay.getAppId())) {
+            return;
+        }
+        Path path = Paths.get(LOCAL_ENV_FILE);
+        if (!Files.isRegularFile(path)) {
+            return;
+        }
+        try {
+            List<String> lines = Files.readAllLines(path, StandardCharsets.UTF_8);
+            int loaded = 0;
+            for (String line : lines) {
+                String text = line.trim();
+                if (text.isEmpty() || text.startsWith("#") || !text.contains("=")) {
+                    continue;
+                }
+                String key = text.substring(0, text.indexOf('=')).trim();
+                String value = text.substring(text.indexOf('=') + 1).trim();
+                if (!StringUtils.hasText(value)) {
+                    continue;
+                }
+                if (applyEnv(key, value)) {
+                    loaded++;
+                }
+            }
+            log.info("[支付配置] 从 {} 读取了 {} 项（本地开发兜底；生产只认环境变量）", LOCAL_ENV_FILE, loaded);
+        } catch (IOException e) {
+            log.warn("[支付配置] 读取 {} 失败：{}", LOCAL_ENV_FILE, e.getMessage());
+        }
+    }
+
+    /** 只补齐空字段，已由环境变量注入了的不覆盖 */
+    private boolean applyEnv(String key, String value) {
+        switch (key) {
+            case "FANTASY_PAY_ALIPAY_ENABLED" -> { alipay.setEnabled(Boolean.parseBoolean(value)); return true; }
+            case "FANTASY_PAY_ALIPAY_APP_ID" -> { if (!StringUtils.hasText(alipay.getAppId())) alipay.setAppId(value); return true; }
+            case "FANTASY_PAY_ALIPAY_PRIVATE_KEY" -> { if (!StringUtils.hasText(alipay.getPrivateKey())) alipay.setPrivateKey(value); return true; }
+            case "FANTASY_PAY_ALIPAY_PUBLIC_KEY" -> { if (!StringUtils.hasText(alipay.getPublicKey())) alipay.setPublicKey(value); return true; }
+            case "FANTASY_PAY_ALIPAY_GATEWAY" -> { if (!StringUtils.hasText(alipay.getGateway())) alipay.setGateway(value); return true; }
+            case "FANTASY_PAY_ALIPAY_NOTIFY_URL" -> { if (!StringUtils.hasText(alipay.getNotifyUrl())) alipay.setNotifyUrl(value); return true; }
+            case "FANTASY_PAY_ALIPAY_RETURN_URL" -> { if (!StringUtils.hasText(alipay.getReturnUrl())) alipay.setReturnUrl(value); return true; }
+            case "FANTASY_PAY_WXPAY_ENABLED" -> { wxpay.setEnabled(Boolean.parseBoolean(value)); return true; }
+            case "FANTASY_PAY_WXPAY_APP_ID" -> { if (!StringUtils.hasText(wxpay.getAppId())) wxpay.setAppId(value); return true; }
+            case "FANTASY_PAY_WXPAY_MCH_ID" -> { if (!StringUtils.hasText(wxpay.getMchId())) wxpay.setMchId(value); return true; }
+            case "FANTASY_PAY_WXPAY_SERIAL_NO" -> { if (!StringUtils.hasText(wxpay.getSerialNo())) wxpay.setSerialNo(value); return true; }
+            case "FANTASY_PAY_WXPAY_API_V3_KEY" -> { if (!StringUtils.hasText(wxpay.getApiV3Key())) wxpay.setApiV3Key(value); return true; }
+            case "FANTASY_PAY_WXPAY_PRIVATE_KEY" -> { if (!StringUtils.hasText(wxpay.getPrivateKey())) wxpay.setPrivateKey(value); return true; }
+            case "FANTASY_PAY_WXPAY_NOTIFY_URL" -> { if (!StringUtils.hasText(wxpay.getNotifyUrl())) wxpay.setNotifyUrl(value); return true; }
+            case "FANTASY_PAY_WXPAY_GATEWAY" -> { if (!StringUtils.hasText(wxpay.getGateway())) wxpay.setGateway(value); return true; }
+            default -> { return false; }
+        }
+    }
 
     @Data
     public static class Alipay {
