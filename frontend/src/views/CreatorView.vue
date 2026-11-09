@@ -513,7 +513,7 @@ async function createSong() {
       songLevel: Number(songForm.songLevel) || 0,
       priceCoin: Number(songForm.songLevel) === 3 ? Number(songForm.priceCoin) || 0 : 0
     })
-    toast.success('歌曲草稿已创建，提交审核后由平台审核发布')
+    toast.success('歌曲草稿已创建，提交后由 AI 自动审核')
     songForm.open = false
     await load()
   } catch (e) {
@@ -525,8 +525,14 @@ async function createSong() {
 
 async function submitSong(song) {
   try {
-    await creatorApi.submitSong(song.id)
-    toast.success('已提交审核')
+    const res = await creatorApi.submitSong(song.id)
+    if (res?.reviewStatus === 'APPROVED') {
+      toast.success('AI 审核通过，作品已自动发布上线')
+    } else if (res?.reviewStatus === 'REJECTED') {
+      toast.error(res.auditRemark || 'AI 审核未通过，请修改歌词或音频后重新提交')
+    } else {
+      toast.success('已提交审核，等待平台人工复核')
+    }
     await load()
   } catch (e) {
     toast.error(e.message || '提交失败')
@@ -786,7 +792,7 @@ onMounted(load)
           v-if="!rank.length"
           icon="music"
           title="还没有作品"
-          description="点击右上角「发布新歌」创建第一首作品，提交审核通过后即可上线"
+          description="点击右上角「发布新歌」创建第一首作品，提交后 AI 自动审核：通过即上线，违规会说明原因"
         />
         <div v-else class="table-wrap">
           <table class="table">
@@ -821,7 +827,7 @@ onMounted(load)
           <h2>我的歌曲</h2>
           <span class="faint">共 {{ songs.length }} 首</span>
         </header>
-        <EmptyState v-if="!songs.length" icon="music" title="还没有作品" description="点「发布新歌」创建草稿，提交审核后由平台审核发布" />
+        <EmptyState v-if="!songs.length" icon="music" title="还没有作品" description="点「发布新歌」创建草稿，提交后由 AI 自动审核：通过即上线，违规会说明原因" />
         <div v-else class="table-wrap">
           <table class="table">
             <thead>
@@ -838,7 +844,12 @@ onMounted(load)
             </thead>
             <tbody>
               <tr v-for="song in songs" :key="song.id">
-                <td>{{ song.title }}</td>
+                <td>
+                  <div>{{ song.title }}</div>
+                  <p v-if="song.reviewStatus === 'REJECTED' && song.auditRemark" class="reject-note">
+                    {{ song.auditRemark }}
+                  </p>
+                </td>
                 <td class="sm-hide">{{ song.genre || '—' }}</td>
                 <td class="sm-hide">{{ levelText(song) }}</td>
                 <td class="num sm-hide">{{ Math.floor((song.duration || 0) / 60) }}:{{ String((song.duration || 0) % 60).padStart(2, '0') }}</td>
@@ -1014,7 +1025,7 @@ onMounted(load)
     </BaseModal>
 
     <!-- 发布新歌 -->
-    <BaseModal v-model="songForm.open" title="发布新歌" subtitle="先创建草稿，提交审核后由平台审核发布" width="620px">
+    <BaseModal v-model="songForm.open" title="发布新歌" subtitle="先创建草稿，提交后由 AI 自动审核并发布" width="620px">
       <div class="form-grid">
         <div class="field full">
           <label class="field-label">歌名 *</label>
@@ -1242,6 +1253,16 @@ onMounted(load)
 </template>
 
 <style scoped>
+/* 审核未通过原因（AI 自动打回时展示给音乐人） */
+.reject-note {
+  margin: 2px 0 0;
+  max-width: 260px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #ff9b9b;
+  word-break: break-all;
+}
+
 /* 动态列表（SRS CRE-05） */
 .moment-list {
   display: flex;

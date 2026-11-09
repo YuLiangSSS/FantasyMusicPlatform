@@ -220,9 +220,23 @@ public class CatalogAdminService {
         return song;
     }
 
-    /** 审核通过：待审核 → 已通过，并直接发布上线（审核通过即进入曲库与搜索） */
+    /** 管理员审核通过：待审核 → 已通过，并直接发布上线（审核通过即进入曲库与搜索） */
     @Transactional(rollbackFor = Exception.class)
     public MusicSong approve(Long id, String remark) {
+        return approve(id, remark, UserContext.getUserId(), UserContext.getUsername());
+    }
+
+    /**
+     * AI 自动审核通过：无需管理员二次操作，直接发布上线。
+     * <p>审核日志的操作人记为「AI 自动审核」，方便后台区分人工与自动审核。</p>
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public MusicSong autoApprove(Long id) {
+        return approve(id, "AI 自动审核通过，已自动发布上线", null, "AI 自动审核");
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public MusicSong approve(Long id, String remark, Long operatorId, String operatorName) {
         MusicSong song = requireSong(id);
         if (!REVIEW_PENDING.equals(song.getReviewStatus())) {
             throw BizException.of(ErrorCode.SONG_STATUS_INVALID);
@@ -231,19 +245,30 @@ public class CatalogAdminService {
         song.setReviewStatus(REVIEW_APPROVED);
         song.setPublishStatus(PUBLISH_PUBLISHED);
         song.setAuditRemark(remark);
-        song.setUpdateBy(UserContext.getUserId());
+        song.setUpdateBy(operatorId);
         songMapper.updateById(song);
         // 审核通过即发布：事务提交后再写 Redis 读模型，失败也能靠后台「重建索引」补齐
         MusicSong published = song;
         runAfterCommit(() -> indexService.syncSong(published));
         audit(id, "APPROVE", REVIEW_PENDING, REVIEW_APPROVED, fromPublish, PUBLISH_PUBLISHED,
-                StringUtils.hasText(remark) ? remark : "审核通过并发布上线");
+                StringUtils.hasText(remark) ? remark : "审核通过并发布上线", operatorId, operatorName);
         return song;
     }
 
-    /** 审核驳回：待审核 → 已驳回（必须填理由） */
+    /** 管理员审核驳回：待审核 → 已驳回（必须填理由） */
     @Transactional(rollbackFor = Exception.class)
     public MusicSong reject(Long id, String remark) {
+        return reject(id, remark, UserContext.getUserId(), UserContext.getUsername());
+    }
+
+    /** AI 自动审核驳回：命中违规内容时直接打回，由创作者修改后重新提交 */
+    @Transactional(rollbackFor = Exception.class)
+    public MusicSong autoReject(Long id, String remark) {
+        return reject(id, remark, null, "AI 自动审核");
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public MusicSong reject(Long id, String remark, Long operatorId, String operatorName) {
         MusicSong song = requireSong(id);
         if (!REVIEW_PENDING.equals(song.getReviewStatus())) {
             throw BizException.of(ErrorCode.SONG_STATUS_INVALID);
@@ -253,9 +278,10 @@ public class CatalogAdminService {
         }
         song.setReviewStatus(REVIEW_REJECTED);
         song.setAuditRemark(remark.trim());
-        song.setUpdateBy(UserContext.getUserId());
+        song.setUpdateBy(operatorId);
         songMapper.updateById(song);
-        audit(id, "REJECT", REVIEW_PENDING, REVIEW_REJECTED, song.getPublishStatus(), song.getPublishStatus(), remark);
+        audit(id, "REJECT", REVIEW_PENDING, REVIEW_REJECTED, song.getPublishStatus(), song.getPublishStatus(),
+                remark, operatorId, operatorName);
         return song;
     }
 
@@ -802,6 +828,13 @@ public class CatalogAdminService {
 
     private void audit(Long songId, String action, String fromReview, String toReview,
                        String fromPublish, String toPublish, String remark) {
+        audit(songId, action, fromReview, toReview, fromPublish, toPublish, remark,
+                UserContext.getUserId(), UserContext.getUsername());
+    }
+
+    private void audit(Long songId, String action, String fromReview, String toReview,
+                       String fromPublish, String toPublish, String remark,
+                       Long operatorId, String operatorName) {
         MusicSongAudit log = new MusicSongAudit();
         log.setSongId(songId);
         log.setAction(action);
@@ -809,8 +842,8 @@ public class CatalogAdminService {
         log.setToReviewStatus(toReview);
         log.setFromPublishStatus(fromPublish);
         log.setToPublishStatus(toPublish);
-        log.setOperatorId(UserContext.getUserId());
-        log.setOperatorName(UserContext.getUsername());
+        log.setOperatorId(operatorId);
+        log.setOperatorName(operatorName);
         log.setRemark(remark);
         auditMapper.insert(log);
     }

@@ -2,14 +2,16 @@ package com.fantasy.music.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fantasy.common.exception.BizException;
+import com.fantasy.common.model.NotificationInternalRequest;
 import com.fantasy.common.result.ErrorCode;
 import com.fantasy.common.security.UserContext;
+import com.fantasy.music.client.AiAuditClient;
+import com.fantasy.music.client.NotificationClient;
 import com.fantasy.music.client.UserClient;
 import com.fantasy.music.dto.CreatorProfileRequest;
 import com.fantasy.music.dto.SongSaveRequest;
 import com.fantasy.music.entity.MusicSong;
 import com.fantasy.music.entity.SingerInfo;
-import com.fantasy.music.client.AiAuditClient;
 import com.fantasy.music.mapper.MusicSongMapper;
 import com.fantasy.music.mapper.SingerInfoMapper;
 import lombok.RequiredArgsConstructor;
@@ -22,6 +24,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -39,6 +42,8 @@ public class CreatorService {
     private static final String REVIEW_DRAFT = "DRAFT";
     private static final String REVIEW_PENDING = "PENDING";
     private static final String PUBLISH_PUBLISHED = "PUBLISHED";
+    private static final String AI_SAFE = "SAFE";
+    private static final String AI_VIOLATION = "VIOLATION";
 
     private final SingerInfoMapper singerMapper;
     private final MusicSongMapper songMapper;
@@ -49,6 +54,7 @@ public class CreatorService {
     private final IncomeService incomeService;
     private final AiAuditClient aiAuditClient;
     private final SongAiAuditService songAiAuditService;
+    private final NotificationClient notificationClient;
 
     /** 当前登录用户对应的歌手资料；不是歌手返回 null */
     public SingerInfo mySinger(Long userId) {
@@ -170,17 +176,82 @@ public class CreatorService {
         return catalogAdminService.update(song.getId(), request);
     }
 
-    /** 提交审核 */
+    /**
+     * 提交审核。
+     *
+     * <p>提交后立即自动调用 AI 审核并落库：平台只保留审核记录与结果，不做二次人工操作。</p>
+     * <ul>
+     *   <li>{@code SAFE}：自动通过并发布上线（进入曲库与搜索）；</li>
+     *   <li>{@code VIOLATION}：自动打回，并把违规原因通知给音乐人；</li>
+     *   <li>{@code SUSPECT} / {@code SKIPPED} / AI 不可用：保持待审核，由管理员人工复核。</li>
+     * </ul>
+     */
     public MusicSong submitSong(Long userId, Long songId) {
         SingerInfo singer = requireSinger(userId);
         MusicSong song = requireMySong(singer, songId);
-        // 提交后自动调用 AI 审核并落库：平台只看审核记录和结果，是否通过由管理员决定
+        MusicSong submitted = catalogAdminService.submit(song.getId());
         AiAuditClient.Audit audit = aiAuditClient.audit(song.getAudioUrl(), song.getTitle(),
                 indexService.findLyric(song.getId()));
-        if (audit != null) {
-            songAiAuditService.record(song.getId(), audit);
+        if (audit == null) {
+            log.warn("[创作者中心] 歌曲 id={} 自动审核未返回结果，转人工审核", song.getId());
+            return submitted;
         }
-        return catalogAdminService.submit(song.getId());
+        songAiAuditService.record(song.getId(), audit);
+        String level = audit.level() == null ? "" : audit.level().trim().toUpperCase(Locale.ROOT);
+        try {
+            if (AI_SAFE.equals(level)) {
+                MusicSong published = catalogAdminService.autoApprove(song.getId());
+                log.info("[创作者中心] 歌曲 id={} title={} AI 审核通过，已自动发布上线",
+                        song.getId(), song.getTitle());
+                return published;
+            }
+            if (AI_VIOLATION.equals(level)) {
+                String reason = StringUtils.hasText(audit.reason()) ? audit.reason().trim() : "内容涉嫌违规";
+                String remark = truncate("AI 审核未通过：" + reason, 255);
+                MusicSong rejected = catalogAdminService.autoReject(song.getId(), remark);
+                notifyRejected(userId, song, reason, audit.hitWord());
+                log.info("[创作者中心] 歌曲 id={} title={} AI 审核违规，已自动打回：{}",
+                        song.getId(), song.getTitle(), reason);
+                return rejected;
+            }
+        } catch (Exception e) {
+            // 自动处置失败时保留待审核状态，不能让音乐人的提交整体失败
+            log.warn("[创作者中心] 歌曲 id={} AI 自动处置失败，转人工审核：{}", song.getId(), e.getMessage());
+            return songMapper.selectById(song.getId());
+        }
+        log.info("[创作者中心] 歌曲 id={} AI 审核结果 {}，转人工审核", song.getId(), level);
+        return submitted;
+    }
+
+    /** 把审核未通过的原因推送给音乐人（通知失败不影响提交结果） */
+    private void notifyRejected(Long userId, MusicSong song, String reason, String hitWord) {
+        try {
+            String content = "你的作品《" + song.getTitle() + "》未通过 AI 内容审核：" + reason
+                    + (StringUtils.hasText(hitWord) && !reason.contains(hitWord)
+                        ? "（命中敏感词：" + hitWord + "）" : "")
+                    + "。请修改歌词或音频后重新提交审核。";
+            NotificationInternalRequest request = new NotificationInternalRequest();
+            request.setReceiverIds(List.of(userId));
+            request.setReceiverRole("USER");
+            request.setType("system");
+            request.setCategory("system");
+            request.setTitle("作品审核未通过");
+            request.setContent(truncate(content, 500));
+            request.setSongId(song.getId());
+            var result = notificationClient.createBatch(request);
+            if (result != null && result.getCode() != 200) {
+                log.warn("[创作者中心] 歌曲 id={} 驳回通知发送失败：{}", song.getId(), result.getMessage());
+            }
+        } catch (Exception e) {
+            log.warn("[创作者中心] 歌曲 id={} 驳回通知发送失败：{}", song.getId(), e.getMessage());
+        }
+    }
+
+    private static String truncate(String text, int max) {
+        if (text == null || text.length() <= max) {
+            return text;
+        }
+        return text.substring(0, max - 1) + "…";
     }
 
     /** 删除自己的作品（CRE-03）：只能删自己名下，已发布的作品会同步从曲库与检索中移除 */

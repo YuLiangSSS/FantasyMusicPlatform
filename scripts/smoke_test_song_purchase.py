@@ -202,6 +202,8 @@ def main():
     finally:
         print("== 6. 清理 ==")
         if song_id:
+            # 先走后台删除接口，连同 Redis 读模型一起清掉；再兜底删数据库残留
+            api("DELETE", "/music/admin/songs/%s" % song_id, admin_token)
             sql("DELETE FROM %s.music_song_tag WHERE song_id=%s;" % (DB, song_id))
             sql("DELETE FROM %s.music_lyric WHERE song_id=%s;" % (DB, song_id))
             sql("DELETE FROM %s.music_song_audit WHERE song_id=%s;" % (DB, song_id))

@@ -70,10 +70,10 @@ public class CreatorController {
         return Result.success("歌曲已更新，请重新提交审核", creatorService.updateSong(UserContext.requireUserId(), id, request));
     }
 
-    /** 提交审核 */
+    /** 提交审核（AI 自动审核：通过即发布，违规自动打回并通知音乐人） */
     @PostMapping("/songs/{id}/submit")
     public Result<MusicSong> submitSong(@PathVariable Long id) {
-        return Result.success("已提交审核，等待平台审核", creatorService.submitSong(UserContext.requireUserId(), id));
+        return Result.success("已提交 AI 审核", creatorService.submitSong(UserContext.requireUserId(), id));
     }
 
     /** 删除自己的作品（已发布的会同时从曲库与检索中移除） */

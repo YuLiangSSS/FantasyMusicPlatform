@@ -199,7 +199,7 @@ bash /root/apply-migrations.sh /opt/fantasy/migrations             # 执行 + �
 | `20261115-sensitive-antifraud.sql` | 敏感词与播放防刷：新增 `t_sensitive_word`（词库，含 3 条初始词）与 `t_sensitive_hit`（命中留痕：用户/场景/命中词/内容片段）；播放防刷用 Redis 去重键（同用户同歌 5 分钟只计一次） | SRS BR-08 敏感词过滤 / BR-15 播放量防刷 |
 | `20261116-signin-calendar.sql` | 每日签到补风控与对账字段：`t_sign_in_record` 增加 `sign_ip`（签到来源 IP）与 `reward_trans_no`（奖励流水号 = `t_wallet_tx.biz_no`，无奖励为 NULL）；`reward_coins` 注释改为「基础奖励 + 连续签到达标奖励」。ALTER 不幂等，请用 `scripts\apply-migrations.ps1` 执行 | SRS 2.12 UC-MSG-02 每日签到 |
 | `20261117-recommend-insight.sql` | SVC-10 推荐与听歌报告补 3 张表：`rec_user_preference`（曲风偏好快照）、`rec_recommend_record`（曝光/点击回写，用于算 CTR）、`rec_listen_report`（周报快照，支持往期）。成就沿用已有 `t_achievement` / `t_user_achievement` | SVC-10 推荐与听歌报告服务 |
-| `20261117-song-ai-audit.sql` | 歌曲 AI 审核记录：新增 `music_song_ai_audit`（提交审核时自动写入 level/reason/命中词/转写文本/模型/耗时，按 song_id + create_time 建索引）；歌曲删除时级联清理 | SRS CRE-02 / 平台审核 |
+| `20261117-song-ai-audit.sql` | 歌曲 AI 审核记录：新增 `music_song_ai_audit`（提交审核时自动写入 level/reason/命中词/转写文本/模型/耗时，按 song_id + create_time 建索引）；歌曲删除时级联清理。提交审核后按结果自动处置：SAFE 自动通过并发布、VIOLATION 自动打回并通知音乐人、其余转人工审核 | SRS CRE-02 / 平台审核 |
 | `20261118-svc06-08-09-gaps.sql` | SVC-06/08/09 补齐：新增 `t_pay_refund`（充值退款单：退款单号/原订单/渠道/金额/扣回星币/状态/渠道退款单号/管理员代退）与 `t_social_session`（私信会话：最后一条摘要/未读/置顶/免打扰，`user_id + peer_id` 唯一）；`t_listen_room` 增加 `member_limit`（房主可调 2~12 人）。ALTER 不幂等，请用 `scripts\apply-migrations.ps1` 执行 | SVC-06 退款与对账 / SVC-08 会话表 / SVC-09 人数控制 |
 
 执行完再更新中央建库脚本：`scripts\export-db.ps1 -SchemaOnly`（本机 DB 要先同步执行同一份迁移）。
