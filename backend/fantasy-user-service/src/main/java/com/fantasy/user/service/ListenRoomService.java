@@ -96,6 +96,7 @@ public class ListenRoomService {
             room.setPositionSec(0);
             room.setStateTime(now);
             room.setStatus("OPEN");
+            room.setMemberLimit(MAX_MEMBERS);
             roomMapper.insert(room);
         } else {
             // 复用同一个房间号：只重置房间名、歌曲与播放状态（历史数据里若有多条进行中的房间也会被关掉）
@@ -182,8 +183,9 @@ public class ListenRoomService {
         leaveOtherRooms(userId, room.getId());
         long count = memberMapper.selectCount(new LambdaQueryWrapper<ListenRoomMember>()
                 .eq(ListenRoomMember::getRoomId, room.getId()));
-        if (count >= MAX_MEMBERS) {
-            throw new BizException(CODE_FULL, "房间人数已满（最多 " + MAX_MEMBERS + " 人）");
+        int limit = roomLimit(room);
+        if (count >= limit) {
+            throw new BizException(CODE_FULL, "房间人数已满（最多 " + limit + " 人）");
         }
         ListenRoomMember member = new ListenRoomMember();
         member.setRoomId(room.getId());
@@ -211,6 +213,93 @@ public class ListenRoomService {
             memberMapper.deleteById(member.getId());
             insertEvent(room.getId(), userId, ListenRoomEvent.ACTION_LEAVE, displayName(userId) + " 离开了房间");
         }
+    }
+
+    /**
+     * 房间列表（发现房间）：只返回进行中、还有人在的房间，按最近活跃排序。
+     * 前端「一起听歌」页在没有加入房间时展示，可直接加入。
+     */
+    public List<Map<String, Object>> listOpenRooms(Long userId, Integer limit) {
+        int size = limit == null || limit < 1 ? 20 : Math.min(limit, 50);
+        List<ListenRoom> rooms = roomMapper.selectList(new LambdaQueryWrapper<ListenRoom>()
+                .eq(ListenRoom::getStatus, "OPEN")
+                .orderByDesc(ListenRoom::getUpdateTime)
+                .last("limit " + size));
+        List<Map<String, Object>> list = new ArrayList<>();
+        for (ListenRoom room : rooms) {
+            long count = memberMapper.selectCount(new LambdaQueryWrapper<ListenRoomMember>()
+                    .eq(ListenRoomMember::getRoomId, room.getId()));
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("roomNo", room.getRoomNo());
+            item.put("title", room.getTitle());
+            item.put("ownerId", room.getOwnerId());
+            item.put("ownerName", displayName(room.getOwnerId()));
+            item.put("songId", room.getSongId());
+            item.put("playing", room.getPlaying() != null && room.getPlaying() == 1);
+            item.put("memberCount", count);
+            item.put("memberLimit", roomLimit(room));
+            item.put("isMine", room.getOwnerId().equals(userId));
+            item.put("createTime", room.getCreateTime() == null ? null : room.getCreateTime().format(TIME_FMT));
+            list.add(item);
+        }
+        return list;
+    }
+
+    /** 房主踢人（不能踢自己；被踢者下次轮询会收到「不在房间」并被前端提示） */
+    @Transactional(rollbackFor = Exception.class)
+    public void kick(Long userId, String roomNo, Long targetId) {
+        ListenRoom room = requireOwner(userId, roomNo);
+        if (targetId == null || targetId.equals(userId) || targetId.equals(room.getOwnerId())) {
+            throw new BizException(CODE_FORBIDDEN, "不能把房主移出房间");
+        }
+        ListenRoomMember member = findMember(room.getId(), targetId);
+        if (member == null) {
+            throw new BizException(CODE_NOT_MEMBER, "该用户不在房间里");
+        }
+        memberMapper.deleteById(member.getId());
+        insertEvent(room.getId(), userId, ListenRoomEvent.ACTION_KICK, displayName(targetId) + " 被房主移出了房间");
+        log.info("[一起听歌] 房主 {} 踢出 {} roomNo={}", userId, targetId, room.getRoomNo());
+    }
+
+    /** 转让房主：新房主必须是房间里的人 */
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> transfer(Long userId, String roomNo, Long targetId) {
+        ListenRoom room = requireOwner(userId, roomNo);
+        if (targetId == null || targetId.equals(userId)) {
+            throw new BizException(CODE_FORBIDDEN, "不能把房主转让给自己");
+        }
+        ListenRoomMember member = findMember(room.getId(), targetId);
+        if (member == null) {
+            throw new BizException(CODE_NOT_MEMBER, "只能转让给房间里的成员");
+        }
+        room.setOwnerId(targetId);
+        roomMapper.updateById(room);
+        insertEvent(room.getId(), userId, ListenRoomEvent.ACTION_TRANSFER,
+                displayName(userId) + " 把房主转让给了 " + displayName(targetId));
+        log.info("[一起听歌] 转让房主 roomNo={} {} -> {}", room.getRoomNo(), userId, targetId);
+        return state(userId, room.getRoomNo(), null);
+    }
+
+    /** 房主调整房间人数上限（2~12）与房间名 */
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> updateConfig(Long userId, String roomNo, Integer memberLimit) {
+        ListenRoom room = requireOwner(userId, roomNo);
+        if (memberLimit == null || memberLimit < 2 || memberLimit > MAX_MEMBERS) {
+            throw new BizException(CODE_FORBIDDEN, "人数上限只能是 2 ~ " + MAX_MEMBERS + " 人");
+        }
+        long count = memberMapper.selectCount(new LambdaQueryWrapper<ListenRoomMember>()
+                .eq(ListenRoomMember::getRoomId, room.getId()));
+        if (memberLimit < count) {
+            throw new BizException(CODE_FORBIDDEN, "房间里现在有 " + count + " 人，上限不能低于这个数");
+        }
+        room.setMemberLimit(memberLimit);
+        roomMapper.updateById(room);
+        return state(userId, room.getRoomNo(), null);
+    }
+
+    /** 房间人数上限（老数据没有该字段时回落到默认值） */
+    private int roomLimit(ListenRoom room) {
+        return room.getMemberLimit() == null ? MAX_MEMBERS : room.getMemberLimit();
     }
 
     /** 房主关闭房间 */
@@ -292,7 +381,7 @@ public class ListenRoomService {
         data.put("stateTime", room.getStateTime() == null ? null : room.getStateTime().format(TIME_FMT));
         data.put("status", room.getStatus());
         data.put("isOwner", room.getOwnerId().equals(userId));
-        data.put("memberLimit", MAX_MEMBERS);
+        data.put("memberLimit", roomLimit(room));
         data.put("members", members(room));
         data.put("events", events(room.getId(), sinceEventId));
         return data;

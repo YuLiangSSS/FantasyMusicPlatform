@@ -22,7 +22,15 @@ export const listenRoomApi = {
   changeSong: (roomNo, songId, songTitle) =>
     http.post(`/user/listen-room/${roomNo}/song`, { songId, songTitle }),
   sync: (roomNo, payload) => http.post(`/user/listen-room/${roomNo}/sync`, payload),
-  invite: (roomNo, targetId) => http.post(`/user/listen-room/${roomNo}/invite/${targetId}`)
+  invite: (roomNo, targetId) => http.post(`/user/listen-room/${roomNo}/invite/${targetId}`),
+  /** 房间列表（发现房间，可直接加入） */
+  rooms: (limit = 20) => http.get('/user/listen-room/rooms', { params: { limit } }),
+  /** 房主踢人 */
+  kick: (roomNo, userId) => http.delete(`/user/listen-room/${roomNo}/members/${userId}`),
+  /** 房主转让 */
+  transfer: (roomNo, userId) => http.post(`/user/listen-room/${roomNo}/transfer/${userId}`),
+  /** 房主调整人数上限 */
+  config: (roomNo, memberLimit) => http.post(`/user/listen-room/${roomNo}/config`, { memberLimit })
 }
 
 export default listenRoomApi

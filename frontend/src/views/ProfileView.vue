@@ -38,6 +38,10 @@ const stats = computed(() => library.stats)
 const joinedAt = computed(() => formatDate(userStore.user?.createTime))
 /* ------------------------------------------------------------ 星币钱包 */
 const wallet = ref({ balance: 0, transactions: [] })
+/* SVC-06 交易：充值订单与退款 */
+const walletOrders = ref([])
+const refundDialog = ref({ orderId: null, reason: '' })
+const refundBusy = ref(false)
 const rechargeYuan = ref(6)
 const withdrawCoins = ref(600)
 const withdrawChannel = ref('ALIPAY')
@@ -53,9 +57,43 @@ async function loadWallet() {
       balance: Number(data?.balance || 0),
       transactions: Array.isArray(data?.transactions) ? data.transactions : []
     }
+    await loadWalletOrders()
   } catch {
     // 未登录或接口异常时保持原值
   }
+}
+
+/** 充值订单（SVC-06）：用于展示状态与申请退款 */
+async function loadWalletOrders() {
+  try {
+    const data = await walletApi.rechargeOrders({ limit: 5 })
+    walletOrders.value = Array.isArray(data) ? data : []
+  } catch {
+    walletOrders.value = []
+  }
+}
+
+/** 申请退款：7 天内、星币未消费的已支付充值单 */
+async function submitRefund() {
+  if (refundBusy.value || !refundDialog.value.orderId) return
+  refundBusy.value = true
+  try {
+    await walletApi.refund(refundDialog.value.orderId, refundDialog.value.reason.trim() || undefined)
+    toast.success('退款成功，星币已扣回、款项原路退回')
+    refundDialog.value = { orderId: null, reason: '' }
+    await loadWallet()
+  } catch (e) {
+    toast.error(e.message || '退款失败')
+  } finally {
+    refundBusy.value = false
+  }
+}
+
+function orderStatusLabel(order) {
+  if (order.status === 'PAID') return order.refundStatus === 'SUCCESS' ? '已退款' : '已支付'
+  if (order.status === 'REFUNDED') return '已退款'
+  if (order.status === 'PENDING') return '待支付'
+  return '已取消'
 }
 
 async function doRecharge(method) {
@@ -653,6 +691,46 @@ onMounted(async () => {
               </li>
             </ul>
             <p v-else class="wallet-empty">还没有星币流水，充值后可用星币开通会员</p>
+
+            <!-- 充值订单与退款（SVC-06） -->
+            <div v-if="walletOrders.length" class="wallet-orders">
+              <p class="wallet-orders-head">最近充值订单</p>
+              <ul class="wallet-tx">
+                <li v-for="order in walletOrders" :key="order.id" class="wallet-order">
+                  <span>
+                    {{ order.coins }} 星币 · ¥{{ Number(order.amount || 0).toFixed(2) }}
+                    <em class="wallet-order-status" :class="{ refunded: order.status === 'REFUNDED' }">
+                      {{ orderStatusLabel(order) }}
+                    </em>
+                  </span>
+                  <span class="wallet-time">{{ (order.payTime || order.createTime || '').slice(5, 16) }}</span>
+                  <button
+                    v-if="order.refundable"
+                    class="btn btn-ghost btn-sm wallet-refund"
+                    @click="refundDialog = { orderId: order.id, reason: '' }"
+                  >
+                    退款
+                  </button>
+                </li>
+              </ul>
+            </div>
+
+            <!-- 退款原因 -->
+            <div v-if="refundDialog.orderId" class="wallet-refund-box">
+              <p>退款会扣回该笔充值的星币，款项原路退回（7 天内、星币未消费才可退）。</p>
+              <input
+                id="wallet-refund-reason"
+                v-model="refundDialog.reason"
+                name="refundReason"
+                class="wallet-input"
+                maxlength="60"
+                placeholder="退款原因（可不填）"
+              />
+              <button class="btn btn-primary btn-sm" :disabled="refundBusy" @click="submitRefund">
+                {{ refundBusy ? '退款中…' : '确认退款' }}
+              </button>
+              <button class="btn btn-ghost btn-sm" @click="refundDialog = { orderId: null, reason: '' }">取消</button>
+            </div>
           </section>
           <!-- 收款账户绑定 -->
           <section class="form-card glass">
@@ -1402,7 +1480,14 @@ select.input {
 .wallet-select { padding: 6px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.18); background: rgba(0,0,0,0.3); color: inherit; }
 .wallet-unit { opacity: 0.6; font-size: 12px; }
 .wallet-tx { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.wallet-tx li { display: flex; gap: 10px; font-size: 13px; align-items: center; }
+.wallet-orders { margin-top: 12px; border-top: 1px solid rgba(255, 255, 255, 0.08); padding-top: 10px; }
+.wallet-orders-head { font-size: 12px; opacity: 0.6; margin: 0 0 6px; }
+.wallet-order { align-items: center; }
+.wallet-order-status { font-style: normal; font-size: 11px; color: #7fd4a0; margin-left: 6px; }
+.wallet-order-status.refunded { color: #f79678; }
+.wallet-refund { margin-left: auto; }
+.wallet-refund-box { margin-top: 10px; padding: 10px; border-radius: 10px; background: rgba(255, 255, 255, 0.05); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.wallet-refund-box p { font-size: 12px; opacity: 0.7; margin: 0; flex-basis: 100%; }.wallet-tx li { display: flex; gap: 10px; font-size: 13px; align-items: center; }
 .wallet-tx em { font-style: normal; opacity: 0.85; }
 .wallet-tx em.plus { color: #6ee7a8; }
 .wallet-time { margin-left: auto; opacity: 0.45; font-size: 12px; }

@@ -60,4 +60,24 @@ public interface WalletService {
 
     /** 发放星币奖励（每日签到等），写 REWARD 流水 */
     void earn(Long userId, long coins, String bizNo, String remark);
+
+    /**
+     * 充值单退款（SVC-06 pay_refund）：扣回星币 → 渠道原路退款 → 记退款单。
+     *
+     * @param admin true = 管理员代退（忽略 7 天限制，仍要求星币余额足够）
+     */
+    Map<String, Object> refundRecharge(Long userId, Long orderId, String reason, boolean admin);
+
+    /** 我的充值订单（含退款状态），status 为空表示全部 */
+    List<Map<String, Object>> rechargeOrders(Long userId, String status, Integer limit);
+
+    /** 我的退款记录 */
+    List<com.fantasy.user.entity.PayRefund> refunds(Long userId);
+
+    /**
+     * 对账/补单：扫一遍待支付充值单，向渠道查单，成功则入账、关闭则取消。
+     *
+     * @return 统计 {checked, paid, closed, pending}
+     */
+    Map<String, Object> reconcilePending(Integer limit);
 }

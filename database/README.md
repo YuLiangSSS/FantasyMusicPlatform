@@ -1,10 +1,10 @@
-﻿# 数据库初始化与重置（MySQL + Redis）
+# 数据库初始化与重置（MySQL + Redis）
 
 项目的数据分两部分：
 
 | 存储 | 内容 | 说明 |
 | --- | --- | --- |
-| MySQL（容器 `fantasy-mysql`，端口 3307） | 用户、收藏、歌单、歌单收藏、播放记录/进度、下载记录、评论、VIP/星币订单、收款账户、审计日志、签到、通知、封禁申诉、关注与私信、内容举报、推荐偏好/曝光记录/周报快照等 27 张业务表，外加 SVC-02 曲库后台 7 张表（`cre_singer_info` / `music_*` / `music_song_audit`），共 48 张业务表（另有 `schema_migrations` 迁移记录表，合计 52 张表） | 有表结构，可导出建库脚本 |
+| MySQL（容器 `fantasy-mysql`，端口 3307） | 用户、收藏、歌单、歌单收藏、播放记录/进度、下载记录、评论、VIP/星币订单、交易退款单、收款账户、审计日志、签到、通知、封禁申诉、关注与私信（含会话表）、内容举报、推荐偏好/曝光记录/周报快照等 29 张业务表，外加 SVC-02 曲库后台 7 张表（`cre_singer_info` / `music_*` / `music_song_audit`），共 50 张业务表（另有 `schema_migrations` 迁移记录表，合计 54 张表） | 有表结构，可导出建库脚本 |
 | Redis（容器 `fantasy-redis`，端口 6380） | 曲库索引、播放量排行、热搜、推荐缓存、JWT 黑名单、**封禁用户 ZSet（score=解封时间）/ 管理员 ID 缓存**等 | 无 schema，属于可重建数据；曲库源头是 `catalog.json`，封禁/管理员缓存由各服务运行时维护（见 `RedisKeys`） |
 
 ## 一、MySQL 建库脚本
@@ -12,7 +12,7 @@
 [`mysql-schema.sql`](mysql-schema.sql) 由 `mysqldump --no-data` 生成，包含：
 
 - `CREATE DATABASE IF NOT EXISTS fantasy_music`
-- 52 张表的 `CREATE TABLE`（含索引、注释）：含 `t_notification` 站内消息通知、`t_appeal` 封禁申诉、`t_report` 内容举报工单、
+- 54 张表的 `CREATE TABLE`（含索引、注释）：含 `t_notification` 站内消息通知、`t_appeal` 封禁申诉、`t_report` 内容举报工单、
   `t_play_progress` 播放进度、`t_play_download_record` 下载记录、`t_user_third_account` 收款账户、
   `t_audit_log` 审计日志、`t_sign_in_record` 每日签到、`t_user_follow` 关注、`t_social_message` 私信，
   `t_wallet` / `t_wallet_tx` / `t_coin_order` 星币体系，以及 SVC-04 新增的 `pl_playlist_favorite` 歌单收藏关系
@@ -200,5 +200,6 @@ bash /root/apply-migrations.sh /opt/fantasy/migrations             # 执行 + �
 | `20261116-signin-calendar.sql` | 每日签到补风控与对账字段：`t_sign_in_record` 增加 `sign_ip`（签到来源 IP）与 `reward_trans_no`（奖励流水号 = `t_wallet_tx.biz_no`，无奖励为 NULL）；`reward_coins` 注释改为「基础奖励 + 连续签到达标奖励」。ALTER 不幂等，请用 `scripts\apply-migrations.ps1` 执行 | SRS 2.12 UC-MSG-02 每日签到 |
 | `20261117-recommend-insight.sql` | SVC-10 推荐与听歌报告补 3 张表：`rec_user_preference`（曲风偏好快照）、`rec_recommend_record`（曝光/点击回写，用于算 CTR）、`rec_listen_report`（周报快照，支持往期）。成就沿用已有 `t_achievement` / `t_user_achievement` | SVC-10 推荐与听歌报告服务 |
 | `20261117-song-ai-audit.sql` | 歌曲 AI 审核记录：新增 `music_song_ai_audit`（提交审核时自动写入 level/reason/命中词/转写文本/模型/耗时，按 song_id + create_time 建索引）；歌曲删除时级联清理 | SRS CRE-02 / 平台审核 |
+| `20261118-svc06-08-09-gaps.sql` | SVC-06/08/09 补齐：新增 `t_pay_refund`（充值退款单：退款单号/原订单/渠道/金额/扣回星币/状态/渠道退款单号/管理员代退）与 `t_social_session`（私信会话：最后一条摘要/未读/置顶/免打扰，`user_id + peer_id` 唯一）；`t_listen_room` 增加 `member_limit`（房主可调 2~12 人）。ALTER 不幂等，请用 `scripts\apply-migrations.ps1` 执行 | SVC-06 退款与对账 / SVC-08 会话表 / SVC-09 人数控制 |
 
 执行完再更新中央建库脚本：`scripts\export-db.ps1 -SchemaOnly`（本机 DB 要先同步执行同一份迁移）。

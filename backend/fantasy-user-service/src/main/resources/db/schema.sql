@@ -242,6 +242,7 @@ CREATE TABLE IF NOT EXISTS `t_listen_room`
     `position_sec` INT             NOT NULL DEFAULT 0 COMMENT '上报进度（秒）',
     `state_time`   DATETIME                 DEFAULT NULL COMMENT '进度对应的时间点',
     `status`       VARCHAR(16)     NOT NULL DEFAULT 'OPEN' COMMENT 'OPEN/CLOSED',
+    `member_limit` INT             NOT NULL DEFAULT 12 COMMENT '房间人数上限（房主可调，2~12）',
     `create_time`  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `update_time`  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (`id`),
@@ -272,6 +273,64 @@ CREATE TABLE IF NOT EXISTS `t_listen_room_event`
     PRIMARY KEY (`id`),
     KEY `idx_room_id` (`room_id`, `id`)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT ='一起听歌房间事件';
+
+-- ============================================================
+-- SVC-06 交易支付：退款单（pay_refund）
+-- 充值单退款：先扣回星币（余额不足不允许退），再调渠道原路退回；
+-- mock 通道直接成功，微信/支付宝返回退款单号后置 SUCCESS。
+-- ============================================================
+CREATE TABLE IF NOT EXISTS `t_pay_refund`
+(
+    `id`                BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `refund_no`         VARCHAR(40)     NOT NULL COMMENT '退款单号',
+    `order_no`          VARCHAR(40)     NOT NULL COMMENT '原充值单号',
+    `user_id`           BIGINT UNSIGNED NOT NULL,
+    `channel`           VARCHAR(16)     NOT NULL COMMENT 'ALIPAY / WXPAY / MOCK',
+    `amount`            DECIMAL(10, 2)  NOT NULL COMMENT '退款金额（元）',
+    `coins`             BIGINT UNSIGNED NOT NULL COMMENT '扣回的星币',
+    `reason`            VARCHAR(200)             DEFAULT NULL COMMENT '退款原因',
+    `status`            VARCHAR(16)     NOT NULL DEFAULT 'PENDING' COMMENT 'PENDING/SUCCESS/FAILED',
+    `channel_refund_no` VARCHAR(64)              DEFAULT NULL COMMENT '渠道退款单号',
+    `operator_id`       BIGINT UNSIGNED          DEFAULT NULL COMMENT '发起人（用户本人或管理员）',
+    `admin_refund`      TINYINT         NOT NULL DEFAULT 0 COMMENT '1=管理员代退（忽略 7 天与余额校验）',
+    `message`           VARCHAR(200)             DEFAULT NULL COMMENT '失败原因/渠道返回',
+    `refund_time`       DATETIME                 DEFAULT NULL,
+    `create_time`       DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `update_time`       DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_refund_no` (`refund_no`),
+    KEY `idx_order_no` (`order_no`),
+    KEY `idx_user_time` (`user_id`, `id`)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_unicode_ci COMMENT ='交易退款单（pay_refund）';
+
+-- ============================================================
+-- SVC-08 社交互动：私信会话表（soc_chat_session）
+-- 每条记录代表「我 vs 某个人」的会话：最后一条消息、未读数、置顶、免打扰。
+-- 发私信时双向 upsert；已读时清零未读。
+-- ============================================================
+CREATE TABLE IF NOT EXISTS `t_social_session`
+(
+    `id`              BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `user_id`         BIGINT UNSIGNED NOT NULL COMMENT '会话归属人',
+    `peer_id`         BIGINT UNSIGNED NOT NULL COMMENT '对话方',
+    `last_message_id` BIGINT UNSIGNED          DEFAULT NULL,
+    `last_content`    VARCHAR(120)             DEFAULT NULL COMMENT '最后一条消息摘要',
+    `last_from_me`    TINYINT         NOT NULL DEFAULT 0 COMMENT '1=最后一条是我发的',
+    `last_time`       DATETIME                 DEFAULT NULL,
+    `unread`          INT             NOT NULL DEFAULT 0 COMMENT '未读数',
+    `pinned`          TINYINT         NOT NULL DEFAULT 0 COMMENT '置顶',
+    `muted`           TINYINT         NOT NULL DEFAULT 0 COMMENT '免打扰',
+    `create_time`     DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `update_time`     DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_user_peer` (`user_id`, `peer_id`),
+    KEY `idx_user_time` (`user_id`, `last_time`)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_unicode_ci COMMENT ='私信会话（soc_chat_session）';
+
 
 -- 平台日统计快照（SRS ADM-01 平台数据看板）
 CREATE TABLE IF NOT EXISTS `t_stat_daily`

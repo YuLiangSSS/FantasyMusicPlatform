@@ -11,7 +11,7 @@ const toast = useToastStore()
 const loading = ref(true)
 const tab = ref('friends')
 const summary = ref({ following: 0, followers: 0, friends: 0, unread: 0 })
-const lists = ref({ friends: [], following: [], followers: [] })
+const lists = ref({ friends: [], following: [], followers: [], sessions: [] })
 const followingSet = ref(new Set())
 
 /* ---- 聊天 ---- */
@@ -32,29 +32,53 @@ const currentList = computed(() => lists.value[tab.value] || [])
 const tabs = [
   { key: 'friends', label: '好友' },
   { key: 'following', label: '关注' },
-  { key: 'followers', label: '粉丝' }
+  { key: 'followers', label: '粉丝' },
+  { key: 'sessions', label: '私信' }
 ]
 
 async function loadAll() {
   loading.value = true
   try {
-    const [sum, friends, following, followers] = await Promise.all([
+    const [sum, friends, following, followers, sessions] = await Promise.all([
       socialApi.summary(),
       socialApi.friends(),
       socialApi.following(),
-      socialApi.followers()
+      socialApi.followers(),
+      socialApi.sessions()
     ])
     summary.value = sum || summary.value
     lists.value = {
       friends: Array.isArray(friends) ? friends : [],
       following: Array.isArray(following) ? following : [],
-      followers: Array.isArray(followers) ? followers : []
+      followers: Array.isArray(followers) ? followers : [],
+      sessions: Array.isArray(sessions) ? sessions : []
     }
     followingSet.value = new Set(lists.value.following.map((item) => item.userId))
   } catch (e) {
     toast.error(e.message || '好友数据加载失败')
   } finally {
     loading.value = false
+  }
+}
+
+/** 置顶 / 免打扰（SVC-08 会话表） */
+async function togglePin(item) {
+  try {
+    await socialApi.pinSession(item.userId, !item.pinned)
+    toast.success(item.pinned ? '已取消置顶' : '已置顶会话')
+    await loadAll()
+  } catch (e) {
+    toast.error(e.message || '操作失败')
+  }
+}
+
+async function toggleMute(item) {
+  try {
+    await socialApi.muteSession(item.userId, !item.muted)
+    toast.success(item.muted ? '已取消免打扰' : '已设为免打扰')
+    await loadAll()
+  } catch (e) {
+    toast.error(e.message || '操作失败')
   }
 }
 
@@ -243,8 +267,35 @@ onMounted(loadAll)
 
         <p v-if="loading" class="social-empty">加载中…</p>
         <p v-else-if="!currentList.length" class="social-empty">
-          {{ tab === 'friends' ? '还没有好友，互相关注后就会出现在这里' : tab === 'following' ? '还没有关注任何人' : '还没有粉丝' }}
+          {{ tab === 'friends' ? '还没有好友，互相关注后就会出现在这里'
+            : tab === 'following' ? '还没有关注任何人'
+            : tab === 'sessions' ? '还没有私信，点好友右侧的「私信」开始聊天'
+            : '还没有粉丝' }}
         </p>
+        <!-- 私信会话（SVC-08 会话表）：最后一条 + 未读 + 置顶/免打扰 -->
+        <ul v-else-if="tab === 'sessions'" class="social-list glass">
+          <li v-for="item in currentList" :key="'s-' + item.userId" class="social-row session-row">
+            <span class="social-avatar" @click="openChat(item)">
+              <img v-if="item.avatar" :src="item.avatar" :alt="item.nickname" />
+              <AppIcon v-else name="user" :size="16" />
+            </span>
+            <div class="social-main session-main" @click="openChat(item)">
+              <strong>
+                {{ item.nickname }}
+                <span v-if="item.pinned" class="session-badge">置顶</span>
+                <span v-if="item.muted" class="session-badge muted">免打扰</span>
+              </strong>
+              <span class="social-meta">
+                <em>{{ item.lastFromMe ? '我：' : '' }}{{ item.lastContent || '还没有消息' }}</em>
+              </span>
+              <em class="session-time">{{ (item.lastTime || '').slice(5, 16) }}</em>
+            </div>
+            <span v-if="item.unread" class="session-unread">{{ item.unread > 99 ? '99+' : item.unread }}</span>
+            <button class="social-btn" @click.stop="togglePin(item)">{{ item.pinned ? '取消置顶' : '置顶' }}</button>
+            <button class="social-btn" @click.stop="toggleMute(item)">{{ item.muted ? '取消免打扰' : '免打扰' }}</button>
+            <button class="social-btn primary" @click.stop="openChat(item)">私信</button>
+          </li>
+        </ul>
         <ul v-else class="social-list glass">
           <li v-for="item in currentList" :key="item.userId" class="social-row">
             <span class="social-avatar">
@@ -360,6 +411,18 @@ onMounted(loadAll)
 .social-btn + .social-btn { margin-left: 8px; }
 .social-btn:disabled { opacity: 0.6; cursor: not-allowed; }
 .social-empty { font-size: 13px; opacity: 0.6; padding: 16px 4px; }
+/* 私信会话行 */
+.session-row { align-items: center; }
+.session-main { cursor: pointer; }
+.session-main strong { display: flex; align-items: center; gap: 6px; }
+.session-badge { font-size: 10px; color: #f0c878; border: 1px solid rgba(240, 200, 120, 0.5); border-radius: 4px; padding: 0 4px; }
+.session-badge.muted { color: rgba(255, 255, 255, 0.45); border-color: rgba(255, 255, 255, 0.2); }
+.session-time { font-style: normal; font-size: 11px; opacity: 0.4; flex-shrink: 0; }
+.session-unread {
+  min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; flex-shrink: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: #f0c878; color: #1a1508; font-size: 11px; font-weight: 700;
+}
 .chat-mask { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55); display: flex; align-items: center; justify-content: center; z-index: 60; }
 .chat { width: min(520px, 92vw); max-height: 76vh; display: flex; flex-direction: column; padding: 16px; gap: 8px; }
 .chat-head { display: flex; justify-content: space-between; align-items: center; }

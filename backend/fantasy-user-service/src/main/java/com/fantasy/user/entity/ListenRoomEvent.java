@@ -23,6 +23,8 @@ public class ListenRoomEvent implements Serializable {
     public static final String ACTION_SONG = "SONG";
     public static final String ACTION_INVITE = "INVITE";
     public static final String ACTION_CLOSE = "CLOSE";
+    public static final String ACTION_KICK = "KICK";
+    public static final String ACTION_TRANSFER = "TRANSFER";
 
     @TableId(type = IdType.AUTO)
     private Long id;

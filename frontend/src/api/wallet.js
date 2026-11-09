@@ -19,6 +19,12 @@ export const walletApi = {
     http.post(`/user/wallet/recharge/${orderId}/pay`, null, { params: { method } }),
   /** 扫码后轮询：微信单由后端主动查单补单，付完钱立即到账 */
   rechargeStatus: (orderId) => http.get(`/user/wallet/recharge/${orderId}/status`),
+  /** 我的充值订单（含退款状态 refundable） */
+  rechargeOrders: (params) => http.get('/user/wallet/recharge/orders', { params }),
+  /** 申请退款（7 天内、星币未消费的已支付充值单） */
+  refund: (orderId, reason) => http.post(`/user/wallet/recharge/${orderId}/refund`, { reason }),
+  /** 我的退款记录 */
+  refunds: () => http.get('/user/wallet/refunds'),
   /** 提现申请（立即扣星币，等渠道打款） */
   withdraw: (coins, channel = 'ALIPAY') => http.post('/user/wallet/withdraw', { coins, channel }),
 

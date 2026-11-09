@@ -44,6 +44,9 @@ public class ListenRoom implements Serializable {
     /** OPEN 进行中 / CLOSED 已关闭 */
     private String status;
 
+    /** 房间人数上限（房主可调，2~12） */
+    private Integer memberLimit;
+
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime createTime;
 

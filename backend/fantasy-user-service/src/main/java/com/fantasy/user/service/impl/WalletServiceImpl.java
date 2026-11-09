@@ -5,9 +5,11 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.fantasy.common.exception.BizException;
 import com.fantasy.user.config.PayProperties;
 import com.fantasy.user.entity.CoinOrder;
+import com.fantasy.user.entity.PayRefund;
 import com.fantasy.user.entity.Wallet;
 import com.fantasy.user.entity.WalletTx;
 import com.fantasy.user.mapper.CoinOrderMapper;
+import com.fantasy.user.mapper.PayRefundMapper;
 import com.fantasy.user.mapper.WalletMapper;
 import com.fantasy.user.mapper.WalletTxMapper;
 import com.fantasy.user.pay.AlipayPayService;
@@ -26,6 +28,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -60,6 +63,7 @@ public class WalletServiceImpl implements WalletService {
     private final WalletMapper walletMapper;
     private final WalletTxMapper walletTxMapper;
     private final CoinOrderMapper coinOrderMapper;
+    private final PayRefundMapper payRefundMapper;
     private final AlipayPayService alipayPayService;
     private final WxpayPayService wxpayPayService;
     private final PayProperties payProperties;
@@ -347,6 +351,228 @@ public class WalletServiceImpl implements WalletService {
         long after = balance(userId);
         writeTx(userId, "REWARD", coins, after, bizNo, remark);
         log.info("[星币奖励] userId={} coins={} bizNo={} 余额={}", userId, coins, bizNo, after);
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* SVC-06 退款与对账 */
+    /* ------------------------------------------------------------------ */
+
+    private static final String STATUS_REFUNDED = "REFUNDED";
+    private static final String REFUND_PREFIX = "RF";
+    /** 自助退款窗口：7 天 */
+    private static final int SELF_REFUND_DAYS = 7;
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> refundRecharge(Long userId, Long orderId, String reason, boolean admin) {
+        CoinOrder order = coinOrderMapper.selectById(orderId);
+        if (order == null || !userId.equals(order.getUserId()) || !TYPE_RECHARGE.equals(order.getType())) {
+            throw new BizException(CODE_ORDER_NOT_FOUND, "充值订单不存在");
+        }
+        if (!STATUS_PAID.equals(order.getStatus())) {
+            throw new BizException(CODE_ORDER_STATUS, "只有已支付的充值单可以退款");
+        }
+        if (!admin && order.getPayTime() != null
+                && order.getPayTime().isBefore(LocalDateTime.now().minusDays(SELF_REFUND_DAYS))) {
+            throw new BizException(CODE_ORDER_STATUS, "已超过 " + SELF_REFUND_DAYS + " 天，请联系客服处理");
+        }
+        String channel = StringUtils.hasText(order.getChannel()) ? order.getChannel() : METHOD_MOCK;
+        // 同一订单只允许成功退款一次
+        Long done = payRefundMapper.selectCount(new LambdaQueryWrapper<PayRefund>()
+                .eq(PayRefund::getOrderNo, order.getOrderNo())
+                .eq(PayRefund::getStatus, PayRefund.STATUS_SUCCESS));
+        if (done != null && done > 0) {
+            throw new BizException(CODE_ORDER_STATUS, "该订单已经退过款了");
+        }
+        // 星币已经花掉就不允许原路退款（避免退钱又留币）
+        if (balance(userId) < order.getCoins()) {
+            throw new BizException(CODE_BALANCE_NOT_ENOUGH, "星币已被消费，无法原路退款（剩余 "
+                    + balance(userId) + "，需要 " + order.getCoins() + "）");
+        }
+
+        PayRefund refund = new PayRefund();
+        refund.setRefundNo(REFUND_PREFIX + LocalDateTime.now().format(TIME_FMT)
+                + String.format("%04d", ThreadLocalRandom.current().nextInt(10000)));
+        refund.setOrderNo(order.getOrderNo());
+        refund.setUserId(userId);
+        refund.setChannel(channel);
+        refund.setAmount(order.getAmount());
+        refund.setCoins(order.getCoins());
+        refund.setReason(StringUtils.hasText(reason) ? reason.trim() : "用户申请退款");
+        refund.setStatus(PayRefund.STATUS_PENDING);
+        refund.setOperatorId(userId);
+        refund.setAdminRefund(admin ? 1 : 0);
+        payRefundMapper.insert(refund);
+
+        // 1) 先把星币扣回（幂等：退款单号作为流水号）
+        ensureWallet(userId);
+        if (!alreadyApplied(userId, refund.getRefundNo(), "REFUND")) {
+            if (walletMapper.addBalance(userId, -order.getCoins()) == 0) {
+                failRefund(refund, "扣回星币失败");
+                throw new BizException(CODE_BALANCE_NOT_ENOUGH, "星币余额不足，无法退款");
+            }
+            writeTx(userId, "REFUND", -order.getCoins(), balance(userId), refund.getRefundNo(),
+                    "充值退款 " + order.getOrderNo());
+        }
+
+        // 2) 渠道原路退款
+        String channelRefundNo;
+        try {
+            channelRefundNo = switch (channel) {
+                case METHOD_ALIPAY -> alipayPayService.refund(order.getOrderNo(), refund.getRefundNo(),
+                        order.getAmount(), refund.getReason());
+                case METHOD_WXPAY -> wxpayPayService.refund(order.getOrderNo(), refund.getRefundNo(),
+                        order.getAmount(), refund.getReason());
+                default -> "MOCK-" + refund.getRefundNo();
+            };
+        } catch (Exception e) {
+            channelRefundNo = null;
+            log.warn("[退款] 渠道调用异常 orderNo={}：{}", order.getOrderNo(), e.getMessage());
+        }
+        if (!StringUtils.hasText(channelRefundNo)) {
+            // 渠道失败：把星币还回去，退款单置 FAILED
+            earn(userId, order.getCoins(), refund.getRefundNo() + "-RB", "退款失败退回 " + order.getOrderNo());
+            failRefund(refund, "渠道退款失败");
+            throw new BizException(CODE_PAY_CHANNEL, "渠道退款失败，星币已退回，请稍后再试或联系客服");
+        }
+
+        refund.setStatus(PayRefund.STATUS_SUCCESS);
+        refund.setChannelRefundNo(channelRefundNo);
+        refund.setRefundTime(LocalDateTime.now());
+        payRefundMapper.updateById(refund);
+
+        CoinOrder update = new CoinOrder();
+        update.setId(order.getId());
+        update.setStatus(STATUS_REFUNDED);
+        coinOrderMapper.updateById(update);
+        log.info("[退款成功] userId={} orderNo={} refundNo={} channel={} amount={} coins={}",
+                userId, order.getOrderNo(), refund.getRefundNo(), channel, order.getAmount(), order.getCoins());
+        return refundCard(refund);
+    }
+
+    private void failRefund(PayRefund refund, String message) {
+        refund.setStatus(PayRefund.STATUS_FAILED);
+        refund.setMessage(message);
+        payRefundMapper.updateById(refund);
+    }
+
+    private Map<String, Object> refundCard(PayRefund refund) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("refundNo", refund.getRefundNo());
+        data.put("orderNo", refund.getOrderNo());
+        data.put("amount", refund.getAmount());
+        data.put("coins", refund.getCoins());
+        data.put("channel", refund.getChannel());
+        data.put("status", refund.getStatus());
+        data.put("channelRefundNo", refund.getChannelRefundNo());
+        data.put("message", refund.getMessage());
+        data.put("refundTime", refund.getRefundTime());
+        return data;
+    }
+
+    @Override
+    public List<Map<String, Object>> rechargeOrders(Long userId, String status, Integer limit) {
+        int size = limit == null || limit < 1 ? 20 : Math.min(limit, 100);
+        LambdaQueryWrapper<CoinOrder> wrapper = new LambdaQueryWrapper<CoinOrder>()
+                .eq(CoinOrder::getUserId, userId)
+                .eq(CoinOrder::getType, TYPE_RECHARGE)
+                .orderByDesc(CoinOrder::getId)
+                .last("limit " + size);
+        if (StringUtils.hasText(status)) {
+            wrapper.eq(CoinOrder::getStatus, status.trim().toUpperCase());
+        }
+        List<CoinOrder> orders = coinOrderMapper.selectList(wrapper);
+        List<Map<String, Object>> list = new ArrayList<>();
+        for (CoinOrder order : orders) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("id", order.getId());
+            item.put("orderNo", order.getOrderNo());
+            item.put("coins", order.getCoins());
+            item.put("amount", order.getAmount());
+            item.put("status", order.getStatus());
+            item.put("channel", order.getChannel());
+            item.put("createTime", order.getCreateTime());
+            item.put("payTime", order.getPayTime());
+            PayRefund refund = payRefundMapper.selectOne(new LambdaQueryWrapper<PayRefund>()
+                    .eq(PayRefund::getOrderNo, order.getOrderNo())
+                    .orderByDesc(PayRefund::getId)
+                    .last("limit 1"));
+            item.put("refundStatus", refund == null ? null : refund.getStatus());
+            item.put("refundNo", refund == null ? null : refund.getRefundNo());
+            item.put("refundable", STATUS_PAID.equals(order.getStatus())
+                    && (refund == null || !PayRefund.STATUS_SUCCESS.equals(refund.getStatus())));
+            list.add(item);
+        }
+        return list;
+    }
+
+    @Override
+    public List<PayRefund> refunds(Long userId) {
+        return payRefundMapper.selectList(new LambdaQueryWrapper<PayRefund>()
+                .eq(PayRefund::getUserId, userId)
+                .orderByDesc(PayRefund::getId)
+                .last("limit 20"));
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> reconcilePending(Integer limit) {
+        int size = limit == null || limit < 1 ? 30 : Math.min(limit, 200);
+        List<CoinOrder> pending = coinOrderMapper.selectList(new LambdaQueryWrapper<CoinOrder>()
+                .eq(CoinOrder::getType, TYPE_RECHARGE)
+                .eq(CoinOrder::getStatus, STATUS_PENDING)
+                .lt(CoinOrder::getCreateTime, LocalDateTime.now().minusMinutes(2))
+                .orderByAsc(CoinOrder::getId)
+                .last("limit " + size));
+        int paid = 0;
+        int closed = 0;
+        int still = 0;
+        for (CoinOrder order : pending) {
+            String channel = order.getChannel();
+            boolean success = false;
+            boolean cancel = false;
+            String tradeNo = null;
+            if (METHOD_WXPAY.equals(channel) && wxpayPayService.isEnabled()) {
+                Map<String, Object> q = wxpayPayService.query(order.getOrderNo());
+                String state = String.valueOf(q.get("tradeState"));
+                success = "SUCCESS".equals(state);
+                cancel = "CLOSED".equals(state) || "REVOKED".equals(state) || "PAYERROR".equals(state);
+                tradeNo = q.get("transactionId") == null ? null : String.valueOf(q.get("transactionId"));
+            } else if (METHOD_ALIPAY.equals(channel) && alipayPayService.isEnabled()) {
+                String state = alipayPayService.queryTradeState(order.getOrderNo());
+                success = "TRADE_SUCCESS".equals(state) || "TRADE_FINISHED".equals(state);
+                cancel = "TRADE_CLOSED".equals(state);
+            } else if (METHOD_MOCK.equals(channel)) {
+                continue;
+            }
+            boolean timeout = order.getCreateTime() != null
+                    && order.getCreateTime().isBefore(LocalDateTime.now().minusHours(2));
+            if (success) {
+                if (settleRecharge(order.getOrderNo(), tradeNo,
+                        order.getAmount(), channel)) {
+                    paid++;
+                }
+            } else if (cancel || timeout) {
+                CoinOrder update = new CoinOrder();
+                update.setId(order.getId());
+                update.setStatus(STATUS_CANCELLED);
+                coinOrderMapper.updateById(update);
+                closed++;
+            } else {
+                still++;
+            }
+        }
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("checked", pending.size());
+        data.put("paid", paid);
+        data.put("closed", closed);
+        data.put("pending", still);
+        data.put("time", LocalDateTime.now());
+        if (!pending.isEmpty()) {
+            log.info("[交易对账] 检查 {} 笔待支付：入账 {} 笔、关闭 {} 笔、仍在等待 {} 笔",
+                    pending.size(), paid, closed, still);
+        }
+        return data;
     }
 
     /* ------------------------------------------------------------------ */

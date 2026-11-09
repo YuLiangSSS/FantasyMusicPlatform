@@ -177,6 +177,88 @@ public class AlipayPayService {
     }
 
     /**
+     * 支付宝原路退款（alipay.trade.refund）。
+     *
+     * @return 渠道退款单号（退款成功时非空），失败返回 null
+     */
+    public String refund(String orderNo, String refundNo, BigDecimal amount, String reason) {
+        if (!isEnabled()) {
+            return null;
+        }
+        PayProperties.Alipay cfg = payProperties.getAlipay();
+        String bizContent = "{\"out_trade_no\":\"" + orderNo + "\","
+                + "\"refund_amount\":\"" + amount.setScale(2, java.math.RoundingMode.HALF_UP).toPlainString() + "\","
+                + "\"out_request_no\":\"" + refundNo + "\","
+                + "\"refund_reason\":\"" + escape(reason) + "\"}";
+        Map<String, String> params = new TreeMap<>();
+        params.put("app_id", cfg.getAppId());
+        params.put("method", "alipay.trade.refund");
+        params.put("format", "JSON");
+        params.put("charset", "utf-8");
+        params.put("sign_type", "RSA2");
+        params.put("timestamp", LocalDateTime.now().format(TIMESTAMP));
+        params.put("version", "1.0");
+        params.put("biz_content", bizContent);
+        params.put("sign", rsa2.sign(params, cfg.getPrivateKey()));
+        try {
+            String body = post(cfg.getGateway(), params);
+            JsonNode root = MAPPER.readTree(body).path("alipay_trade_refund_response");
+            if (!"10000".equals(root.path("code").asText())) {
+                log.warn("[支付宝] 退款失败 orderNo={} code={} subMsg={}",
+                        orderNo, root.path("code").asText(), root.path("sub_msg").asText());
+                return null;
+            }
+            String tradeNo = root.path("trade_no").asText();
+            log.info("[支付宝] 退款成功 orderNo={} refundNo={} tradeNo={}", orderNo, refundNo, tradeNo);
+            return StringUtils.hasText(tradeNo) ? tradeNo : refundNo;
+        } catch (Exception e) {
+            log.warn("[支付宝] 退款异常 orderNo={}：{}", orderNo, e.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * 查单（对账用）：返回支付宝的 trade_status，
+     * WAIT_BUYER_PAY / TRADE_SUCCESS / TRADE_FINISHED / TRADE_CLOSED，失败返回 UNKNOWN。
+     */
+    public String queryTradeState(String orderNo) {
+        if (!isEnabled()) {
+            return "UNKNOWN";
+        }
+        PayProperties.Alipay cfg = payProperties.getAlipay();
+        String bizContent = "{\"out_trade_no\":\"" + orderNo + "\"}";
+        Map<String, String> params = new TreeMap<>();
+        params.put("app_id", cfg.getAppId());
+        params.put("method", "alipay.trade.query");
+        params.put("format", "JSON");
+        params.put("charset", "utf-8");
+        params.put("sign_type", "RSA2");
+        params.put("timestamp", LocalDateTime.now().format(TIMESTAMP));
+        params.put("version", "1.0");
+        params.put("biz_content", bizContent);
+        params.put("sign", rsa2.sign(params, cfg.getPrivateKey()));
+        try {
+            String body = post(cfg.getGateway(), params);
+            JsonNode root = MAPPER.readTree(body).path("alipay_trade_query_response");
+            if (!"10000".equals(root.path("code").asText())) {
+                // 40004 = 交易不存在（用户还没扫码）
+                return "UNKNOWN".equals(root.path("sub_code").asText()) ? "CLOSED" : "UNKNOWN";
+            }
+            return root.path("trade_status").asText("UNKNOWN");
+        } catch (Exception e) {
+            log.warn("[支付宝] 查单异常 orderNo={}：{}", orderNo, e.getMessage());
+            return "UNKNOWN";
+        }
+    }
+
+    private static String escape(String text) {
+        if (!StringUtils.hasText(text)) {
+            return "";
+        }
+        return text.replace("\\", "\\\\").replace("\"", "\\\"");
+    }
+
+    /**
      * 回调验签。
      *
      * <p>支付宝沙箱控制台里同时能看到「应用公钥」和「支付宝公钥」，两者长得很像、极易配反，

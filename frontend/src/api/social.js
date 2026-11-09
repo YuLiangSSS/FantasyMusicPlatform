@@ -15,6 +15,12 @@ export const socialApi = {
   follow: (targetId) => http.post(`/user/social/follow/${targetId}`),
   unfollow: (targetId) => http.delete(`/user/social/follow/${targetId}`),
   conversations: () => http.get('/user/social/conversations'),
+  /** 私信会话（SVC-08 会话表）：最后一条消息、未读数、置顶、免打扰 */
+  sessions: () => http.get('/user/social/conversations'),
+  pinSession: (peerId, pinned = true) =>
+    http.post(`/user/social/sessions/${peerId}/pin`, null, { params: { pinned } }),
+  muteSession: (peerId, muted = true) =>
+    http.post(`/user/social/sessions/${peerId}/mute`, null, { params: { muted } }),
   messages: (peerId) => http.get(`/user/social/messages/${peerId}`),
   send: (toId, content) => http.post('/user/social/messages', { toId, content }),
   unread: () => http.get('/user/social/unread')

@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -39,6 +40,33 @@ public class ListenRoomController {
     @GetMapping("/mine")
     public Result<Map<String, Object>> mine() {
         return Result.success(listenRoomService.mine(UserContext.requireUserId()));
+    }
+
+    /** 房间列表（发现房间）：进行中的房间，可直接加入 */
+    @GetMapping("/rooms")
+    public Result<List<Map<String, Object>>> rooms(@RequestParam(required = false) Integer limit) {
+        return Result.success(listenRoomService.listOpenRooms(UserContext.requireUserId(), limit));
+    }
+
+    /** 房主踢人 */
+    @DeleteMapping("/{roomNo}/members/{userId}")
+    public Result<Void> kick(@PathVariable String roomNo, @PathVariable Long userId) {
+        listenRoomService.kick(UserContext.requireUserId(), roomNo, userId);
+        return Result.success("已移出房间", null);
+    }
+
+    /** 房主转让 */
+    @PostMapping("/{roomNo}/transfer/{userId}")
+    public Result<Map<String, Object>> transfer(@PathVariable String roomNo, @PathVariable Long userId) {
+        return Result.success("房主已转让", listenRoomService.transfer(
+                UserContext.requireUserId(), roomNo, userId));
+    }
+
+    /** 房主调整人数上限 */
+    @PostMapping("/{roomNo}/config")
+    public Result<Map<String, Object>> config(@PathVariable String roomNo, @RequestBody ConfigRequest request) {
+        return Result.success("房间设置已更新", listenRoomService.updateConfig(
+                UserContext.requireUserId(), roomNo, request.getMemberLimit()));
     }
 
     /** 创建房间，房主自动在里面 */
@@ -120,6 +148,11 @@ public class ListenRoomController {
     @Data
     public static class TitleRequest {
         private String title;
+    }
+
+    @Data
+    public static class ConfigRequest {
+        private Integer memberLimit;
     }
 
     @Data

@@ -1,9 +1,11 @@
 package com.fantasy.user.service;
 
 import com.fantasy.user.entity.SocialMessage;
+import com.fantasy.user.entity.SocialSession;
 import com.fantasy.user.entity.User;
 import com.fantasy.user.entity.UserFollow;
 import com.fantasy.user.mapper.SocialMessageMapper;
+import com.fantasy.user.mapper.SocialSessionMapper;
 import com.fantasy.user.mapper.UserFollowMapper;
 import com.fantasy.user.mapper.UserMapper;
 import com.fantasy.user.service.SensitiveCheckService;
@@ -36,12 +38,14 @@ public class SocialService {
     private static final int CODE_NOT_FOUND = 4021;
     private static final int CODE_NEED_REPLY = 4022;
     private static final int CODE_CONTENT = 4023;
+    private static final int CODE_NOT_MEMBER = 4024;
     private static final int MAX_CONTENT = 500;
     private static final int MAX_LIST = 50;
     private static final int MAX_SEARCH = 20;
 
     private final UserFollowMapper followMapper;
     private final SocialMessageMapper messageMapper;
+    private final SocialSessionMapper sessionMapper;
     private final UserMapper userMapper;
     private final SensitiveCheckService sensitiveCheckService;
 
@@ -237,6 +241,9 @@ public class SocialService {
         message.setContent(text);
         message.setReadFlag(0);
         messageMapper.insert(message);
+        // SVC-08 soc_chat_session：双向维护会话记录（最后一条 + 未读数）
+        touchSession(userId, toId, message, true);
+        touchSession(toId, userId, message, false);
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("id", message.getId());
         data.put("fromId", userId);
@@ -244,6 +251,44 @@ public class SocialService {
         data.put("content", text);
         data.put("createTime", message.getCreateTime());
         return data;
+    }
+
+    /**
+     * 维护一条会话：没有就建，有就更新最后一条消息。
+     *
+     * @param ownerId 会话归属人
+     * @param peerId  对话方
+     * @param mine    true = 这条是 owner 自己发的（未读不增加），false = 收到（未读 +1）
+     */
+    private void touchSession(Long ownerId, Long peerId, SocialMessage message, boolean mine) {
+        SocialSession session = sessionMapper.selectOne(new LambdaQueryWrapper<SocialSession>()
+                .eq(SocialSession::getUserId, ownerId)
+                .eq(SocialSession::getPeerId, peerId)
+                .last("limit 1"));
+        int unread = mine ? 0 : 1;
+        String summary = message.getContent().length() > 120
+                ? message.getContent().substring(0, 120) : message.getContent();
+        if (session == null) {
+            session = new SocialSession();
+            session.setUserId(ownerId);
+            session.setPeerId(peerId);
+            session.setLastMessageId(message.getId());
+            session.setLastContent(summary);
+            session.setLastFromMe(mine ? 1 : 0);
+            session.setLastTime(message.getCreateTime());
+            session.setUnread(unread);
+            session.setPinned(0);
+            session.setMuted(0);
+            sessionMapper.insert(session);
+            return;
+        }
+        session.setLastMessageId(message.getId());
+        session.setLastContent(summary);
+        session.setLastFromMe(mine ? 1 : 0);
+        session.setLastTime(message.getCreateTime());
+        // 自己发消息视为已读该会话（对方的消息已经被看过才会回）
+        session.setUnread(mine ? 0 : (session.getUnread() == null ? 0 : session.getUnread()) + 1);
+        sessionMapper.updateById(session);
     }
 
     /** 非好友「一言规则」：好友返回 true；否则会话里最后一条不是自己发的（对方已回复或还没聊过）才允许 */
@@ -255,10 +300,15 @@ public class SocialService {
         return last == null || !last.getFromId().equals(userId);
     }
 
-    /** 会话消息（读取即把自己收到的标为已读） */
+    /** 会话消息（读取即把自己收到的标为已读，并清零会话未读） */
     @Transactional(rollbackFor = Exception.class)
     public List<SocialMessage> conversation(Long userId, Long peerId) {
         messageMapper.markRead(userId, peerId);
+        SocialSession session = findSession(userId, peerId);
+        if (session != null && session.getUnread() != null && session.getUnread() > 0) {
+            session.setUnread(0);
+            sessionMapper.updateById(session);
+        }
         return messageMapper.selectList(new LambdaQueryWrapper<SocialMessage>()
                 .and(w -> w.eq(SocialMessage::getFromId, userId).eq(SocialMessage::getToId, peerId))
                 .or(w -> w.eq(SocialMessage::getFromId, peerId).eq(SocialMessage::getToId, userId))
@@ -266,8 +316,75 @@ public class SocialService {
                 .last("limit 200"));
     }
 
-    /** 会话列表：每个对话最后一条 + 未读数 */
-    public List<Map<String, Object>> conversations(Long userId) {
+    /** 会话列表（SVC-08：读会话表，含未读/置顶/免打扰；老数据首次访问时自动回填） */
+    public List<Map<String, Object>> sessions(Long userId) {
+        List<SocialSession> rows = sessionMapper.listSessions(userId, MAX_LIST);
+        if (rows.isEmpty()) {
+            backfillSessions(userId);
+            rows = sessionMapper.listSessions(userId, MAX_LIST);
+        }
+        List<Map<String, Object>> list = new ArrayList<>();
+        for (SocialSession session : rows) {
+            User peer = userMapper.selectById(session.getPeerId());
+            if (peer == null) {
+                continue;
+            }
+            Map<String, Object> item = userCard(peer, followMapper.countMutual(userId, peer.getId()) > 0);
+            item.put("lastContent", session.getLastContent());
+            item.put("lastFromMe", session.getLastFromMe() != null && session.getLastFromMe() == 1);
+            item.put("lastTime", session.getLastTime());
+            item.put("unread", session.getUnread());
+            item.put("pinned", session.getPinned() != null && session.getPinned() == 1);
+            item.put("muted", session.getMuted() != null && session.getMuted() == 1);
+            list.add(item);
+        }
+        return list;
+    }
+
+    /** 置顶 / 取消置顶 */
+    public Map<String, Object> pinSession(Long userId, Long peerId, boolean pinned) {
+        SocialSession session = requireSession(userId, peerId);
+        session.setPinned(pinned ? 1 : 0);
+        sessionMapper.updateById(session);
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("peerId", peerId);
+        data.put("pinned", pinned);
+        return data;
+    }
+
+    /** 免打扰 / 取消免打扰 */
+    public Map<String, Object> muteSession(Long userId, Long peerId, boolean muted) {
+        SocialSession session = requireSession(userId, peerId);
+        session.setMuted(muted ? 1 : 0);
+        sessionMapper.updateById(session);
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("peerId", peerId);
+        data.put("muted", muted);
+        return data;
+    }
+
+    /** 未读总数（会话表，比逐条扫消息快） */
+    public int sessionUnread(Long userId) {
+        return sessionMapper.sumUnread(userId);
+    }
+
+    private SocialSession findSession(Long userId, Long peerId) {
+        return sessionMapper.selectOne(new LambdaQueryWrapper<SocialSession>()
+                .eq(SocialSession::getUserId, userId)
+                .eq(SocialSession::getPeerId, peerId)
+                .last("limit 1"));
+    }
+
+    private SocialSession requireSession(Long userId, Long peerId) {
+        SocialSession session = findSession(userId, peerId);
+        if (session == null) {
+            throw new BizException(CODE_NOT_MEMBER, "会话不存在，先给对方发条消息吧");
+        }
+        return session;
+    }
+
+    /** 老数据回填：按历史私信补出会话记录（只补缺的，不覆盖已有置顶/免打扰） */
+    private void backfillSessions(Long userId) {
         List<SocialMessage> all = messageMapper.selectList(new LambdaQueryWrapper<SocialMessage>()
                 .and(w -> w.eq(SocialMessage::getFromId, userId))
                 .or(w -> w.eq(SocialMessage::getToId, userId))
@@ -278,25 +395,34 @@ public class SocialService {
             Long peer = m.getFromId().equals(userId) ? m.getToId() : m.getFromId();
             latest.putIfAbsent(peer, m);
         }
-        List<Map<String, Object>> list = new ArrayList<>();
         for (Map.Entry<Long, SocialMessage> entry : latest.entrySet()) {
-            User peer = userMapper.selectById(entry.getKey());
-            if (peer == null) {
+            if (findSession(userId, entry.getKey()) != null) {
                 continue;
             }
             SocialMessage m = entry.getValue();
-            Map<String, Object> item = userCard(peer, followMapper.countMutual(userId, peer.getId()) > 0);
-            item.put("lastContent", m.getContent());
-            item.put("lastFromMe", m.getFromId().equals(userId));
-            item.put("lastTime", m.getCreateTime());
+            SocialSession session = new SocialSession();
+            session.setUserId(userId);
+            session.setPeerId(entry.getKey());
+            session.setLastMessageId(m.getId());
+            session.setLastContent(m.getContent() != null && m.getContent().length() > 120
+                    ? m.getContent().substring(0, 120) : m.getContent());
+            session.setLastFromMe(m.getFromId().equals(userId) ? 1 : 0);
+            session.setLastTime(m.getCreateTime());
             long unread = messageMapper.selectCount(new LambdaQueryWrapper<SocialMessage>()
-                    .eq(SocialMessage::getFromId, peer.getId())
+                    .eq(SocialMessage::getFromId, entry.getKey())
                     .eq(SocialMessage::getToId, userId)
                     .eq(SocialMessage::getReadFlag, 0));
-            item.put("unread", unread);
-            list.add(item);
+            session.setUnread((int) unread);
+            session.setPinned(0);
+            session.setMuted(0);
+            sessionMapper.insert(session);
         }
-        return list;
+        log.info("[私信会话] 已为 userId={} 回填 {} 条会话", userId, latest.size());
+    }
+
+    /** 会话列表：每个对话最后一条 + 未读数（旧实现，保留给内部兼容） */
+    public List<Map<String, Object>> conversations(Long userId) {
+        return sessions(userId);
     }
 
     public int unread(Long userId) {

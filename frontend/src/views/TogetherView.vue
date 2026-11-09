@@ -40,6 +40,8 @@ const renaming = ref(false)
 const renameTitle = ref('')
 
 const friends = ref([])
+const rooms = ref([])
+const roomsLoading = ref(false)
 const friendsLoading = ref(false)
 const inviting = ref({})
 
@@ -333,6 +335,53 @@ async function saveRename() {
   }
 }
 
+/** 房主操作：踢人 / 转让 / 调整人数上限（SVC-09 房间状态与人数控制） */
+async function kickMember(member) {
+  if (!room.value?.roomNo) return
+  try {
+    await listenRoomApi.kick(room.value.roomNo, member.userId)
+    toast.success(`已把 ${member.nickname} 移出房间`)
+    await refresh()
+  } catch (e) {
+    toast.error(e.message || '踢人失败')
+  }
+}
+
+async function transferOwner(member) {
+  if (!room.value?.roomNo) return
+  try {
+    const data = await listenRoomApi.transfer(room.value.roomNo, member.userId)
+    applyState(data, { reset: true })
+    toast.success(`房主已转让给 ${member.nickname}`)
+  } catch (e) {
+    toast.error(e.message || '转让失败')
+  }
+}
+
+async function changeLimit(value) {
+  if (!room.value?.roomNo) return
+  try {
+    const data = await listenRoomApi.config(room.value.roomNo, Number(value))
+    applyState(data, { reset: true })
+    toast.success(`人数上限已改为 ${value} 人`)
+  } catch (e) {
+    toast.error(e.message || '修改失败')
+    await refresh()
+  }
+}
+
+async function loadRooms() {
+  roomsLoading.value = true
+  try {
+    const data = await listenRoomApi.rooms(20)
+    rooms.value = Array.isArray(data) ? data : []
+  } catch {
+    rooms.value = []
+  } finally {
+    roomsLoading.value = false
+  }
+}
+
 async function loadFriends() {
   friendsLoading.value = true
   try {
@@ -413,6 +462,7 @@ onMounted(async () => {
   await loadCurrent()
   await loadMine()
   await loadFriends()
+  await loadRooms()
   if (room.value?.roomNo) {
     startPolling()
     startSync()
@@ -481,6 +531,39 @@ onBeforeUnmount(stopPolling)
           </section>
         </div>
         <p v-if="errorMessage" class="tg-error">{{ errorMessage }}</p>
+
+        <!-- 房间列表（SVC-09 发现房间） -->
+        <section class="tg-card glass tg-rooms">
+          <header class="tg-people-head">
+            <h3>正在进行的房间</h3>
+            <em>{{ roomsLoading ? '加载中…' : `${rooms.length} 个房间` }}</em>
+          </header>
+          <p v-if="!roomsLoading && !rooms.length" class="tg-empty-sm">
+            现在没有别人开的房间，自己开一个再邀请好友吧
+          </p>
+          <ul v-else class="tg-room-list">
+            <li v-for="r in rooms" :key="r.roomNo" class="tg-room-item">
+              <div class="tg-room-item-main">
+                <strong>{{ r.title }}</strong>
+                <em>
+                  房主 {{ r.ownerName }} · {{ r.memberCount }}/{{ r.memberLimit }} 人 ·
+                  {{ r.playing ? '播放中' : '已暂停' }}
+                  <span v-if="r.isMine" class="tg-mine">我的房间</span>
+                </em>
+              </div>
+              <span class="tg-room-no-sm">{{ r.roomNo }}</span>
+              <button
+                v-if="r.isMine || r.memberCount < r.memberLimit"
+                class="tg-mini"
+                :disabled="busy"
+                @click="joinRoom(r.roomNo)"
+              >
+                {{ r.isMine ? '进入' : '加入' }}
+              </button>
+              <button v-else class="tg-mini" disabled>已满</button>
+            </li>
+          </ul>
+        </section>
       </template>
 
       <!-- 在房间里 -->
@@ -562,7 +645,20 @@ onBeforeUnmount(stopPolling)
           <div class="tg-people">
             <div class="tg-people-head">
               <h3>房间里的人</h3>
-              <em>{{ memberCount }} 人</em>
+              <span class="tg-limit">
+                {{ memberCount }}/{{ room.memberLimit }} 人
+                <template v-if="isOwner">
+                  <select
+                    id="tg-member-limit"
+                    name="memberLimit"
+                    class="tg-limit-select"
+                    :value="room.memberLimit"
+                    @change="changeLimit($event.target.value)"
+                  >
+                    <option v-for="n in 11" :key="n" :value="n + 1">{{ n + 1 }} 人</option>
+                  </select>
+                </template>
+              </span>
             </div>
             <ul class="tg-member-list">
               <li v-for="m in members" :key="m.userId" class="tg-member">
@@ -575,6 +671,10 @@ onBeforeUnmount(stopPolling)
                     <template v-else-if="m.friend"> · 好友</template>
                   </em>
                 </span>
+                <template v-if="isOwner && !m.owner">
+                  <button class="tg-mini" @click="transferOwner(m)">转让</button>
+                  <button class="tg-mini danger" @click="kickMember(m)">踢出</button>
+                </template>
               </li>
             </ul>
           </div>
@@ -715,4 +815,20 @@ onBeforeUnmount(stopPolling)
 .tg-event span { flex: 1; min-width: 0; }
 .tg-event em { font-style: normal; font-size: 11px; opacity: 0.45; }
 .tg-foot { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
+/* 房间列表 / 人数上限 / 踢人与转让 */
+.tg-rooms { margin-top: 14px; }
+.tg-room-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.tg-room-item { display: flex; align-items: center; gap: 10px; padding: 9px 2px; border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
+.tg-room-item:last-child { border-bottom: none; }
+.tg-room-item-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
+.tg-room-item-main strong { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tg-room-item-main em { font-style: normal; font-size: 11px; opacity: 0.55; }
+.tg-mine { color: #f0c878; opacity: 0.9; margin-left: 6px; }
+.tg-room-no-sm { font-size: 12px; letter-spacing: 0.08em; color: #f0c878; flex-shrink: 0; }
+.tg-limit { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; opacity: 0.75; }
+.tg-limit-select {
+  padding: 2px 6px; border-radius: 6px; border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.06); color: inherit; font-size: 12px; font-family: inherit;
+}
+.tg-mini.danger { border-color: rgba(247, 150, 120, 0.6); color: #f79678; }
 </style>

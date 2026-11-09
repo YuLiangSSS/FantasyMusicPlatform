@@ -106,6 +106,52 @@ public class WxpayPayService {
     }
 
     /**
+     * 微信原路退款（APIv3 /v3/refund/domestic/refunds）。
+     *
+     * @return 微信退款单号；失败返回 null
+     */
+    public String refund(String orderNo, String refundNo, BigDecimal amountYuan, String reason) {
+        if (!isEnabled()) {
+            return null;
+        }
+        PayProperties.Wxpay cfg = payProperties.getWxpay();
+        int refundFen = amountYuan.multiply(BigDecimal.valueOf(100)).setScale(0, RoundingMode.HALF_UP).intValue();
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("out_trade_no", orderNo);
+        body.put("out_refund_no", refundNo);
+        if (StringUtils.hasText(reason)) {
+            body.put("reason", abbreviate(reason, 80));
+        }
+        Map<String, Object> amount = new LinkedHashMap<>();
+        amount.put("refund", refundFen);
+        amount.put("total", refundFen);
+        amount.put("currency", "CNY");
+        body.put("amount", amount);
+        String payload;
+        try {
+            payload = MAPPER.writeValueAsString(body);
+        } catch (Exception e) {
+            return null;
+        }
+        WxpayV3.Response response = wxpayV3.request("POST", "/v3/refund/domestic/refunds", payload);
+        if (response.status != 200 && response.status != 201) {
+            log.warn("[微信支付] 退款失败 orderNo={} status={} body={}",
+                    orderNo, response.status, abbreviate(response.body, 200));
+            return null;
+        }
+        try {
+            JsonNode root = MAPPER.readTree(response.body);
+            String refundId = root.path("refund_id").asText();
+            String status = root.path("status").asText();
+            log.info("[微信支付] 退款受理 orderNo={} refundNo={} refundId={} status={}",
+                    orderNo, refundNo, refundId, status);
+            return StringUtils.hasText(refundId) ? refundId : refundNo;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /**
      * 查单（用于前端轮询补单）。返回 tradeState：SUCCESS / NOTPAY / CLOSED / REFUND 等，
      * SUCCESS 时同时带回 transactionId 与实付金额（元）。
      */

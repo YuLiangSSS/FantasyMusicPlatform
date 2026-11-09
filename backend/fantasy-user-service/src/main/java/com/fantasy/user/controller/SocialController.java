@@ -76,10 +76,24 @@ public class SocialController {
         return Result.success("已取消关注", socialService.unfollow(UserContext.requireUserId(), targetId));
     }
 
-    /** 会话列表 */
+    /** 会话列表（SVC-08 会话表：含未读数 / 置顶 / 免打扰） */
     @GetMapping("/conversations")
     public Result<List<Map<String, Object>>> conversations() {
-        return Result.success(socialService.conversations(UserContext.requireUserId()));
+        return Result.success(socialService.sessions(UserContext.requireUserId()));
+    }
+
+    /** 会话置顶（pinned=true/false） */
+    @PostMapping("/sessions/{peerId}/pin")
+    public Result<Map<String, Object>> pin(@PathVariable Long peerId,
+                                           @RequestParam(defaultValue = "true") boolean pinned) {
+        return Result.success(socialService.pinSession(UserContext.requireUserId(), peerId, pinned));
+    }
+
+    /** 会话免打扰（muted=true/false） */
+    @PostMapping("/sessions/{peerId}/mute")
+    public Result<Map<String, Object>> mute(@PathVariable Long peerId,
+                                            @RequestParam(defaultValue = "true") boolean muted) {
+        return Result.success(socialService.muteSession(UserContext.requireUserId(), peerId, muted));
     }
 
     /** 与某人的消息（读取即已读） */
