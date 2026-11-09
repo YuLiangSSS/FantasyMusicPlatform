@@ -30,7 +30,9 @@ export const listenRoomApi = {
   /** 房主转让 */
   transfer: (roomNo, userId) => http.post(`/user/listen-room/${roomNo}/transfer/${userId}`),
   /** 房主调整人数上限 */
-  config: (roomNo, memberLimit) => http.post(`/user/listen-room/${roomNo}/config`, { memberLimit })
+  config: (roomNo, memberLimit) => http.post(`/user/listen-room/${roomNo}/config`, { memberLimit }),
+  /** 发弹幕（房间里所有人都能看到） */
+  danmaku: (roomNo, text) => http.post(`/user/listen-room/${roomNo}/danmaku`, { text })
 }
 
 export default listenRoomApi

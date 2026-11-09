@@ -1,11 +1,12 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { listenRoomApi } from '@/api/listenRoom'
 import { socialApi } from '@/api/social'
 import { musicApi } from '@/api/music'
 import { usePlayerStore } from '@/stores/player'
 import { useTogetherStore } from '@/stores/together'
+import { activeLyricIndex } from '@/utils/lrc'
 import { useToastStore } from '@/stores/toast'
 import AppIcon from '@/components/AppIcon.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
@@ -54,6 +55,74 @@ const friendsNotInRoom = computed(() => {
 })
 const recentEvents = computed(() => events.value.slice(-6).reverse())
 const songLabel = computed(() => (song.value ? song.value.title : room.value?.songId ? '正在加载歌曲…' : '还没有选歌'))
+
+/* ---------------- 歌词 + 弹幕 ---------------- */
+
+const danmakuText = ref('')
+const danmakuBusy = ref(false)
+/** 正在屏幕上飘的弹幕（本地动画队列，不进 store 状态） */
+const floatingDanmaku = ref([])
+let danmakuSeq = 0
+const danmakuTimers = new Set()
+
+const hasLyric = computed(() => !!player.current && player.hasLyric !== false && player.lyric.length === 0 ? !!player.lyricLoading : player.lyric.length > 0)
+const lyricIndex = computed(() => activeLyricIndex(player.lyric, player.currentTime))
+/** 只渲染当前行附近的一小段，滚动更顺、DOM 也轻 */
+const lyricLines = computed(() => {
+  const all = player.lyric || []
+  if (!all.length) return []
+  const idx = Math.max(0, lyricIndex.value)
+  const start = Math.max(0, idx - 2)
+  return all.slice(start, idx + 6).map((line, i) => ({ ...line, index: start + i, active: start + i === lyricIndex.value }))
+})
+
+/** 新弹幕进来就排进飘屏队列 */
+watch(
+  () => together.danmaku.map((d) => d.id).join(','),
+  () => {
+    const seenKeys = new Set(floatingDanmaku.value.map((f) => f.id))
+    for (const item of together.danmaku) {
+      if (seenKeys.has(item.id)) continue
+      pushDanmaku(item)
+    }
+  }
+)
+
+function pushDanmaku(item) {
+  const duration = 8 + Math.random() * 3
+  const entry = {
+    key: 'd' + ++danmakuSeq,
+    id: item.id,
+    text: item.nickname ? `${item.nickname}：${item.detail}` : item.detail,
+    top: 6 + Math.random() * 64,
+    duration
+  }
+  floatingDanmaku.value = [...floatingDanmaku.value, entry].slice(-8)
+  const timer = setTimeout(() => {
+    floatingDanmaku.value = floatingDanmaku.value.filter((f) => f.key !== entry.key)
+    danmakuTimers.delete(timer)
+  }, duration * 1000 + 500)
+  danmakuTimers.add(timer)
+}
+
+async function submitDanmaku() {
+  if (danmakuBusy.value) return
+  const text = danmakuText.value.trim()
+  if (!text) return
+  danmakuBusy.value = true
+  try {
+    const ok = await together.sendDanmaku(text)
+    if (ok) danmakuText.value = ''
+  } finally {
+    danmakuBusy.value = false
+  }
+}
+
+onBeforeUnmount(() => {
+  for (const timer of danmakuTimers) clearTimeout(timer)
+  danmakuTimers.clear()
+})
+
 
 /* ---------------------------------------------------------------- 加载 */
 
@@ -420,6 +489,51 @@ onMounted(async () => {
             </p>
           </div>
 
+          <!-- 一起听：歌词 + 弹幕（所有人可见） -->
+          <section class="tg-lyric">
+            <header class="tg-people-head">
+              <h3>歌词 · 弹幕</h3>
+              <em>{{ player.lyric.length ? '跟着房间进度走' : hasLyric ? '歌词加载中…' : '这首歌还没有歌词' }}</em>
+            </header>
+            <div class="tg-lyric-stage">
+              <div class="tg-lyric-lines">
+                <p v-if="!player.lyric.length" class="tg-empty-sm">
+                  {{ hasLyric ? '歌词加载中…' : '这首歌暂时没有歌词，可以发弹幕聊两句' }}
+                </p>
+                <template v-else>
+                  <p
+                    v-for="line in lyricLines"
+                    :key="line.index"
+                    class="tg-lyric-line"
+                    :class="{ active: line.active }"
+                  >
+                    {{ line.text }}
+                  </p>
+                </template>
+              </div>
+              <div class="tg-danmaku-layer">
+                <span
+                  v-for="item in floatingDanmaku"
+                  :key="item.key"
+                  class="tg-danmaku"
+                  :style="{ top: item.top + '%', animationDuration: item.duration + 's' }"
+                >{{ item.text }}</span>
+              </div>
+            </div>
+            <form class="tg-danmaku-form" @submit.prevent="submitDanmaku">
+              <input
+                id="tg-danmaku"
+                v-model="danmakuText"
+                class="tg-input"
+                maxlength="60"
+                placeholder="发条弹幕，房间里的人都能看到（最多 60 字）"
+              />
+              <button class="btn btn-primary btn-sm" type="submit" :disabled="danmakuBusy">
+                {{ danmakuBusy ? '发送中…' : '发送弹幕' }}
+              </button>
+            </form>
+          </section>
+
           <div class="tg-people">
             <div class="tg-people-head">
               <h3>房间里的人</h3>
@@ -579,6 +693,39 @@ onMounted(async () => {
 .tg-song strong { font-size: 13px; }
 .tg-song em { font-style: normal; font-size: 12px; opacity: 0.55; margin-left: auto; }
 .tg-people { margin-top: 14px; }
+/* 歌词 + 弹幕 */
+.tg-lyric { margin-top: 16px; }
+.tg-lyric-stage {
+  position: relative; margin-top: 8px; border-radius: 14px; overflow: hidden;
+  min-height: 168px; padding: 14px 16px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.02));
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.tg-lyric-lines {
+  position: relative; z-index: 1; display: flex; flex-direction: column; gap: 8px;
+  align-items: center; text-align: center; max-height: 208px; overflow: hidden;
+}
+.tg-lyric-line {
+  margin: 0; font-size: 13px; line-height: 1.5; color: rgba(255, 255, 255, 0.45);
+  transition: color 0.2s, transform 0.2s; max-width: 92%;
+}
+.tg-lyric-line.active {
+  color: #f5e6c8; font-size: 15px; font-weight: 600; transform: scale(1.02);
+  text-shadow: 0 0 18px rgba(240, 200, 120, 0.45);
+}
+.tg-danmaku-layer { position: absolute; inset: 0; pointer-events: none; z-index: 2; overflow: hidden; }
+.tg-danmaku {
+  position: absolute; left: 100%; white-space: nowrap; font-size: 13px;
+  color: #fff; padding: 3px 10px; border-radius: 999px;
+  background: rgba(10, 12, 24, 0.55); border: 1px solid rgba(240, 200, 120, 0.35);
+  animation-name: tg-danmaku-move; animation-timing-function: linear; animation-fill-mode: forwards;
+}
+@keyframes tg-danmaku-move {
+  from { transform: translateX(0); }
+  to { transform: translateX(calc(-100vw - 100%)); }
+}
+.tg-danmaku-form { display: flex; gap: 8px; margin-top: 10px; }
+.tg-danmaku-form .tg-input { flex: 1; }
 .tg-people-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
 .tg-people-head h3 { font-size: 14px; margin: 0 0 6px; }
 .tg-people-head em { font-style: normal; font-size: 12px; opacity: 0.55; }

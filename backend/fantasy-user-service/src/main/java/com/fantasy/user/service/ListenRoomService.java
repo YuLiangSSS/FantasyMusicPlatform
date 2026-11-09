@@ -51,6 +51,9 @@ public class ListenRoomService {
 
     /** 房间人数上限 */
     private static final int MAX_MEMBERS = 12;
+    /** 弹幕最长字数与最小发送间隔（秒），防刷屏 */
+    private static final int DANMAKU_MAX_LENGTH = 60;
+    private static final int DANMAKU_INTERVAL_SEC = 2;
     /** 一次最多带回的事件条数 */
     private static final int MAX_EVENTS = 30;
     /** 心跳超时（分钟）：超过这个时间没轮询就当作离开了 */
@@ -581,6 +584,59 @@ public class ListenRoomService {
             list.add(item);
         }
         return list;
+    }
+
+    /**
+     * 发一条弹幕（SVC-09）：房间里所有人都能看到，跟着房间状态轮询一起下发。
+     *
+     * <p>直接复用 t_listen_room_event（action=DANMAKU），不额外建表：
+     * 成员轮询 state 时会带上 sinceEventId 之后的新事件，弹幕和「谁加入了房间」走同一条通道。</p>
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> sendDanmaku(Long userId, String roomNo, String text) {
+        ListenRoom room = requireRoom(roomNo);
+        if (!"OPEN".equals(room.getStatus())) {
+            throw new BizException(CODE_CLOSED, "房间已关闭，不能再发弹幕");
+        }
+        ListenRoomMember member = findMember(room.getId(), userId);
+        if (member == null) {
+            throw new BizException(CODE_NOT_MEMBER, "你不在这个房间里");
+        }
+        if (!StringUtils.hasText(text)) {
+            throw new BizException(CODE_FORBIDDEN, "弹幕内容不能为空");
+        }
+        String content = text.trim();
+        if (content.length() > DANMAKU_MAX_LENGTH) {
+            throw new BizException(CODE_FORBIDDEN, "弹幕最多 " + DANMAKU_MAX_LENGTH + " 个字");
+        }
+        // 限流：同一个人 2 秒内只能发一条，避免刷屏
+        ListenRoomEvent last = eventMapper.selectOne(new LambdaQueryWrapper<ListenRoomEvent>()
+                .eq(ListenRoomEvent::getRoomId, room.getId())
+                .eq(ListenRoomEvent::getUserId, userId)
+                .eq(ListenRoomEvent::getAction, ListenRoomEvent.ACTION_DANMAKU)
+                .orderByDesc(ListenRoomEvent::getId)
+                .last("limit 1"));
+        if (last != null && last.getCreateTime() != null
+                && last.getCreateTime().isAfter(LocalDateTime.now().minusSeconds(DANMAKU_INTERVAL_SEC))) {
+            throw new BizException(CODE_FORBIDDEN, "弹幕发得太快了，歇 " + DANMAKU_INTERVAL_SEC + " 秒再发");
+        }
+        ListenRoomEvent event = new ListenRoomEvent();
+        event.setRoomId(room.getId());
+        event.setUserId(userId);
+        event.setAction(ListenRoomEvent.ACTION_DANMAKU);
+        event.setDetail(content);
+        event.setCreateTime(LocalDateTime.now());
+        eventMapper.insert(event);
+        touch(member);
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("id", event.getId());
+        data.put("action", ListenRoomEvent.ACTION_DANMAKU);
+        data.put("userId", userId);
+        data.put("nickname", displayName(userId));
+        data.put("detail", content);
+        data.put("createTime", event.getCreateTime().format(TIME_FMT));
+        return data;
     }
 
     private void insertEvent(Long roomId, Long userId, String action, String detail) {

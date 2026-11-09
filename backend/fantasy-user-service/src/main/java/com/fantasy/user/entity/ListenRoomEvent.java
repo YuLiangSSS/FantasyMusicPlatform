@@ -25,6 +25,7 @@ public class ListenRoomEvent implements Serializable {
     public static final String ACTION_CLOSE = "CLOSE";
     public static final String ACTION_KICK = "KICK";
     public static final String ACTION_TRANSFER = "TRANSFER";
+    public static final String ACTION_DANMAKU = "DANMAKU";
 
     @TableId(type = IdType.AUTO)
     private Long id;

@@ -155,6 +155,19 @@ public class ListenRoomController {
         private Integer memberLimit;
     }
 
+    /** 发弹幕（房间里所有人都能看到） */
+    @PostMapping("/{roomNo}/danmaku")
+    public Result<Map<String, Object>> danmaku(@PathVariable String roomNo,
+                                               @RequestBody DanmakuRequest request) {
+        return Result.success("弹幕已发送", listenRoomService.sendDanmaku(
+                UserContext.requireUserId(), roomNo, request.getText()));
+    }
+
+    @Data
+    public static class DanmakuRequest {
+        private String text;
+    }
+
     @Data
     public static class SyncRequest {
         private Boolean playing;

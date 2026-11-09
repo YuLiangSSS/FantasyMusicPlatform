@@ -25,8 +25,11 @@ export const useTogetherStore = defineStore('together', {
     room: null,
     members: [],
     events: [],
+    /** 弹幕（最近 30 条，房间页会滚动播放） */
+    danmaku: [],
     song: null,
     lastEventId: 0,
+    lastDanmakuId: 0,
     loading: false,
     busy: false,
     error: '',
@@ -72,11 +75,13 @@ export const useTogetherStore = defineStore('together', {
         if (reset) {
           this.events = incoming
           this.lastEventId = maxId
+          this.collectDanmaku(incoming, false)
         } else {
           const fresh = incoming.filter((e) => e.id > this.lastEventId)
           if (fresh.length) {
             this.events = [...this.events, ...fresh].slice(-40)
             this.lastEventId = maxId
+            this.collectDanmaku(fresh, true)
             this.announce(fresh)
           }
         }
@@ -85,10 +90,38 @@ export const useTogetherStore = defineStore('together', {
       await this.followPlayback(data)
     },
 
-    /** 好友进来 / 换歌 / 离开 都弹一条提示 */
+    /** 弹幕单独收集（不弹 toast，交给房间页滚动显示） */
+    collectDanmaku(events, onlyNew) {
+      const seen = new Set(this.danmaku.map((d) => d.id))
+      const rows = (events || []).filter((e) => e.action === 'DANMAKU' && e.detail && !seen.has(e.id))
+      if (!rows.length) return
+      this.danmaku = [...this.danmaku, ...rows].slice(-30)
+      if (onlyNew) this.lastDanmakuId = rows[rows.length - 1].id
+    },
+
+    /** 发弹幕：本人立刻看到，其他人靠房间轮询收到 */
+    async sendDanmaku(text) {
+      const content = String(text || '').trim()
+      if (!content || !this.room?.roomNo) return false
+      if (content.length > 60) {
+        useToastStore().error('弹幕最多 60 个字')
+        return false
+      }
+      try {
+        const data = await listenRoomApi.danmaku(this.room.roomNo, content)
+        if (data) this.danmaku = [...this.danmaku, data].slice(-30)
+        return true
+      } catch (e) {
+        useToastStore().error(e.message || '弹幕发送失败')
+        return false
+      }
+    },
+
+    /** 好友进来 / 换歌 / 离开 都弹一条提示（弹幕不弹，页面里滚动） */
     announce(list) {
       const toast = useToastStore()
       for (const event of list) {
+        if (event.action === 'DANMAKU') continue
         if (event.userId && this.room && event.userId === this.room.myUserId) continue
         const text = event.detail || '房间有新动态'
         if (event.action === 'JOIN') toast.success(text)
@@ -348,6 +381,7 @@ export const useTogetherStore = defineStore('together', {
       this.room = null
       this.members = []
       this.events = []
+      this.danmaku = []
       this.song = null
       this.lastEventId = 0
       this.error = ''
