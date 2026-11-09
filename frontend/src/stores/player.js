@@ -132,6 +132,27 @@ export const usePlayerStore = defineStore('player', {
       await this.loadCurrent(true)
     },
 
+    /**
+     * 还没选歌时点播放：拉一批热门歌曲，从第一首开始放。
+     * 底部播放条现在一直可见，这个入口保证「没有正在播放的歌」时点播放也有反应。
+     */
+    async playRecommendFirst() {
+      if (this.loading) return false
+      try {
+        const list = await musicApi.hot(12)
+        const songs = Array.isArray(list) ? list : list?.songs || []
+        if (!songs.length) {
+          useToastStore().info('暂时没有可播放的推荐歌曲')
+          return false
+        }
+        await this.playQueue(songs, 0)
+        return true
+      } catch (e) {
+        useToastStore().error(e.message || '推荐加载失败，请稍后重试')
+        return false
+      }
+    },
+
     async loadCurrent(autoplay = true) {
       const song = this.current
       if (!song) return

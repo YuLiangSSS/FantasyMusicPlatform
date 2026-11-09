@@ -26,6 +26,19 @@ const modeIcon = computed(() =>
 const modeLabel = computed(() =>
   player.playMode === 'single' ? '单曲循环' : player.playMode === 'shuffle' ? '随机播放' : '列表循环'
 )
+const playLabel = computed(() => {
+  if (!song.value) return '播放星选推荐'
+  return player.playing ? '暂停' : '播放'
+})
+
+/** 没有正在播放的歌时，点播放先放一首星选推荐 */
+async function toggleOrStart() {
+  if (song.value) {
+    player.toggle()
+    return
+  }
+  await player.playRecommendFirst()
+}
 const sleepLabel = computed(() => {
   if (!player.sleepRemaining) return '定时关闭'
   const m = Math.floor(player.sleepRemaining / 60)
@@ -69,16 +82,18 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocumentClick))
 
 <template>
   <transition name="mini">
-    <div v-if="song" class="mini-player">
+    <!-- 没有正在播放的歌曲时也保留播放条：播放按钮始终可见，点一下自动放一首星选推荐 -->
+    <div class="mini-player" :class="{ 'is-empty': !song }">
       <div class="mini-inner">
         <div class="mini-now">
-          <button class="mini-cover" @click="openFull()">
-            <img :src="song.coverUrl" :alt="song.title" :class="{ spin: player.playing }" />
-            <span class="mini-cover-mask"><AppIcon name="expand" :size="16" /></span>
+          <button class="mini-cover" :disabled="!song" @click="song && openFull()">
+            <img v-if="song" :src="song.coverUrl" :alt="song.title" :class="{ spin: player.playing }" />
+            <AppIcon v-else name="music" :size="22" class="mini-cover-empty" />
+            <span v-if="song" class="mini-cover-mask"><AppIcon name="expand" :size="16" /></span>
           </button>
           <div class="mini-meta">
             <div class="mini-title">
-              <strong>{{ song.title }}</strong>
+              <strong>{{ song ? song.title : '还没有在播放的歌' }}</strong>
               <span v-if="player.loading" class="mini-loading">缓冲中</span>
               <span v-if="player.audioFailed" class="mini-audio-error" title="服务器上找不到音频文件或编码不支持，请重新上传">
                 音频不可用
@@ -93,9 +108,11 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocumentClick))
                 一起听 {{ together.roomNo }} · {{ together.memberCount }}/{{ together.memberLimit }}
               </button>
             </div>
-            <span class="mini-artist">{{ song.artistName }}</span>
+            <span class="mini-artist">
+              {{ song ? song.artistName : (together.active ? '房间还没选歌，点播放让房主挑一首' : '点播放，先来一首星选推荐') }}
+            </span>
           </div>
-          <button class="mini-fav" :class="{ liked: favorited }" @click="toggleFavorite">
+          <button class="mini-fav" :class="{ liked: favorited }" :disabled="!song" @click="song && toggleFavorite()">
             <AppIcon :name="favorited ? 'heart-filled' : 'heart'" :size="17" />
           </button>
         </div>
@@ -105,16 +122,16 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocumentClick))
             <button class="mini-ctrl mode mini-mode" :title="modeLabel" @click="player.togglePlayMode()">
               <AppIcon :name="modeIcon" :size="17" />
             </button>
-            <button class="mini-ctrl mini-prev" title="上一首" @click="player.prev()">
+            <button class="mini-ctrl mini-prev" title="上一首" :disabled="!song" @click="player.prev()">
               <AppIcon name="prev" :size="19" />
             </button>
-            <button class="mini-play" :title="player.playing ? '暂停' : '播放'" @click="player.toggle()">
+            <button class="mini-play" :title="playLabel" @click="toggleOrStart()">
               <AppIcon :name="player.playing ? 'pause' : 'play'" :size="19" filled />
             </button>
-            <button class="mini-ctrl mini-next" title="下一首" @click="player.next()">
+            <button class="mini-ctrl mini-next" title="下一首" :disabled="!song" @click="player.next()">
               <AppIcon name="next" :size="19" />
             </button>
-            <button class="mini-ctrl mini-expand-mobile" title="歌词 / 全屏" @click="openFull()">
+            <button class="mini-ctrl mini-expand-mobile" title="歌词 / 全屏" :disabled="!song" @click="song && openFull()">
               <AppIcon name="expand" :size="16" />
             </button>
             <div ref="sleepRef" class="sleep-wrap mini-sleep">
@@ -141,9 +158,9 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocumentClick))
             </div>
           </div>
 
-          <div class="mini-progress">
+          <div class="mini-progress" :class="{ disabled: !song }">
             <span class="time">{{ formatTime(player.currentTime) }}</span>
-            <div ref="barRef" class="bar" @click="seek">
+            <div ref="barRef" class="bar" @click="song && seek($event)">
               <div class="bar-track">
                 <div class="bar-fill" :style="{ width: player.progress * 100 + '%' }" />
               </div>
@@ -239,6 +256,38 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocumentClick))
 
 .mini-cover img.spin {
   animation: spin 22s linear infinite;
+}
+
+/* 没有在播放时的空位：显示音符占位，播放按钮依然可点 */
+.mini-cover-empty {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  color: rgba(240, 200, 120, 0.75);
+}
+
+.mini-player.is-empty .mini-cover::after {
+  display: none;
+}
+
+.mini-player.is-empty .mini-title strong {
+  color: rgba(255, 255, 255, 0.72);
+  font-weight: 500;
+}
+
+.mini-player.is-empty .mini-artist {
+  opacity: 0.5;
+}
+
+.mini-player.is-empty .mini-progress.disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.mini-ctrl:disabled,
+.mini-fav:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
 }
 
 .mini-cover::after {
