@@ -470,7 +470,7 @@ onMounted(async () => {
               <td class="ops">
                 <button class="mini" @click="openEdit(row)">编辑</button>
                 <button v-if="row.reviewStatus === 'DRAFT' || row.reviewStatus === 'REJECTED'" class="mini" :disabled="busyId === row.id" @click="act(row, 'submit')">提交审核</button>
-                <button v-if="row.reviewStatus === 'PENDING'" class="mini" :disabled="busyId === row.id" @click="act(row, 'approve')">通过</button>
+                <button v-if="row.reviewStatus === 'PENDING'" class="mini" :disabled="busyId === row.id" @click="act(row, 'approve')">通过并发布</button>
                 <button v-if="row.reviewStatus === 'PENDING'" class="mini danger" @click="openReject(row)">驳回</button>
                 <button v-if="row.reviewStatus === 'APPROVED' && row.publishStatus !== 'PUBLISHED'" class="mini" :disabled="busyId === row.id" @click="act(row, 'publish')">发布</button>
                 <button v-if="row.publishStatus === 'PUBLISHED'" class="mini" :disabled="busyId === row.id" @click="act(row, 'unpublish')">下架</button>

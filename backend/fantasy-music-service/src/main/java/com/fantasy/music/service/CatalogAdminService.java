@@ -220,18 +220,24 @@ public class CatalogAdminService {
         return song;
     }
 
-    /** 审核通过：待审核 → 已通过 */
+    /** 审核通过：待审核 → 已通过，并直接发布上线（审核通过即进入曲库与搜索） */
     @Transactional(rollbackFor = Exception.class)
     public MusicSong approve(Long id, String remark) {
         MusicSong song = requireSong(id);
         if (!REVIEW_PENDING.equals(song.getReviewStatus())) {
             throw BizException.of(ErrorCode.SONG_STATUS_INVALID);
         }
+        String fromPublish = song.getPublishStatus();
         song.setReviewStatus(REVIEW_APPROVED);
+        song.setPublishStatus(PUBLISH_PUBLISHED);
         song.setAuditRemark(remark);
         song.setUpdateBy(UserContext.getUserId());
         songMapper.updateById(song);
-        audit(id, "APPROVE", REVIEW_PENDING, REVIEW_APPROVED, song.getPublishStatus(), song.getPublishStatus(), remark);
+        // 审核通过即发布：事务提交后再写 Redis 读模型，失败也能靠后台「重建索引」补齐
+        MusicSong published = song;
+        runAfterCommit(() -> indexService.syncSong(published));
+        audit(id, "APPROVE", REVIEW_PENDING, REVIEW_APPROVED, fromPublish, PUBLISH_PUBLISHED,
+                StringUtils.hasText(remark) ? remark : "审核通过并发布上线");
         return song;
     }
 

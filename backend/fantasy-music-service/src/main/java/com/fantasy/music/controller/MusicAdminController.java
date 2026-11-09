@@ -98,7 +98,7 @@ public class MusicAdminController {
     @PostMapping("/songs/{id}/approve")
     public Result<MusicSong> approve(@PathVariable Long id, @RequestBody(required = false) ReviewRequest request) {
         requireAdmin();
-        return Result.success("审核通过", catalogAdminService.approve(id, remarkOf(request)));
+        return Result.success("审核通过并已发布上线", catalogAdminService.approve(id, remarkOf(request)));
     }
 
     @PostMapping("/songs/{id}/reject")

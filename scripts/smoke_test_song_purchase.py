@@ -111,8 +111,10 @@ def main():
         check("提交审核", r.get("code") == 200, r.get("message"))
         r = api("POST", "/music/admin/songs/%s/approve" % song_id, admin_token, {"remark": "自动化测试"})
         check("审核通过", r.get("code") == 200, r.get("message"))
-        r = api("POST", "/music/admin/songs/%s/publish" % song_id, admin_token)
-        check("发布上线", r.get("code") == 200, r.get("message"))
+        admin_detail = (api("GET", "/music/admin/songs/%s" % song_id, admin_token).get("data") or {})
+        check("审核通过即自动发布上线",
+              (admin_detail.get("song") or {}).get("publishStatus") == "PUBLISHED",
+              (admin_detail.get("song") or {}).get("publishStatus"))
 
         r = api("GET", "/music/songs/%s" % song_id)
         detail = r.get("data") or {}
