@@ -48,6 +48,7 @@ public class CreatorService {
     private final TipService tipService;
     private final IncomeService incomeService;
     private final AiAuditClient aiAuditClient;
+    private final SongAiAuditService songAiAuditService;
 
     /** 当前登录用户对应的歌手资料；不是歌手返回 null */
     public SingerInfo mySinger(Long userId) {
@@ -173,12 +174,11 @@ public class CreatorService {
     public MusicSong submitSong(Long userId, Long songId) {
         SingerInfo singer = requireSinger(userId);
         MusicSong song = requireMySong(singer, songId);
-        // 提交前用 AI 复核音频与歌词（AI 未配置/不可用时放行，不阻塞发歌）
+        // 提交后自动调用 AI 审核并落库：平台只看审核记录和结果，是否通过由管理员决定
         AiAuditClient.Audit audit = aiAuditClient.audit(song.getAudioUrl(), song.getTitle(),
                 indexService.findLyric(song.getId()));
-        if (audit != null && audit.violation()) {
-            String reason = StringUtils.hasText(audit.reason()) ? audit.reason() : "内容涉嫌违规，请修改歌词或音频后重试";
-            throw new BizException("AI 审核未通过：" + reason);
+        if (audit != null) {
+            songAiAuditService.record(song.getId(), audit);
         }
         return catalogAdminService.submit(song.getId());
     }

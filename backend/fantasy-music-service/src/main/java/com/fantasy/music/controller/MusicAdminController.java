@@ -5,6 +5,7 @@ import com.fantasy.common.result.ErrorCode;
 import com.fantasy.common.result.PageResult;
 import com.fantasy.common.result.Result;
 import com.fantasy.common.security.UserContext;
+import com.fantasy.music.dto.AdminSongVO;
 import com.fantasy.music.dto.AlbumSaveRequest;
 import com.fantasy.music.dto.CategorySaveRequest;
 import com.fantasy.music.dto.ReviewRequest;
@@ -16,7 +17,9 @@ import com.fantasy.music.entity.MusicCategory;
 import com.fantasy.music.entity.MusicSong;
 import com.fantasy.music.entity.MusicSongAudit;
 import com.fantasy.music.entity.SingerInfo;
+import com.fantasy.music.entity.SongAiAudit;
 import com.fantasy.music.service.CatalogAdminService;
+import com.fantasy.music.service.SongAiAuditService;
 import jakarta.validation.Valid;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
@@ -45,11 +48,12 @@ import java.util.Map;
 public class MusicAdminController {
 
     private final CatalogAdminService catalogAdminService;
+    private final SongAiAuditService songAiAuditService;
 
     // ---------------------------------------------------------------- 歌曲
 
     @GetMapping("/songs")
-    public Result<PageResult<MusicSong>> songs(@RequestParam(required = false) String keyword,
+    public Result<PageResult<AdminSongVO>> songs(@RequestParam(required = false) String keyword,
                                                @RequestParam(required = false) String reviewStatus,
                                                @RequestParam(required = false) String publishStatus,
                                                @RequestParam(defaultValue = "1") int page,
@@ -121,6 +125,12 @@ public class MusicAdminController {
         return Result.success(catalogAdminService.audits(id));
     }
 
+    /** AI 自动审核记录（音乐人提交审核时生成），平台只看记录和结果 */
+    @GetMapping("/songs/{id}/ai-audits")
+    public Result<List<SongAiAudit>> aiAudits(@PathVariable Long id) {
+        requireAdmin();
+        return Result.success(songAiAuditService.bySong(id));
+    }
     // ---------------------------------------------------------------- 标签
 
     @GetMapping("/tags")

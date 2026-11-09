@@ -67,8 +67,20 @@ public class AiAuditClient {
             JsonNode data = root.path("data");
             String level = data.path("level").asText("SKIPPED");
             String reason = data.path("reason").asText("");
+            StringBuilder categories = new StringBuilder();
+            data.path("categories").forEach(item -> {
+                if (categories.length() > 0) {
+                    categories.append(',');
+                }
+                categories.append(item.asText(""));
+            });
             log.info("[AI 提交审核] title={} level={} reason={}", title, level, reason);
-            return new Audit(level, reason);
+            return new Audit(level, reason, categories.toString(),
+                    data.path("hitWord").asText(""),
+                    data.path("transcript").asText(""),
+                    data.path("source").asText(""),
+                    data.path("model").asText(""),
+                    data.path("latencyMs").asInt(0));
         } catch (Exception e) {
             log.warn("[AI 提交审核] 调用失败（按放行处理）：{}", e.getMessage());
             return null;
@@ -76,7 +88,8 @@ public class AiAuditClient {
     }
 
     /** 审核结果 */
-    public record Audit(String level, String reason) {
+    public record Audit(String level, String reason, String categories, String hitWord,
+                        String transcript, String source, String model, int latencyMs) {
         public boolean violation() {
             return "VIOLATION".equalsIgnoreCase(level);
         }

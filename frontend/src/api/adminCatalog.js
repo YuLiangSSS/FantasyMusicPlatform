@@ -17,6 +17,8 @@ export const adminCatalogApi = {
   unpublish: (id, remark) => http.post(`/music/admin/songs/${id}/unpublish`, { remark }),
   audits: (id) => http.get(`/music/admin/songs/${id}/audits`),
   allAudits: (params) => http.get('/music/admin/audits', { params }),
+  /** 歌曲 AI 自动审核记录（提交审核时生成） */
+  aiAudits: (id) => http.get(`/music/admin/songs/${id}/ai-audits`),
   rebuildIndex: () => http.post('/music/admin/index/rebuild'),
   publishAlbum: (id) => http.post(`/music/admin/albums/${id}/publish`),
   unpublishAlbum: (id) => http.post(`/music/admin/albums/${id}/unpublish`),

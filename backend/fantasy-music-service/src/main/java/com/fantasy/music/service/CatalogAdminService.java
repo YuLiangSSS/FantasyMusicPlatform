@@ -13,7 +13,9 @@ import com.fantasy.music.dto.SongAdminVO;
 import com.fantasy.music.dto.SongSaveRequest;
 import com.fantasy.music.entity.MusicAlbum;
 import com.fantasy.music.entity.MusicCategory;
+import com.fantasy.music.dto.AdminSongVO;
 import com.fantasy.music.entity.MusicLyric;
+import com.fantasy.music.entity.SongAiAudit;
 import com.fantasy.music.entity.MusicSong;
 import com.fantasy.music.entity.MusicSongAudit;
 import com.fantasy.music.entity.MusicSongTag;
@@ -27,6 +29,7 @@ import com.fantasy.music.mapper.MusicSongTagMapper;
 import com.fantasy.music.mapper.SingerInfoMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.BeanUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -78,6 +81,7 @@ public class CatalogAdminService {
     private final MusicAlbumMapper albumMapper;
     private final MusicCategoryMapper categoryMapper;
     private final MusicLyricMapper lyricMapper;
+    private final SongAiAuditService songAiAuditService;
     private final MusicSongTagMapper tagMapper;
     private final SingerInfoMapper singerMapper;
     private final MusicSongAuditMapper auditMapper;
@@ -85,8 +89,8 @@ public class CatalogAdminService {
 
     // ================================================================ 歌曲
 
-    public PageResult<MusicSong> pageSongs(String keyword, String reviewStatus, String publishStatus,
-                                           int page, int size) {
+    public PageResult<AdminSongVO> pageSongs(String keyword, String reviewStatus, String publishStatus,
+                                             int page, int size) {
         Page<MusicSong> pageParam = new Page<>(Math.max(page, 1), Math.max(Math.min(size, 100), 1));
         LambdaQueryWrapper<MusicSong> wrapper = new LambdaQueryWrapper<>();
         if (StringUtils.hasText(keyword)) {
@@ -104,7 +108,22 @@ public class CatalogAdminService {
         }
         wrapper.orderByDesc(MusicSong::getUpdateTime).orderByDesc(MusicSong::getId);
         Page<MusicSong> result = songMapper.selectPage(pageParam, wrapper);
-        return PageResult.of(result.getRecords(), result.getTotal(), pageParam.getCurrent(), pageParam.getSize());
+        Map<Long, SongAiAudit> latest = songAiAuditService.latestOf(
+                result.getRecords().stream().map(MusicSong::getId).toList());
+        List<AdminSongVO> rows = new ArrayList<>();
+        for (MusicSong song : result.getRecords()) {
+            AdminSongVO vo = new AdminSongVO();
+            BeanUtils.copyProperties(song, vo);
+            SongAiAudit audit = latest.get(song.getId());
+            if (audit != null) {
+                vo.setAiAuditId(audit.getId());
+                vo.setAiAuditLevel(audit.getLevel());
+                vo.setAiAuditReason(audit.getReason());
+                vo.setAiAuditTime(audit.getCreateTime());
+            }
+            rows.add(vo);
+        }
+        return PageResult.of(rows, result.getTotal(), pageParam.getCurrent(), pageParam.getSize());
     }
 
     public SongAdminVO detail(Long id) {
@@ -113,6 +132,7 @@ public class CatalogAdminService {
         vo.setSong(song);
         vo.setTags(indexService.tagsOf(id));
         vo.setLyric(indexService.findLyric(id));
+        vo.setAiAudits(songAiAuditService.bySong(id));
         return vo;
     }
 
@@ -179,6 +199,7 @@ public class CatalogAdminService {
         }
         tagMapper.delete(new LambdaQueryWrapper<MusicSongTag>().eq(MusicSongTag::getSongId, id));
         lyricMapper.delete(new LambdaQueryWrapper<MusicLyric>().eq(MusicLyric::getSongId, id));
+        songAiAuditService.deleteBySong(id);
         songMapper.deleteById(id);
         audit(id, "DELETE", song.getReviewStatus(), null, song.getPublishStatus(), null, "删除歌曲");
         log.info("[曲库后台] 删除歌曲 id={} operator={}", id, UserContext.getUsername());

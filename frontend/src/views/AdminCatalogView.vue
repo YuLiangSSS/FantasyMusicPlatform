@@ -50,6 +50,7 @@ const form = reactive({
 const auditOpen = ref(false)
 const audits = ref([])
 const auditTitle = ref('')
+const aiAudits = ref([])
 
 // 全局审核流水
 const allAuditOpen = ref(false)
@@ -64,6 +65,7 @@ const categoryParentId = ref(null)
 
 const reviewText = { DRAFT: '草稿', PENDING: '待审核', APPROVED: '已通过', REJECTED: '已驳回' }
 const publishText = { DRAFT: '未发布', PUBLISHED: '已发布', UNPUBLISHED: '已下架' }
+const aiText = { SAFE: '通过', SUSPECT: '疑似', VIOLATION: '违规', SKIPPED: '已跳过' }
 
 const pageTitle = computed(() => `曲库内容（共 ${pager.total} 首）`)
 
@@ -279,8 +281,14 @@ async function openAudits(row) {
   auditTitle.value = row.title
   auditOpen.value = true
   audits.value = []
+  aiAudits.value = []
   try {
-    audits.value = (await adminCatalogApi.audits(row.id)) || []
+    const [manual, ai] = await Promise.all([
+      adminCatalogApi.audits(row.id),
+      adminCatalogApi.aiAudits(row.id).catch(() => [])
+    ])
+    audits.value = manual || []
+    aiAudits.value = ai || []
   } catch (e) {
     toast.error(e.message || '审核记录加载失败')
   }
@@ -426,6 +434,7 @@ onMounted(async () => {
               <th>歌曲</th>
               <th>歌手 / 专辑</th>
               <th>曲风</th>
+              <th>AI 审核</th>
               <th>审核</th>
               <th>发布</th>
               <th class="ops">操作</th>
@@ -445,6 +454,17 @@ onMounted(async () => {
                 <div class="faint small">{{ row.albumName || '—' }}</div>
               </td>
               <td>{{ row.genre || '—' }}</td>
+              <td>
+                <span
+                  v-if="row.aiAuditLevel"
+                  class="badge"
+                  :class="'ai-' + String(row.aiAuditLevel).toLowerCase()"
+                  :title="row.aiAuditReason || ''"
+                >
+                  {{ aiText[row.aiAuditLevel] || row.aiAuditLevel }}
+                </span>
+                <span v-else class="faint small">未审核</span>
+              </td>
               <td><span class="badge" :class="'r-' + row.reviewStatus">{{ reviewText[row.reviewStatus] || row.reviewStatus }}</span></td>
               <td><span class="badge" :class="'p-' + row.publishStatus">{{ publishText[row.publishStatus] || row.publishStatus }}</span></td>
               <td class="ops">
@@ -590,6 +610,28 @@ onMounted(async () => {
     </BaseModal>
 
     <BaseModal v-model="auditOpen" :title="`审核记录 · ${auditTitle}`" width="560px">
+      <div v-if="aiAudits.length" class="ai-audit-block">
+        <h3 class="ai-audit-title">AI 自动审核（提交审核时生成）</h3>
+        <div class="audit-list">
+          <div v-for="item in aiAudits" :key="'ai-' + item.id" class="audit-item">
+            <div class="audit-top">
+              <span class="badge" :class="'ai-' + String(item.level).toLowerCase()">{{ aiText[item.level] || item.level }}</span>
+              <span class="faint small">
+                {{ item.createTime }} · {{ item.source || '—' }} · {{ item.model || '—' }}
+              </span>
+            </div>
+            <div class="audit-body">
+              <span v-if="item.reason" class="audit-remark">{{ item.reason }}</span>
+              <span v-if="item.hitWord" class="small faint">命中词：{{ item.hitWord }}</span>
+              <span v-if="item.latencyMs" class="small faint">耗时 {{ item.latencyMs }}ms</span>
+              <details v-if="item.transcript" class="ai-transcript">
+                <summary>语音识别文本</summary>
+                <p>{{ item.transcript }}</p>
+              </details>
+            </div>
+          </div>
+        </div>
+      </div>
       <div v-if="audits.length" class="audit-list">
         <div v-for="item in audits" :key="item.id" class="audit-item">
           <div class="audit-top">
@@ -608,7 +650,7 @@ onMounted(async () => {
           </div>
         </div>
       </div>
-      <EmptyState v-else icon="clock" title="暂无记录" description="审核、发布、下架都会留下记录。" />
+      <EmptyState v-else-if="!aiAudits.length" icon="clock" title="暂无记录" description="审核、发布、下架都会留下记录。" />
     </BaseModal>
 
     <BaseModal v-model="allAuditOpen" title="最近审核流水（50 条）" width="640px">
@@ -945,6 +987,57 @@ onMounted(async () => {
 .audit-remark {
   font-size: 12.5px;
   color: var(--text);
+}
+
+/* AI 自动审核：列表徽标 + 记录弹窗 */
+.badge.ai-safe {
+  color: #04121a;
+  background: var(--green);
+}
+
+.badge.ai-suspect {
+  color: #1f1503;
+  background: #fbbf24;
+}
+
+.badge.ai-violation {
+  color: #1a0505;
+  background: #f87171;
+}
+
+.badge.ai-skipped {
+  color: var(--text-dim);
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.ai-audit-block {
+  margin-bottom: 16px;
+}
+
+.ai-audit-title {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--text-dim);
+  font-weight: 600;
+}
+
+.ai-transcript {
+  width: 100%;
+  font-size: 12px;
+  color: var(--text-faint);
+}
+
+.ai-transcript summary {
+  cursor: pointer;
+}
+
+.ai-transcript p {
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.25);
+  white-space: pre-wrap;
+  line-height: 1.6;
 }
 
 @media (max-width: 860px) {
