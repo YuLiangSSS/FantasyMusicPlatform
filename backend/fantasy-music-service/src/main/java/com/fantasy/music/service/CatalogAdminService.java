@@ -86,6 +86,7 @@ public class CatalogAdminService {
     private final SingerInfoMapper singerMapper;
     private final MusicSongAuditMapper auditMapper;
     private final CatalogIndexService indexService;
+    private final AudioFileValidator audioFileValidator;
 
     // ================================================================ 歌曲
 
@@ -241,6 +242,10 @@ public class CatalogAdminService {
         if (!REVIEW_PENDING.equals(song.getReviewStatus())) {
             throw BizException.of(ErrorCode.SONG_STATUS_INVALID);
         }
+        AudioFileValidator.Probe audio = audioFileValidator.probe(song.getAudioUrl());
+        if (!audio.playable()) {
+            throw new BizException("音频文件无法正常播放，不能通过审核：" + audio.reason());
+        }
         String fromPublish = song.getPublishStatus();
         song.setReviewStatus(REVIEW_APPROVED);
         song.setPublishStatus(PUBLISH_PUBLISHED);
@@ -294,6 +299,10 @@ public class CatalogAdminService {
         }
         if (PUBLISH_PUBLISHED.equals(song.getPublishStatus())) {
             throw BizException.of(ErrorCode.SONG_STATUS_INVALID);
+        }
+        AudioFileValidator.Probe audio = audioFileValidator.probe(song.getAudioUrl());
+        if (!audio.playable()) {
+            throw new BizException("音频文件无法正常播放，不能发布：" + audio.reason());
         }
         String from = song.getPublishStatus();
         song.setPublishStatus(PUBLISH_PUBLISHED);

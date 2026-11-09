@@ -55,6 +55,7 @@ public class CreatorService {
     private final AiAuditClient aiAuditClient;
     private final SongAiAuditService songAiAuditService;
     private final NotificationClient notificationClient;
+    private final AudioFileValidator audioFileValidator;
 
     /** 当前登录用户对应的歌手资料；不是歌手返回 null */
     public SingerInfo mySinger(Long userId) {
@@ -179,8 +180,9 @@ public class CreatorService {
     /**
      * 提交审核。
      *
-     * <p>提交后立即自动调用 AI 审核并落库：平台只保留审核记录与结果，不做二次人工操作。</p>
+     * <p>提交后先做音频可用性校验，再立即自动调用 AI 审核并落库：平台只保留审核记录与结果，不做二次人工操作。</p>
      * <ul>
+     *   <li>音频文件不存在 / 损坏 / 编码不支持：直接打回并通知音乐人重新上传，不进入 AI 审核；</li>
      *   <li>{@code SAFE}：自动通过并发布上线（进入曲库与搜索）；</li>
      *   <li>{@code VIOLATION}：自动打回，并把违规原因通知给音乐人；</li>
      *   <li>{@code SUSPECT} / {@code SKIPPED} / AI 不可用：保持待审核，由管理员人工复核。</li>
@@ -190,6 +192,23 @@ public class CreatorService {
         SingerInfo singer = requireSinger(userId);
         MusicSong song = requireMySong(singer, songId);
         MusicSong submitted = catalogAdminService.submit(song.getId());
+        AudioFileValidator.Probe audio = audioFileValidator.probe(song.getAudioUrl());
+        if (!audio.playable()) {
+            String detail = StringUtils.hasText(audio.reason()) ? audio.reason() : "音频文件为空或格式不支持";
+            String reason = "音频文件无法正常播放（" + detail + "）";
+            try {
+                MusicSong rejected = catalogAdminService.autoReject(song.getId(),
+                        truncate(reason + "，请重新上传", 255));
+                notifyRejected(userId, song, reason, null);
+                log.info("[创作者中心] 歌曲 id={} title={} 音频不可用，已自动打回：{}",
+                        song.getId(), song.getTitle(), detail);
+                return rejected;
+            } catch (Exception e) {
+                log.warn("[创作者中心] 歌曲 id={} 音频不可用自动打回失败，转人工审核：{}",
+                        song.getId(), e.getMessage());
+                return songMapper.selectById(song.getId());
+            }
+        }
         AiAuditClient.Audit audit = aiAuditClient.audit(song.getAudioUrl(), song.getTitle(),
                 indexService.findLyric(song.getId()));
         if (audit == null) {
@@ -226,7 +245,7 @@ public class CreatorService {
     /** 把审核未通过的原因推送给音乐人（通知失败不影响提交结果） */
     private void notifyRejected(Long userId, MusicSong song, String reason, String hitWord) {
         try {
-            String content = "你的作品《" + song.getTitle() + "》未通过 AI 内容审核：" + reason
+            String content = "你的作品《" + song.getTitle() + "》未通过审核：" + reason
                     + (StringUtils.hasText(hitWord) && !reason.contains(hitWord)
                         ? "（命中敏感词：" + hitWord + "）" : "")
                     + "。请修改歌词或音频后重新提交审核。";

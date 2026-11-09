@@ -120,7 +120,7 @@ def main():
         print("== 3. 收费单曲与解锁 ==")
         r = api("POST", "/music/admin/songs", admin_token, {
             "title": "广告解锁测试曲" + marker, "artistId": 1, "genre": "测试",
-            "duration": 90, "songLevel": 3, "priceCoin": 100
+            "duration": 90, "songLevel": 3, "priceCoin": 100, "audioUrl": "/audio/local-1.mp3"
         })
         song_id = (r.get("data") or {}).get("id")
         check("创建收费单曲", r.get("code") == 200 and song_id, "songId=%s" % song_id)
@@ -172,6 +172,8 @@ def main():
             sql("DELETE FROM %s.t_ad_material WHERE id=%s;" % (DB, ad_id))
         sql("DELETE FROM %s.t_ad_view_record WHERE user_id=%s;" % (DB, uid))
         if song_id:
+            # 先走后台删除接口，连同 Redis 读模型一起清掉；再兜底删数据库残留
+            api("DELETE", "/music/admin/songs/%s" % song_id, admin_token)
             sql("DELETE FROM %s.music_song_tag WHERE song_id=%s;" % (DB, song_id))
             sql("DELETE FROM %s.music_lyric WHERE song_id=%s;" % (DB, song_id))
             sql("DELETE FROM %s.music_song_audit WHERE song_id=%s;" % (DB, song_id))

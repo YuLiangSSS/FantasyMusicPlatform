@@ -91,19 +91,21 @@ def main():
         print("== 1. 新建收费单曲 ==")
         r = api("POST", "/music/admin/songs", admin_token, {
             "title": title, "artistId": 1, "genre": "测试", "duration": 120,
-            "songLevel": 3, "priceCoin": 200
+            "songLevel": 3, "priceCoin": 200, "audioUrl": "/audio/local-1.mp3"
         })
         song_id = (r.get("data") or {}).get("id")
         check("创建收费单曲草稿", r.get("code") == 200 and song_id, "songId=%s level=%s price=%s" % (
             song_id, (r.get("data") or {}).get("songLevel"), (r.get("data") or {}).get("priceCoin")))
 
         r = api("PUT", "/music/admin/songs/%s" % song_id, admin_token, {
-            "title": title, "artistId": 1, "genre": "测试", "duration": 120, "songLevel": 3, "priceCoin": 0
+            "title": title, "artistId": 1, "genre": "测试", "duration": 120, "songLevel": 3, "priceCoin": 0,
+            "audioUrl": "/audio/local-1.mp3"
         })
         check("收费单曲不填价格被拒", r.get("code") == 400, r.get("message"))
 
         r = api("PUT", "/music/admin/songs/%s" % song_id, admin_token, {
-            "title": title, "artistId": 1, "genre": "测试", "duration": 120, "songLevel": 9
+            "title": title, "artistId": 1, "genre": "测试", "duration": 120, "songLevel": 9,
+            "audioUrl": "/audio/local-1.mp3"
         })
         check("非法级别被拒", r.get("code") == 400, r.get("message"))
 

@@ -77,6 +77,12 @@ fantasy:
   internal:
     # 校验网关身份头签名用（曲库服务不直接调用内部通知接口，但共用同一个过滤器）
     key: ${FANTASY_INTERNAL_KEY:}
+  media:
+    # 审核前音频探测：上传文件走网关，内置音频优先读前端 public 目录
+    upload-base-url: ${FANTASY_MEDIA_UPLOAD_BASE_URL:http://127.0.0.1:8080}
+    asset-base-url: ${FANTASY_MEDIA_ASSET_BASE_URL:http://127.0.0.1:5173}
+    asset-dir: ${FANTASY_MEDIA_ASSET_DIR:frontend/public}
+    timeout-ms: ${FANTASY_MEDIA_TIMEOUT_MS:5000}
   music:
     # 启动时若 Redis 中没有曲库数据则自动导入种子数据
     seed-enabled: true
