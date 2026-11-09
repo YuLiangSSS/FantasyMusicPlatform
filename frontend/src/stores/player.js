@@ -7,6 +7,8 @@ import { useToastStore } from './toast'
 
 let audioEl = null
 let sleepTimer = null
+/** 音频不可用提示节流：同一次失败只提示一次，避免 error 事件与 play() 拒绝重复弹 */
+let lastAudioErrorAt = 0
 
 export const usePlayerStore = defineStore('player', {
   state: () => ({
@@ -14,6 +16,8 @@ export const usePlayerStore = defineStore('player', {
     currentIndex: -1,
     playing: false,
     loading: false,
+    /** 当前歌曲音频无法加载（文件丢失 / 编码不支持），播放器上给出明确提示 */
+    audioFailed: false,
     currentTime: 0,
     duration: 0,
     volume: Number(localStorage.getItem('fantasy_volume') ?? 0.8),
@@ -81,9 +85,11 @@ export const usePlayerStore = defineStore('player', {
         if (Number.isFinite(audioEl.duration) && audioEl.duration > 0) {
           this.duration = audioEl.duration
         }
+        this.audioFailed = false
       })
       audioEl.addEventListener('play', () => {
         this.playing = true
+        this.audioFailed = false
       })
       audioEl.addEventListener('pause', () => {
         this.playing = false
@@ -92,7 +98,8 @@ export const usePlayerStore = defineStore('player', {
       audioEl.addEventListener('error', () => {
         this.playing = false
         this.loading = false
-        if (this.current) useToastStore().error('音频加载失败，请检查网络或稍后重试')
+        this.audioFailed = true
+        this.notifyAudioError()
       })
       return audioEl
     },
@@ -134,6 +141,7 @@ export const usePlayerStore = defineStore('player', {
       this.reportedCompletion = false
       this.previewLimit = 0
       this.previewEnded = false
+      this.audioFailed = false
       this.progressSavedAt = Date.now()
       this.loading = true
       try {
@@ -156,8 +164,13 @@ export const usePlayerStore = defineStore('player', {
         try {
           await audioEl.play()
           this.playing = true
-        } catch {
+        } catch (e) {
           this.playing = false
+          // 浏览器自动播放策略拦截不算音频损坏，不提示
+          if (e?.name !== 'NotAllowedError') {
+            this.audioFailed = true
+            this.notifyAudioError()
+          }
         }
       }
       this.loading = false
@@ -167,10 +180,23 @@ export const usePlayerStore = defineStore('player', {
       if (!this.current) return
       this.ensureAudio()
       if (audioEl.paused) {
-        audioEl.play().catch(() => {})
+        audioEl.play().catch((e) => {
+          this.playing = false
+          if (e?.name === 'NotAllowedError') return
+          this.audioFailed = true
+          this.notifyAudioError()
+        })
       } else {
         audioEl.pause()
       }
+    },
+
+    /** 音频文件不可用（丢失 / 编码不支持）时给出可操作的提示，节流 3 秒 */
+    notifyAudioError() {
+      if (Date.now() - lastAudioErrorAt < 3000) return
+      lastAudioErrorAt = Date.now()
+      const title = this.current?.title ? `《${this.current.title}》` : '当前歌曲'
+      useToastStore().error(`${title}音频文件不可用（可能已丢失或编码不支持），请重新上传或切换歌曲`, 5000)
     },
 
     pause() {

@@ -80,6 +80,9 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocumentClick))
             <div class="mini-title">
               <strong>{{ song.title }}</strong>
               <span v-if="player.loading" class="mini-loading">缓冲中</span>
+              <span v-if="player.audioFailed" class="mini-audio-error" title="服务器上找不到音频文件或编码不支持，请重新上传">
+                音频不可用
+              </span>
               <button
                 v-if="together.active"
                 class="mini-together"
@@ -294,6 +297,17 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocumentClick))
   font-size: 10px;
   color: var(--cyan);
   opacity: 0.8;
+  flex-shrink: 0;
+}
+
+.mini-audio-error {
+  padding: 1px 7px;
+  border-radius: 99px;
+  font-size: 10px;
+  font-weight: 700;
+  color: #ffb4b4;
+  background: rgba(255, 107, 107, 0.14);
+  border: 1px solid rgba(255, 107, 107, 0.3);
   flex-shrink: 0;
 }
 
