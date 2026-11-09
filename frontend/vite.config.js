@@ -73,7 +73,9 @@ export default defineConfig({
     watch: {
       // Windows 上 Vite 重载配置（改 vite.config.js / .env*）时会先写一份临时副本再监听它，
       // 这台机器上偶发 EBUSY（文件被占用）直接让 dev server 崩掉。忽略这些临时目录即可。
-      ignored: ['**/*.tmpdir/**', '**/*.tmp']
+      // public/audio 是纯静态资源（大音频复制进来时 Windows 会锁文件，监听会 EBUSY 崩溃），
+      // 不参与 HMR，忽略后仍可由 Vite 正常访问 /audio/**。
+      ignored: ['**/*.tmpdir/**', '**/*.tmp', '**/public/audio/**']
     },
     proxy: {
       '/api': {

@@ -524,9 +524,10 @@ MusicPlatform/
 
 ## 六、关于音频与图片
 
-- **原创曲库**：69 首虚构歌曲 / 21 张专辑 / 19 位音乐人，歌词为本项目原创撰写，不含任何版权内容。
+- **原创曲库**：69 首虚构歌曲 / 21 张专辑 / 19 位音乐人，歌词为本项目原创撰写，不含任何版权内容（`frontend/public/audio/team/` 下的团队共享测试曲除外，见下）。
 - **试听音频**：`scripts/generate_audio.py` 用 numpy + ffmpeg 程序化合成的 8 段 100 秒氛围音乐（无外部素材）。
 - **本地珍藏**：经项目所有者授权，从本机 `G:\Music&Video` 复制 5 首真实 MP3（`frontend/public/audio/local-*.mp3`）用于完整播放演示，仅作本地课程演示用途，请勿二次分发。
+- **团队共享测试音乐**：`frontend/public/audio/team/` 中的测试音频随 Git 分发（不依赖 `uploads/`）。拉取后执行 `python scripts\seed_shared_music.py` 会把共享曲按歌名幂等导入曲库并发布；已存在同名歌曲会跳过，不修改任何已有数据。该目录中的真实歌曲仅用于本地课程演示，请勿二次分发。
 - **封面 / 头像**：`scripts/generate_covers.py`、`scripts/generate_avatars.py` 生成的纯 SVG 几何星空图，无版权风险。
 
 ## 七、已知限制 / 后续计划
@@ -553,6 +554,7 @@ MusicPlatform/
 | `scripts/smoke_test_wallet_hardening.py` | 钱包安全边界：充值方式必填、金额上下限、提现渠道（10 项） |
 | `scripts/seed_vip_accounts.py` | 创建 VIP / 内测 / 歌手演示账号，把 `fantasy` 复位为普通账号，并写入论坛演示乐评 |
 | `scripts/seed_demo_data.py` | 生成演示账号与歌单数据 |
+| `scripts/seed_shared_music.py` | 把 `frontend/public/audio/team/` 的团队共享测试曲幂等导入曲库并发布 |
 | `scripts/generate_catalog.py` | 生成曲库种子 JSON |
 | `scripts/generate_covers.py` / `generate_avatars.py` / `generate_audio.py` | 生成封面、头像、试听音频 |
 | `scripts/update_excel_vip_forum_import.py` | 同步本轮功能到需求 Excel（已解决 + 整行标红 + 补录 Story/Task） |
