@@ -25,6 +25,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -572,12 +573,19 @@ public class ListenRoomService {
             }
         }
         List<Map<String, Object>> list = new ArrayList<>();
+        // 一轮事件里同一个人可能出现多次，用户信息查一次就够
+        Map<Long, User> userCache = new HashMap<>();
         for (ListenRoomEvent row : ordered) {
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("id", row.getId());
             item.put("action", row.getAction());
             item.put("userId", row.getUserId());
-            item.put("nickname", row.getUserId() == null ? null : displayName(row.getUserId()));
+            User sender = row.getUserId() == null ? null
+                    : userCache.computeIfAbsent(row.getUserId(), userMapper::selectById);
+            item.put("nickname", sender == null ? (row.getUserId() == null ? null : displayName(row.getUserId()))
+                    : nicknameOf(sender));
+            item.put("vip", isVipActive(sender));
+            item.put("vipType", sender == null ? null : sender.getVipType());
             item.put("detail", row.getDetail());
             item.put("createTime", row.getCreateTime() == null ? null
                     : row.getCreateTime().format(TIME_FMT));
@@ -633,10 +641,25 @@ public class ListenRoomService {
         data.put("id", event.getId());
         data.put("action", ListenRoomEvent.ACTION_DANMAKU);
         data.put("userId", userId);
-        data.put("nickname", displayName(userId));
+        User sender = userMapper.selectById(userId);
+        data.put("nickname", sender == null ? displayName(userId) : nicknameOf(sender));
+        data.put("vip", isVipActive(sender));
+        data.put("vipType", sender == null ? null : sender.getVipType());
         data.put("detail", content);
         data.put("createTime", event.getCreateTime().format(TIME_FMT));
         return data;
+    }
+
+    /** 会员是否在有效期内（弹幕 / 房间动态据此给对方加金色边框，普通用户是白色） */
+    private boolean isVipActive(User user) {
+        if (user == null || !StringUtils.hasText(user.getVipType())) {
+            return false;
+        }
+        String type = user.getVipType();
+        if ("NORMAL".equalsIgnoreCase(type) || "NONE".equalsIgnoreCase(type)) {
+            return false;
+        }
+        return user.getVipExpireTime() != null && user.getVipExpireTime().isAfter(LocalDateTime.now());
     }
 
     private void insertEvent(Long roomId, Long userId, String action, String detail) {

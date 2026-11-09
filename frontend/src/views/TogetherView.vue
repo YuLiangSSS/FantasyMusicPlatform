@@ -115,6 +115,8 @@ function pushDanmaku(item, delay = 0) {
     key: 'd' + ++danmakuSeq,
     id: item.id,
     text: item.nickname ? `${item.nickname}：${item.detail}` : item.detail,
+    /** 会员弹幕有专属颜色和金色边框（后端按有效期判定 vip） */
+    vip: !!item.vip,
     top: 6 + Math.random() * 64,
     duration,
     delay
@@ -538,8 +540,11 @@ onMounted(async () => {
                   v-for="item in floatingDanmaku"
                   :key="item.key"
                   class="tg-danmaku"
+                  :class="{ vip: item.vip }"
                   :style="{ top: item.top + '%', animationDuration: item.duration + 's', animationDelay: item.delay + 's' }"
-                >{{ item.text }}</span>
+                >
+                  <span v-if="item.vip" class="tg-danmaku-vip-tag">VIP</span>{{ item.text }}
+                </span>
               </div>
             </div>
             <form class="tg-danmaku-form" @submit.prevent="submitDanmaku">
@@ -629,9 +634,12 @@ onMounted(async () => {
             <em>好友进入会有提示</em>
           </header>
           <ul v-if="recentEvents.length" class="tg-event-list">
-            <li v-for="e in recentEvents" :key="e.id" class="tg-event">
-              <AppIcon :name="e.action === 'JOIN' ? 'user' : e.action === 'SONG' ? 'music' : 'bell'" :size="13" />
-              <span>{{ e.detail }}</span>
+            <li v-for="e in recentEvents" :key="e.id" class="tg-event" :class="{ vip: e.action === 'DANMAKU' && e.vip }">
+              <AppIcon :name="e.action === 'JOIN' ? 'user' : e.action === 'SONG' ? 'music' : e.action === 'DANMAKU' ? 'bell' : 'bell'" :size="13" />
+              <span>
+                <template v-if="e.action === 'DANMAKU' && e.vip"><em class="tg-event-vip">VIP</em></template>
+                {{ e.detail }}
+              </span>
               <em>{{ (e.createTime || '').slice(11, 16) }}</em>
             </li>
           </ul>
@@ -741,6 +749,32 @@ onMounted(async () => {
   color: #fff; padding: 3px 10px; border-radius: 999px;
   background: rgba(10, 12, 24, 0.55); border: 1px solid rgba(240, 200, 120, 0.35);
   animation-name: tg-danmaku-move; animation-timing-function: linear; animation-fill-mode: forwards;
+}
+/* 会员专属：金色渐变字 + 金色描边 + 外发光，普通用户仍是白字细边 */
+.tg-danmaku.vip {
+  color: #ffe9b0;
+  font-weight: 600;
+  border: 1px solid transparent;
+  background:
+    linear-gradient(90deg, rgba(28, 21, 8, 0.9), rgba(48, 34, 10, 0.85)) padding-box,
+    linear-gradient(90deg, #ffe08a, #f0b23c, #ffd479) border-box;
+  box-shadow: 0 0 14px rgba(240, 178, 60, 0.45), inset 0 0 12px rgba(255, 210, 110, 0.18);
+  text-shadow: 0 0 10px rgba(255, 200, 90, 0.55);
+}
+.tg-danmaku-vip-tag {
+  display: inline-block; margin-right: 5px; padding: 0 5px; border-radius: 5px;
+  font-size: 10px; font-weight: 800; letter-spacing: 0.04em;
+  color: #2a1c05;
+  background: linear-gradient(135deg, #ffe9a8, #f0b23c);
+  box-shadow: 0 1px 6px rgba(240, 178, 60, 0.5);
+  vertical-align: 1px;
+}
+/* 房间动态里的会员弹幕也标金 */
+.tg-event.vip span { color: #ffe9b0; }
+.tg-event-vip {
+  display: inline-block; margin-right: 4px; padding: 0 4px; border-radius: 4px;
+  font-style: normal; font-size: 9px; font-weight: 800; color: #2a1c05;
+  background: linear-gradient(135deg, #ffe9a8, #f0b23c);
 }
 @keyframes tg-danmaku-move {
   from { transform: translateX(0); }
