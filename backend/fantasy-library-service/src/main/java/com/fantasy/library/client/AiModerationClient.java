@@ -49,8 +49,9 @@ public class AiModerationClient {
     public AiModerationClient(ObjectMapper objectMapper) {
         this.objectMapper = objectMapper;
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(Duration.ofMillis(600));
-        factory.setReadTimeout(Duration.ofMillis(1800));
+        factory.setConnectTimeout(Duration.ofMillis(500));
+        // 模型正常 1~2.5 秒出结论；给 3.5 秒余量，超时才降级放行
+        factory.setReadTimeout(Duration.ofMillis(3500));
         this.restClient = RestClient.builder().requestFactory(factory).build();
     }
 

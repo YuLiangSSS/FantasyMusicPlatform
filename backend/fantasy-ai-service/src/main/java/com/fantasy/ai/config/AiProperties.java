@@ -33,6 +33,12 @@ public class AiProperties {
 
     private double temperature = 0D;
 
+    /**
+     * 是否开启模型「深度思考」。豆包 Seed 系列默认开启，实测审核场景下
+     * 关闭后延迟从 4~8 秒降到 1~2 秒，判定结果一致，所以默认关闭。
+     */
+    private boolean thinkingEnabled = false;
+
     private Moderation moderation = new Moderation();
 
     @Data

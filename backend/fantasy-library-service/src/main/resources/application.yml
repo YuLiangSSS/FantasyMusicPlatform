@@ -91,8 +91,8 @@ fantasy:
     moderation:
       # AI 语义复核（评论发布时的第二道内容安全防线）；关掉后完全走敏感词库
       enabled: true
-      # ASYNC=异步复核（默认，发布零等待，命中违规只记日志）；SYNC=同步拦截（发布要多等 1~4 秒）
-      mode: ${AI_MODERATION_MODE:ASYNC}
+      # SYNC=同步拦截（默认，违规直接发不出去，发布多等 1~2 秒；命中缓存仅 35ms）；ASYNC=异步只记日志
+      mode: ${AI_MODERATION_MODE:SYNC}
       # AI 服务地址（Nacos 模式下也可换成固定内网地址）
       url: ${AI_MODERATION_URL:http://127.0.0.1:8084/api/ai/moderate}
 

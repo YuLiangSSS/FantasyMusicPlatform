@@ -93,6 +93,8 @@ public class ArkClient {
         payload.put("temperature", properties.getTemperature());
         payload.put("max_tokens", properties.getMaxTokens());
         payload.put("response_format", Map.of("type", "json_object"));
+        // 豆包 Seed 系列默认开启「深度思考」，审核场景关闭后快 3~4 倍且判定一致
+        payload.put("thinking", Map.of("type", properties.isThinkingEnabled() ? "enabled" : "disabled"));
 
         long start = System.currentTimeMillis();
         String body = restClient.post()

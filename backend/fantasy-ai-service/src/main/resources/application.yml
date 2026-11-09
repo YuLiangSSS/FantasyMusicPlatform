@@ -56,6 +56,8 @@ fantasy:
     timeout-seconds: 20
     max-tokens: 300
     temperature: 0
+    # 豆包 Seed 系列默认开「深度思考」，实测审核场景关闭后 1~2 秒且判定一致
+    thinking-enabled: ${AI_THINKING_ENABLED:false}
     moderation:
       enabled: true
       # 相同文本 24 小时内直接复用判定结果，省钱
