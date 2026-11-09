@@ -65,6 +65,23 @@ fantasy:
       # 单用户每日 AI 复核次数
       daily-quota: 200
       max-input-chars: 1500
+    # 音频文件访问入口：AI 服务按 /uploads/... 下载上传的音频做语音识别（默认本机网关）
+    media-base-url: ${AI_MEDIA_BASE_URL:http://127.0.0.1:8080}
+    # library-service：复用全站敏感词库做「常见违规词」扫描
+    library-base-url: ${AI_LIBRARY_BASE_URL:http://127.0.0.1:8083}
+    # 语音识别（OpenAI Whisper 兼容 /audio/transcriptions）；未配置时只审核标题/歌词文本
+    stt:
+      enabled: ${AI_STT_ENABLED:false}
+      base-url: ${AI_STT_BASE_URL:}
+      api-key: ${AI_STT_API_KEY:}
+      model: ${AI_STT_MODEL:whisper-1}
+      timeout-seconds: 90
+      max-audio-mb: 100
+    lyrics:
+      # 单用户每日歌词生成次数
+      daily-quota: 100
+      max-tokens: 1200
+      temperature: 0.8
 
 logging:
   level:

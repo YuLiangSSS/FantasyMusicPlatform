@@ -80,6 +80,11 @@ public class ArkClient {
 
     /** 调用对话补全；失败抛异常由上层决定降级策略 */
     public ChatResult chat(String systemPrompt, String userPrompt) {
+        return chat(systemPrompt, userPrompt, properties.getMaxTokens(), properties.getTemperature());
+    }
+
+    /** 可分别指定 token 上限与温度的对话补全（生成歌词比内容审核长，token/温度更高） */
+    public ChatResult chat(String systemPrompt, String userPrompt, int maxTokens, double temperature) {
         String key = apiKey();
         if (!StringUtils.hasText(key)) {
             throw new IllegalStateException("AI 密钥未配置");
@@ -90,8 +95,8 @@ public class ArkClient {
         messages.add(Map.of("role", "system", "content", systemPrompt));
         messages.add(Map.of("role", "user", "content", userPrompt));
         payload.put("messages", messages);
-        payload.put("temperature", properties.getTemperature());
-        payload.put("max_tokens", properties.getMaxTokens());
+        payload.put("temperature", temperature);
+        payload.put("max_tokens", maxTokens);
         payload.put("response_format", Map.of("type", "json_object"));
         // 豆包 Seed 系列默认开启「深度思考」，审核场景关闭后快 3~4 倍且判定一致
         payload.put("thinking", Map.of("type", properties.isThinkingEnabled() ? "enabled" : "disabled"));

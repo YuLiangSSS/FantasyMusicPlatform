@@ -70,6 +70,10 @@ management:
 fantasy:
   jwt:
     secret: ${FANTASY_JWT_SECRET:}
+  ai:
+    # ai-service 内部审核地址（提交作品时复核音频/歌词；不可用时自动放行）
+    service-url: ${FANTASY_AI_SERVICE_URL:http://127.0.0.1:8084}
+
   internal:
     # 校验网关身份头签名用（曲库服务不直接调用内部通知接口，但共用同一个过滤器）
     key: ${FANTASY_INTERNAL_KEY:}

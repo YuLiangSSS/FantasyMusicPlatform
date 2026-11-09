@@ -16,6 +16,8 @@ spring:
               - uri: http://127.0.0.1:8082
             fantasy-library-service:
               - uri: http://127.0.0.1:8083
+            fantasy-ai-service:
+              - uri: http://127.0.0.1:8084
 
 logging:
   level:

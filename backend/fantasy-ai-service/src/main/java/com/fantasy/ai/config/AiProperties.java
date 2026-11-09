@@ -41,6 +41,18 @@ public class AiProperties {
 
     private Moderation moderation = new Moderation();
 
+    /** 音频文件访问入口（默认本机网关；AI 服务按 audioUrl 下载上传的音频做语音识别） */
+    private String mediaBaseUrl = "http://127.0.0.1:8080";
+
+    /** library-service 地址：复用敏感词库做「常见违规词」扫描 */
+    private String libraryBaseUrl = "http://127.0.0.1:8083";
+
+    /** 语音识别（STT，OpenAI Whisper 兼容接口）：用于把上传的音频转成文字再审核 */
+    private Stt stt = new Stt();
+
+    /** 歌词生成 */
+    private Lyrics lyrics = new Lyrics();
+
     @Data
     public static class Moderation {
         /** 是否启用评论/动态的 AI 语义复核 */
@@ -51,5 +63,28 @@ public class AiProperties {
         private int dailyQuota = 200;
         /** 超长文本截断，避免烧 token */
         private int maxInputChars = 1500;
+    }
+
+    @Data
+    public static class Stt {
+        /** 未配置密钥时跳过语音识别，只审核标题/歌词文本 */
+        private boolean enabled = false;
+        /** OpenAI 兼容地址，例如 https://api.openai.com/v1（会请求 {base-url}/audio/transcriptions） */
+        private String baseUrl = "";
+        /** 留空时复用主模型 api-key */
+        private String apiKey = "";
+        private String model = "whisper-1";
+        private int timeoutSeconds = 90;
+        /** 允许下载的音频上限（MB），与上传上限保持一致 */
+        private int maxAudioMb = 100;
+    }
+
+    @Data
+    public static class Lyrics {
+        /** 单用户每日生成次数上限 */
+        private int dailyQuota = 100;
+        /** 生成歌词的 token 上限（歌词比审核长很多） */
+        private int maxTokens = 1200;
+        private double temperature = 0.8D;
     }
 }

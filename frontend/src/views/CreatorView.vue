@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import { creatorApi } from '@/api/creator'
+import { aiApi } from '@/api/ai'
 import { incomeApi } from '@/api/income'
 import { momentApi, promotionApi } from '@/api/moments'
 import { useToastStore } from '@/stores/toast'
@@ -84,11 +85,17 @@ const songForm = reactive({
   duration: 120,
   audioUrl: '',
   coverUrl: '',
+  /** 歌词（LRC 文本，可由 AI 生成或手动填写） */
+  lyric: '',
   releaseDate: '',
   /** 曲目级别：0 免费 / 1 会员 / 2 超级会员 / 3 收费单曲（SRS song_level） */
   songLevel: 0,
   /** 收费单曲价格（星币） */
-  priceCoin: 0
+  priceCoin: 0,
+  /** AI 音频审核结果（null 表示还没审） */
+  aiReview: null,
+  aiReviewing: false,
+  lyricLoading: false
 })
 const songError = ref('')
 /** 新歌音频 / 封面：本地上传，选中文件后立刻上传，表单里只留返回的 URL */
@@ -176,9 +183,82 @@ function clearSongFile(kind) {
   if (kind === 'audio') {
     songForm.audioUrl = ''
     songFiles.audio = ''
+    // 换掉音频后旧的审核结论不再适用
+    songForm.aiReview = null
   } else {
     songForm.coverUrl = ''
     songFiles.cover = ''
+  }
+}
+
+/** AI 审核结果里 level/source 的中文展示 */
+const aiLevelText = computed(() => {
+  const level = songForm.aiReview?.level
+  return { SAFE: '未发现违规', SUSPECT: '需人工复核', VIOLATION: '违规', SKIPPED: '已跳过' }[level] || level || ''
+})
+const aiSourceText = computed(() => {
+  const source = songForm.aiReview?.source
+  return { STT: '音频转写文本', TITLE_LYRIC: '标题与歌词', SENSITIVE: '违规词库', NONE: '无可用文本' }[source] || source || ''
+})
+
+/** AI 生成歌词（LRC）：未配置大模型时后端会返回模板兜底 */
+async function generateLyrics() {
+  if (!songForm.title.trim()) {
+    songError.value = '请先填写歌名，AI 需要歌名才能写词'
+    return
+  }
+  if (songForm.lyricLoading) return
+  songError.value = ''
+  songForm.lyricLoading = true
+  try {
+    const data = await aiApi.generateLyrics({
+      title: songForm.title.trim(),
+      genre: songForm.genre.trim(),
+      mood: '',
+      duration: Number(songForm.duration) || 0
+    })
+    songForm.lyric = data?.lyrics || ''
+    if (data?.fallback) {
+      toast.info('未配置大模型，已用模板生成歌词，可手动修改')
+    } else {
+      toast.success(`歌词已生成（${data?.model || 'AI'}），可继续修改`)
+    }
+  } catch (e) {
+    songError.value = e.message || '歌词生成失败，请稍后再试'
+  } finally {
+    songForm.lyricLoading = false
+  }
+}
+
+/** AI 审核音频：违规词库 +（可选）语音识别 + 大模型语义复核 */
+async function reviewAudio() {
+  if (!songForm.audioUrl) {
+    songError.value = '请先上传歌曲音频'
+    return
+  }
+  if (songForm.aiReviewing) return
+  songError.value = ''
+  songForm.aiReviewing = true
+  try {
+    const data = await aiApi.moderateAudio({
+      audioUrl: songForm.audioUrl,
+      title: songForm.title.trim(),
+      lyric: songForm.lyric
+    })
+    songForm.aiReview = data
+    if (data?.level === 'VIOLATION') {
+      songError.value = `AI 审核未通过：${data.reason || '内容违规，请修改后重试'}`
+    } else if (data?.level === 'SUSPECT') {
+      toast.info(`AI 认为内容需人工复核：${data.reason || '请确认歌词内容'}（仍可提交，平台会复核）`)
+    } else if (data?.level === 'SAFE') {
+      toast.success('AI 审核通过，未发现违规内容')
+    } else {
+      toast.info(`AI 审核已跳过：${data?.reason || '未配置模型/语音识别'}`)
+    }
+  } catch (e) {
+    songError.value = e.message || 'AI 审核失败，请稍后再试'
+  } finally {
+    songForm.aiReviewing = false
   }
 }
 
@@ -460,6 +540,10 @@ async function createSong() {
     songError.value = '请填写歌名'
     return
   }
+  if (songForm.aiReview?.level === 'VIOLATION') {
+    songError.value = 'AI 审核判定内容违规，请修改歌词或更换音频后再提交'
+    return
+  }
   if (Number(songForm.songLevel) === 3 && Number(songForm.priceCoin) <= 0) {
     songError.value = '收费单曲必须设置大于 0 的价格（星币）'
     return
@@ -472,6 +556,7 @@ async function createSong() {
       duration: Number(songForm.duration) || 0,
       audioUrl: songForm.audioUrl.trim() || null,
       coverUrl: songForm.coverUrl.trim() || null,
+      lyric: songForm.lyric.trim() || null,
       releaseDate: songForm.releaseDate || null,
       songLevel: Number(songForm.songLevel) || 0,
       priceCoin: Number(songForm.songLevel) === 3 ? Number(songForm.priceCoin) || 0 : 0
@@ -1020,6 +1105,15 @@ onMounted(load)
                 <button type="button" class="btn btn-ghost btn-xs" :disabled="songUploading.audio" @click="pickSongFile('audio')">
                   {{ songUploading.audio ? '上传中…' : (songForm.audioUrl ? '重新上传' : '上传音频') }}
                 </button>
+                <button
+                  v-if="songForm.audioUrl"
+                  type="button"
+                  class="btn btn-ghost btn-xs"
+                  :disabled="songForm.aiReviewing"
+                  @click="reviewAudio"
+                >
+                  {{ songForm.aiReviewing ? '审核中…' : 'AI 审核音频' }}
+                </button>
                 <button v-if="songForm.audioUrl" type="button" class="btn btn-ghost btn-xs" @click="clearSongFile('audio')">移除</button>
               </div>
               <span class="upload-hint">
@@ -1028,6 +1122,31 @@ onMounted(load)
             </div>
             <input ref="songAudioInput" class="upload-input" type="file" accept="audio/*,video/mp4,video/webm,.mp3,.mp4,.m4a,.aac,.ogg,.oga,.opus,.wav,.flac,.webm,.aiff,.aif" @change="onSongAudioPicked" />
           </div>
+          <div v-if="songForm.aiReview" class="ai-review" :class="'level-' + String(songForm.aiReview.level || '').toLowerCase()">
+            <span class="ai-review-badge">{{ aiLevelText }}</span>
+            <span class="ai-review-text">{{ songForm.aiReview.reason || 'AI 审核完成' }}</span>
+            <span class="ai-review-meta">依据：{{ aiSourceText }} · {{ songForm.aiReview.checkedChars || 0 }} 字 · {{ songForm.aiReview.latencyMs || 0 }}ms</span>
+            <details v-if="songForm.aiReview.transcript" class="ai-review-transcript">
+              <summary>查看语音识别文本</summary>
+              <p>{{ songForm.aiReview.transcript }}</p>
+            </details>
+          </div>
+        </div>
+        <div class="field full">
+          <div class="lyric-head">
+            <label class="field-label">歌词（LRC，可留空）</label>
+            <button type="button" class="btn btn-ghost btn-xs" :disabled="songForm.lyricLoading" @click="generateLyrics">
+              {{ songForm.lyricLoading ? '生成中…' : 'AI 生成歌词' }}
+            </button>
+          </div>
+          <textarea
+            v-model="songForm.lyric"
+            class="input textarea lyric-input"
+            rows="7"
+            maxlength="6000"
+            placeholder="点右上角「AI 生成歌词」，或粘贴自己的 LRC 歌词（[mm:ss.xx]歌词）"
+          />
+          <span class="upload-hint">歌词会随歌曲保存，玩家播放时可滚动显示</span>
         </div>
         <div class="field full">
           <label class="field-label">歌曲封面</label>
@@ -1052,7 +1171,7 @@ onMounted(load)
       <p v-if="songError" class="form-error">{{ songError }}</p>
       <template #footer>
         <button class="btn btn-ghost btn-sm" @click="songForm.open = false">取消</button>
-        <button class="btn btn-primary btn-sm" :disabled="songForm.saving || songUploading.audio || songUploading.cover" @click="createSong">
+        <button class="btn btn-primary btn-sm" :disabled="songForm.saving || songUploading.audio || songUploading.cover || songForm.lyricLoading || songForm.aiReviewing" @click="createSong">
           {{ songForm.saving ? '创建中…' : '创建草稿' }}
         </button>
       </template>
@@ -1765,6 +1884,91 @@ onMounted(load)
   border: 1px dashed var(--line-soft);
 }
 
+.lyric-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.lyric-input {
+  height: auto;
+  padding: 12px 16px;
+  line-height: 1.7;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+  resize: vertical;
+}
+
+.ai-review {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.04);
+  font-size: 12.5px;
+}
+
+.ai-review-badge {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-weight: 600;
+  color: #04121a;
+  background: var(--green);
+}
+
+.ai-review-text {
+  color: var(--text-dim);
+}
+
+.ai-review-meta {
+  margin-left: auto;
+  color: var(--text-faint);
+  font-size: 11.5px;
+}
+
+.ai-review.level-suspect .ai-review-badge {
+  background: #fbbf24;
+}
+
+.ai-review.level-violation {
+  border-color: rgba(248, 113, 113, 0.55);
+  background: rgba(248, 113, 113, 0.08);
+}
+
+.ai-review.level-violation .ai-review-badge {
+  background: #f87171;
+  color: #1a0505;
+}
+
+.ai-review.level-skipped .ai-review-badge {
+  background: rgba(255, 255, 255, 0.22);
+  color: var(--text);
+}
+
+.ai-review-transcript {
+  width: 100%;
+  color: var(--text-faint);
+  font-size: 12px;
+}
+
+.ai-review-transcript summary {
+  cursor: pointer;
+}
+
+.ai-review-transcript p {
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.25);
+  white-space: pre-wrap;
+  line-height: 1.6;
+}
 .upload-meta {
   display: flex;
   flex-direction: column;
