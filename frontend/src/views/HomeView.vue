@@ -472,7 +472,7 @@ onBeforeUnmount(() => {
             <h2 class="section-title">音乐人</h2>
             <p class="section-sub">把他们装进耳机，也装进整个夜晚</p>
           </div>
-          <router-link to="/search?keyword=星" class="more-link">
+          <router-link to="/artists" class="more-link">
             全部音乐人 <AppIcon name="arrow-right" :size="14" />
           </router-link>
         </div>

@@ -206,7 +206,7 @@ onBeforeUnmount(() => {
         <router-link to="/" class="nav-link" :class="{ active: route.name === 'home' }">发现音乐</router-link>
         <router-link to="/library" class="nav-link" :class="{ active: route.name === 'library' }">我的音乐</router-link>
         <router-link to="/forum" class="nav-link" :class="{ active: ['forum', 'song-forum'].includes(route.name) }">歌曲论坛</router-link>
-        <router-link to="/artist/1" class="nav-link" :class="{ active: route.name === 'artist' }">音乐人</router-link>
+        <router-link to="/artists" class="nav-link" :class="{ active: ['artist', 'artists'].includes(route.name) }">音乐人</router-link>
       </nav>
 
       <div ref="searchRef" class="search" :class="{ focused: showPanel }">
