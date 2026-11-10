@@ -241,8 +241,15 @@ public class AlipayPayService {
             String body = post(cfg.getGateway(), params);
             JsonNode root = MAPPER.readTree(body).path("alipay_trade_query_response");
             if (!"10000".equals(root.path("code").asText())) {
-                // 40004 = 交易不存在（用户还没扫码）
-                return "UNKNOWN".equals(root.path("sub_code").asText()) ? "CLOSED" : "UNKNOWN";
+                String subCode = root.path("sub_code").asText("");
+                // 40004 / ACQ.TRADE_NOT_EXIST：用户还没扫码付款，交易在支付宝侧还没建起来 ——
+                // 这属于「等待付款」，不能当已关闭（否则会被对账任务误取消）。
+                if ("40004".equals(root.path("code").asText()) || subCode.contains("TRADE_NOT_EXIST")) {
+                    return "WAIT_BUYER_PAY";
+                }
+                log.warn("[支付宝] 查单失败 orderNo={} code={} subCode={}", orderNo,
+                        root.path("code").asText(), subCode);
+                return "UNKNOWN";
             }
             return root.path("trade_status").asText("UNKNOWN");
         } catch (Exception e) {

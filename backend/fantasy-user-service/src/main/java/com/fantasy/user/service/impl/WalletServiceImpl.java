@@ -145,6 +145,13 @@ public class WalletServiceImpl implements WalletService {
         result.put("coins", order.getCoins());
         result.put("amount", order.getAmount());
 
+        // 把渠道落库：待支付单也要知道走的是哪个通道，否则前端轮询/定时对账无法按渠道查单补单
+        CoinOrder channelUpdate = new CoinOrder();
+        channelUpdate.setId(order.getId());
+        channelUpdate.setChannel(channel);
+        coinOrderMapper.updateById(channelUpdate);
+        order.setChannel(channel);
+
         if (METHOD_MOCK.equals(channel)) {
             // 演示通道：直接到账
             settleRechargeInternal(order, null, METHOD_MOCK);
@@ -231,6 +238,21 @@ public class WalletServiceImpl implements WalletService {
         data.put("coins", order.getCoins());
         if (!STATUS_PENDING.equals(order.getStatus())) {
             data.put("balance", balance(userId));
+            return data;
+        }
+        // 按订单渠道查单补单：微信查 APIv3、支付宝查 trade.query，付完钱立刻入账
+        String payChannel = StringUtils.hasText(order.getChannel()) ? order.getChannel() : METHOD_WXPAY;
+        if (METHOD_ALIPAY.equals(payChannel) && alipayPayService.isEnabled()) {
+            String tradeState = alipayPayService.queryTradeState(order.getOrderNo());
+            data.put("tradeState", tradeState);
+            if ("TRADE_SUCCESS".equals(tradeState) || "TRADE_FINISHED".equals(tradeState)) {
+                if (settleRecharge(order.getOrderNo(), null, order.getAmount(), METHOD_ALIPAY)) {
+                    CoinOrder latest = coinOrderMapper.selectById(orderId);
+                    data.put("status", latest == null ? STATUS_PAID : latest.getStatus());
+                    data.put("balance", balance(userId));
+                    log.info("[星币充值补单] 支付宝轮询查到已支付并完成入账 orderNo={}", order.getOrderNo());
+                }
+            }
             return data;
         }
         if (!wxpayPayService.isEnabled()) {
