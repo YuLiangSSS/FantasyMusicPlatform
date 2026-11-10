@@ -48,9 +48,6 @@ const withdrawChannel = ref('ALIPAY')
 const walletBusy = ref(false)
 const rechargeQr = ref({ text: '', yuan: 0, payUrl: '', channel: '' })
 const qrCanvas = ref(null)
-/** 支付宝沙箱：真实 App 扫码会提示「支付超时」，需要沙箱买家账号在浏览器付款 */
-const isAlipaySandbox = computed(() => rechargeQr.value.channel === 'ALIPAY'
-  && String(rechargeQr.value.payUrl || '').includes('alipaydev'))
 const walletYuan = computed(() => (Number(wallet.value.balance || 0) / 100).toFixed(2))
 
 async function loadWallet() {
@@ -663,22 +660,13 @@ onMounted(async () => {
                   {{ rechargeQr.channel === 'WXPAY' ? '用微信扫码支付' : '用支付宝扫码支付' }}
                   ¥{{ rechargeQr.yuan.toFixed(2) }}
                 </strong>
-                <p v-if="rechargeQr.channel === 'WXPAY'">
-                  付完星币自动到账；用手机微信扫一扫，电脑端不能直接付款。
-                </p>
-                <p v-else-if="isAlipaySandbox">沙箱订单，请在电脑上用沙箱买家账号付款。</p>
-                <p v-else>付完星币自动到账；不方便扫码可以点下面的链接在电脑上打开收银台。</p>
-                <a v-if="rechargeQr.payUrl" :href="rechargeQr.payUrl" target="_blank" rel="noopener">
-                  {{ isAlipaySandbox ? '用沙箱买家账号打开收银台付款' : '在电脑上打开收银台' }}
-                </a>
+                <p>{{ rechargeQr.channel === 'WXPAY'
+                  ? '付完星币自动到账；用手机微信扫一扫，电脑端不能直接付款。'
+                  : '付完星币自动到账；不方便扫码可以点下面的链接在电脑上打开收银台。' }}</p>
+                <a v-if="rechargeQr.payUrl" :href="rechargeQr.payUrl" target="_blank" rel="noopener">在电脑上打开收银台</a>
               </div>
             </div>
-            <!-- 沙箱提示单独占一行，避免挤在二维码右侧把句子拆得七零八落 -->
-            <p v-if="rechargeQr.text && isAlipaySandbox" class="wallet-qr-sandbox">
-              当前是<strong>支付宝沙箱环境</strong>：用真实支付宝 App 扫这个码会提示「支付超时」。
-              请到支付宝开放平台的<strong>沙箱控制台 → 沙箱账号</strong>拿到买家账号，在电脑上打开收银台登录付款；
-              想演示真实支付可以改用「微信」充值。
-            </p>            <div class="wallet-row">
+            <div class="wallet-row">
               <label for="wallet-recharge-yuan">充值</label>
               <input id="wallet-recharge-yuan" name="rechargeYuan" v-model.number="rechargeYuan" type="number" min="0.01" step="1" class="wallet-input" />
               <span class="wallet-unit">元（={{ Math.round((Number(rechargeYuan) || 0) * 100) }} 星币）</span>
@@ -1533,9 +1521,4 @@ select.input {
 .wallet-qr-side strong { display: block; margin-bottom: 6px; }
 .wallet-qr-side p { font-size: 12px; opacity: 0.7; margin: 0 0 8px; }
 .wallet-qr-side a { font-size: 13px; color: #f0c878; }
-.wallet-qr-sandbox {
-  font-size: 12px; line-height: 1.7; color: #ffd479; margin: 0 0 12px; padding: 10px 12px;
-  border-radius: 10px; border: 1px solid rgba(240, 178, 60, 0.35); background: rgba(240, 178, 60, 0.08);
-}
-.wallet-qr-sandbox strong { color: #ffe9b0; }
 </style>
