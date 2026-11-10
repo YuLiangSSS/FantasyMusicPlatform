@@ -46,7 +46,7 @@ const rechargeYuan = ref(6)
 const withdrawCoins = ref(600)
 const withdrawChannel = ref('ALIPAY')
 const walletBusy = ref(false)
-const rechargeQr = ref({ text: '', yuan: 0, payUrl: '', channel: '' })
+const rechargeQr = ref({ text: '', yuan: 0, payUrl: '', channel: '', orderId: null })
 const qrCanvas = ref(null)
 const isSandboxAlipay = computed(() => rechargeQr.value.channel === 'ALIPAY'
   && (String(rechargeQr.value.text || '').includes('alipaydev') || String(rechargeQr.value.payUrl || '').includes('alipaydev')))
@@ -115,21 +115,63 @@ async function doRecharge(method) {
       return
     }
     if (result?.qrCode) {
-      rechargeQr.value = {
-        text: result.qrCode,
-        yuan,
-        payUrl: result.payUrl || '',
-        channel: result.payMethod || method
-      }
-      await nextTick()
-      await drawQr(result.qrCode)
-      toast.success(result.payMethod === 'WXPAY' ? '二维码已生成，用微信扫码支付' : '二维码已生成，用支付宝 App 扫码支付')
-      await waitRechargeArrived(coins, result.orderId)
+      await presentPayment(result, yuan, method)
       return
     }
     toast.error('未拿到支付地址，请稍后重试')
   } catch (e) {
     toast.error(e.message || '充值失败')
+  } finally {
+    walletBusy.value = false
+  }
+}
+
+/** 展示支付方式（二维码 / 沙箱收银台按钮），并开始轮询订单状态 */
+async function presentPayment(result, yuan, method) {
+  rechargeQr.value = {
+    text: result.qrCode,
+    yuan,
+    payUrl: result.payUrl || '',
+    channel: result.payMethod || method,
+    orderId: result.orderId
+  }
+  await nextTick()
+  await drawQr(result.qrCode)
+  toast.success(result.payMethod === 'WXPAY' ? '二维码已生成，用微信扫码支付' : '支付页面已生成')
+  await waitRechargeArrived(Math.round(yuan * 100), result.orderId)
+}
+
+/** 继续支付一笔待支付订单（重新签发支付链接/二维码） */
+async function resumePayment(order) {
+  if (walletBusy.value) return
+  const method = order.channel || 'ALIPAY'
+  walletBusy.value = true
+  try {
+    const result = await walletApi.payRecharge(order.id, method)
+    if (!result?.qrCode) {
+      toast.error('订单已失效，请重新充值')
+      await loadWallet()
+      return
+    }
+    await presentPayment(result, Number(order.amount || 0), method)
+  } catch (e) {
+    toast.error(e.message || '继续支付失败')
+  } finally {
+    walletBusy.value = false
+  }
+}
+
+/** 取消一笔待支付订单 */
+async function cancelOrder(order) {
+  if (walletBusy.value) return
+  walletBusy.value = true
+  try {
+    await walletApi.cancelRecharge(order.id)
+    toast.success('订单已取消')
+    if (rechargeQr.value.orderId === order.id) rechargeQr.value = { text: '', yuan: 0, payUrl: '', channel: '', orderId: null }
+    await loadWallet()
+  } catch (e) {
+    toast.error(e.message || '取消失败')
   } finally {
     walletBusy.value = false
   }
@@ -177,7 +219,7 @@ async function waitRechargeArrived(coins, orderId) {
       try {
         const status = await walletApi.rechargeStatus(orderId)
         if (status?.status === 'PAID') {
-          rechargeQr.value = { text: '', yuan: 0, payUrl: '', channel: '' }
+          rechargeQr.value = { text: '', yuan: 0, payUrl: '', channel: '', orderId: null }
           toast.success(`充值成功，${coins} 星币已到账`)
           await loadWallet()
           return
@@ -188,7 +230,7 @@ async function waitRechargeArrived(coins, orderId) {
     }
     await loadWallet()
     if (Number(wallet.value.balance || 0) >= before + coins) {
-      rechargeQr.value = { text: '', yuan: 0, payUrl: '', channel: '' }
+      rechargeQr.value = { text: '', yuan: 0, payUrl: '', channel: '', orderId: null }
       toast.success(`充值成功，${coins} 星币已到账`)
       return
     }
@@ -717,8 +759,24 @@ onMounted(async () => {
                     </em>
                   </span>
                   <span class="wallet-time">{{ (order.payTime || order.createTime || '').slice(5, 16) }}</span>
+                  <template v-if="order.status === 'PENDING'">
+                    <button
+                      class="btn btn-primary btn-sm wallet-refund"
+                      :disabled="walletBusy"
+                      @click="resumePayment(order)"
+                    >
+                      继续支付
+                    </button>
+                    <button
+                      class="btn btn-ghost btn-sm"
+                      :disabled="walletBusy"
+                      @click="cancelOrder(order)"
+                    >
+                      取消
+                    </button>
+                  </template>
                   <button
-                    v-if="order.refundable"
+                    v-else-if="order.refundable"
                     class="btn btn-ghost btn-sm wallet-refund"
                     @click="refundDialog = { orderId: order.id, reason: '' }"
                   >

@@ -222,6 +222,31 @@ public class WalletServiceImpl implements WalletService {
     }
 
     /**
+     * 取消未支付的充值单：只把本地订单置为已取消，不影响已经付掉的单。
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> cancelRecharge(Long userId, Long orderId) {
+        CoinOrder order = coinOrderMapper.selectById(orderId);
+        if (order == null || !userId.equals(order.getUserId()) || !TYPE_RECHARGE.equals(order.getType())) {
+            throw new BizException(CODE_ORDER_NOT_FOUND, "充值订单不存在");
+        }
+        if (!STATUS_PENDING.equals(order.getStatus())) {
+            throw new BizException(CODE_ORDER_STATUS, "只有待支付的订单可以取消");
+        }
+        CoinOrder update = new CoinOrder();
+        update.setId(order.getId());
+        update.setStatus(STATUS_CANCELLED);
+        coinOrderMapper.updateById(update);
+        log.info("[充值单取消] userId={} orderNo={}", userId, order.getOrderNo());
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("orderId", order.getId());
+        data.put("orderNo", order.getOrderNo());
+        data.put("status", STATUS_CANCELLED);
+        return data;
+    }
+
+    /**
      * 充值单状态（前端扫码后轮询）。
      *
      * <p>本机/内网没有公网回调地址时，微信的异步通知到不了，这里主动查单补单：

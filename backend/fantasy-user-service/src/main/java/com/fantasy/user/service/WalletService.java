@@ -38,6 +38,9 @@ public interface WalletService {
     /** 充值单状态（前端扫码轮询；微信单会顺手主动查单补单） */
     Map<String, Object> rechargeStatus(Long userId, Long orderId);
 
+    /** 取消一笔未支付的充值单（用户主动放弃，或页面上的「取消」按钮） */
+    Map<String, Object> cancelRecharge(Long userId, Long orderId);
+
     /**
      * 支付宝回调：给充值单加星币（幂等）。
      *

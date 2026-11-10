@@ -75,6 +75,12 @@ public class WalletController {
         return Result.success(walletService.rechargeStatus(UserContext.requireUserId(), id));
     }
 
+    /** 取消一笔未支付的充值单 */
+    @PostMapping("/recharge/{id}/cancel")
+    public Result<Map<String, Object>> cancelRecharge(@PathVariable Long id) {
+        return Result.success("订单已取消", walletService.cancelRecharge(UserContext.requireUserId(), id));
+    }
+
     /** 提现申请 */
     @PostMapping("/withdraw")
     public Result<CoinOrder> withdraw(@RequestBody WithdrawRequest request) {
