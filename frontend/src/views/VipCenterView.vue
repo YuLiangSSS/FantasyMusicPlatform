@@ -195,7 +195,7 @@ function notifyTester() {
         </p>
         <h1>解锁 <span class="gold-text">金色宇宙</span> 的全部声音</h1>
         <p class="vip-hero-sub">
-          无损音质 · 专属铭牌 · 本地导入无限 · 专属客服，开通即享全部特权
+          普通 VIP 解锁会员曲库与鎏金星环；超级 SVIP 再加超级会员曲库、90 天离线与极光幻境挂件
         </p>
       </header>
 
