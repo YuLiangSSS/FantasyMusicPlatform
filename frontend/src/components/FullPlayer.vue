@@ -345,17 +345,6 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-/* 矮窗口（如 1112x575）兜底：整屏可滚动，避免底部操作按钮被裁掉、点不到 */
-@media (max-height: 760px) {
-  .full-player {
-    overflow-y: auto;
-  }
-
-  .fp-body {
-    min-height: min-content;
-    padding-bottom: 20px;
-  }
-}
 .full-player {
   position: fixed;
   inset: 0;
@@ -1104,6 +1093,44 @@ onBeforeUnmount(() => {
 
   .fp-volume {
     display: none;
+  }
+}
+
+/*
+ * 矮窗口兜底（如 1440x720、1112x575）：
+ * 必须放在所有基础样式之后，否则 .fp-body 的 min-height:0 会覆盖这里，
+ * 左侧信息溢出到页脚下方，收藏/歌单/论坛会被 .fp-controls 盖住，表现为「点击没反应」。
+ * 让内容按 min-content 撑开 + 整屏可滚动，同时缩小唱片和间距，尽量让操作行留在首屏。
+ */
+@media (max-height: 760px) {
+  .full-player {
+    overflow-y: auto;
+  }
+
+  .fp-body {
+    min-height: min-content;
+    padding-bottom: 18px;
+  }
+
+  .fp-left {
+    gap: 20px;
+  }
+
+  .disc-stage {
+    width: min(32vw, 280px);
+  }
+
+  .fp-info h1 {
+    font-size: 26px;
+  }
+
+  .fp-ops {
+    margin-top: 14px;
+  }
+
+  .fp-footer {
+    gap: 8px;
+    padding-bottom: 14px;
   }
 }
 </style>
