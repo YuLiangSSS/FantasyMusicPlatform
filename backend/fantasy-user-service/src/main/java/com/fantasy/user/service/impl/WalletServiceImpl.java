@@ -247,6 +247,38 @@ public class WalletServiceImpl implements WalletService {
     }
 
     /**
+     * 沙箱演示支付：仅当支付宝网关是沙箱时可用。
+     *
+     * <p>沙箱收银台的「支付密码」经常拿不到/不稳定，演示时用它把「付款成功 → 星币到账」跑通。
+     * 生产环境网关不是沙箱，这里会直接抛错，不会出现「免支付白拿星币」的口子。</p>
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> settleSandboxDemo(Long userId, Long orderId) {
+        if (!alipayPayService.isSandbox()) {
+            throw new BizException(CODE_PAY_CHANNEL, "当前不是支付宝沙箱环境，不能使用演示支付");
+        }
+        CoinOrder order = coinOrderMapper.selectById(orderId);
+        if (order == null || !userId.equals(order.getUserId()) || !TYPE_RECHARGE.equals(order.getType())) {
+            throw new BizException(CODE_ORDER_NOT_FOUND, "充值订单不存在");
+        }
+        if (!STATUS_PENDING.equals(order.getStatus())) {
+            throw new BizException(CODE_ORDER_STATUS, "只有待支付的订单可以做演示支付");
+        }
+        boolean ok = settleRechargeInternal(order, "SANDBOX-DEMO-" + order.getOrderNo(), METHOD_ALIPAY);
+        Map<String, Object> data = new LinkedHashMap<>();
+        CoinOrder latest = coinOrderMapper.selectById(orderId);
+        data.put("orderId", order.getId());
+        data.put("orderNo", order.getOrderNo());
+        data.put("status", latest == null ? STATUS_PAID : latest.getStatus());
+        data.put("coins", order.getCoins());
+        data.put("balance", balance(userId));
+        data.put("settled", ok);
+        log.info("[沙箱演示支付] userId={} orderNo={} coins={}", userId, order.getOrderNo(), order.getCoins());
+        return data;
+    }
+
+    /**
      * 充值单状态（前端扫码后轮询）。
      *
      * <p>本机/内网没有公网回调地址时，微信的异步通知到不了，这里主动查单补单：

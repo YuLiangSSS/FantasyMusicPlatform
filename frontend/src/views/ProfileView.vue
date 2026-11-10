@@ -109,6 +109,8 @@ async function doRecharge(method) {
   walletBusy.value = true
   try {
     const result = await walletApi.recharge(coins, method)
+    // 支付页已生成：先解锁按钮，等待付款期间仍可继续支付 / 取消 / 演示支付
+    walletBusy.value = false
     if (method === 'MOCK') {
       toast.success(`充值成功，${coins} 星币已到账`)
       await loadWallet()
@@ -148,6 +150,7 @@ async function resumePayment(order) {
   walletBusy.value = true
   try {
     const result = await walletApi.payRecharge(order.id, method)
+    walletBusy.value = false
     if (!result?.qrCode) {
       toast.error('订单已失效，请重新充值')
       await loadWallet()
@@ -161,6 +164,22 @@ async function resumePayment(order) {
   }
 }
 
+/** 沙箱演示支付：直接把这笔待支付订单置为已支付（仅沙箱环境可用） */
+async function sandboxDemoPay(order) {
+  if (walletBusy.value) return
+  walletBusy.value = true
+  try {
+    const result = await walletApi.sandboxSettle(order.id)
+    const got = result?.coins || order.coins
+    toast.success('演示支付成功，' + got + ' 星币已到账')
+    rechargeQr.value = { text: '', yuan: 0, payUrl: '', channel: '', orderId: null }
+    await loadWallet()
+  } catch (e) {
+    toast.error(e.message || '演示支付失败')
+  } finally {
+    walletBusy.value = false
+  }
+}
 /** 取消一笔待支付订单 */
 async function cancelOrder(order) {
   if (walletBusy.value) return
@@ -718,6 +737,14 @@ onMounted(async () => {
                 >
                   {{ isSandboxAlipay ? '打开支付宝收银台付款' : '在电脑上打开收银台' }}
                 </a>
+                <button
+                  v-if="isSandboxAlipay && rechargeQr.orderId"
+                  class="btn btn-ghost btn-sm wallet-demo-pay"
+                  :disabled="walletBusy"
+                  @click="sandboxDemoPay({ id: rechargeQr.orderId, coins: Math.round(rechargeQr.yuan * 100) })"
+                >
+                  演示：模拟支付成功
+                </button>
               </div>
             </div>
             <div class="wallet-row">

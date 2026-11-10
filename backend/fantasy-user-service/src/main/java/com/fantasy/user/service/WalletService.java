@@ -42,6 +42,14 @@ public interface WalletService {
     Map<String, Object> cancelRecharge(Long userId, Long orderId);
 
     /**
+     * 沙箱演示：把一笔待支付的支付宝沙箱订单直接置为已支付并入账。
+     *
+     * <p>只在支付宝网关是沙箱（alipaydev）时允许，用于演示「支付成功 → 星币到账」，
+     * 生产环境（真实商户）调用会直接报错，不存在绕过真实支付的风险。</p>
+     */
+    Map<String, Object> settleSandboxDemo(Long userId, Long orderId);
+
+    /**
      * 支付宝回调：给充值单加星币（幂等）。
      *
      * @param amount 支付宝通知里的实付金额（元），非空时必须与订单金额一致

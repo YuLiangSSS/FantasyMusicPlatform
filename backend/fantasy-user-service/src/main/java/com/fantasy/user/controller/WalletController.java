@@ -81,6 +81,11 @@ public class WalletController {
         return Result.success("订单已取消", walletService.cancelRecharge(UserContext.requireUserId(), id));
     }
 
+    /** 沙箱演示支付（仅支付宝沙箱环境可用，用于演示付款成功链路） */
+    @PostMapping("/recharge/{id}/sandbox-settle")
+    public Result<Map<String, Object>> sandboxSettle(@PathVariable Long id) {
+        return Result.success("演示支付成功，星币已到账", walletService.settleSandboxDemo(UserContext.requireUserId(), id));
+    }
     /** 提现申请 */
     @PostMapping("/withdraw")
     public Result<CoinOrder> withdraw(@RequestBody WithdrawRequest request) {

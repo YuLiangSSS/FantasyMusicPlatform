@@ -19,6 +19,8 @@ export const walletApi = {
     http.post(`/user/wallet/recharge/${orderId}/pay`, null, { params: { method } }),
   /** 取消一笔未支付的充值单 */
   cancelRecharge: (orderId) => http.post(`/user/wallet/recharge/${orderId}/cancel`),
+  /** 沙箱演示支付（仅支付宝沙箱环境可用） */
+  sandboxSettle: (orderId) => http.post(`/user/wallet/recharge/${orderId}/sandbox-settle`),
   /** 扫码后轮询：微信单由后端主动查单补单，付完钱立即到账 */
   rechargeStatus: (orderId) => http.get(`/user/wallet/recharge/${orderId}/status`),
   /** 我的充值订单（含退款状态 refundable） */
