@@ -48,6 +48,8 @@ const withdrawChannel = ref('ALIPAY')
 const walletBusy = ref(false)
 const rechargeQr = ref({ text: '', yuan: 0, payUrl: '', channel: '' })
 const qrCanvas = ref(null)
+const isSandboxAlipay = computed(() => rechargeQr.value.channel === 'ALIPAY'
+  && (String(rechargeQr.value.text || '').includes('alipaydev') || String(rechargeQr.value.payUrl || '').includes('alipaydev')))
 const walletYuan = computed(() => (Number(wallet.value.balance || 0) / 100).toFixed(2))
 
 async function loadWallet() {
@@ -654,16 +656,26 @@ onMounted(async () => {
               <em>星币 ≈ ¥{{ walletYuan }}</em>
             </div>
             <div v-if="rechargeQr.text" class="wallet-qr-box">
-              <canvas ref="qrCanvas" class="wallet-qr-canvas" width="300" height="300" />
+              <!-- 沙箱环境下二维码扫不动（沙箱 App 不认这类链接），直接给收银台按钮 -->
+              <canvas v-if="!isSandboxAlipay" ref="qrCanvas" class="wallet-qr-canvas" width="300" height="300" />
               <div class="wallet-qr-side">
                 <strong>
-                  {{ rechargeQr.channel === 'WXPAY' ? '用微信扫码支付' : '用支付宝扫码支付' }}
+                  {{ rechargeQr.channel === 'WXPAY' ? '用微信扫码支付' : isSandboxAlipay ? '支付宝沙箱收银台' : '用支付宝扫码支付' }}
                   ¥{{ rechargeQr.yuan.toFixed(2) }}
                 </strong>
-                <p>{{ rechargeQr.channel === 'WXPAY'
-                  ? '付完星币自动到账；用手机微信扫一扫，电脑端不能直接付款。'
-                  : '付完星币自动到账；不方便扫码可以点下面的链接在电脑上打开收银台。' }}</p>
-                <a v-if="rechargeQr.payUrl" :href="rechargeQr.payUrl" target="_blank" rel="noopener">在电脑上打开收银台</a>
+                <p v-if="rechargeQr.channel === 'WXPAY'">付完星币自动到账；用手机微信扫一扫，电脑端不能直接付款。</p>
+                <p v-else-if="isSandboxAlipay">点下面按钮打开收银台，用沙箱买家账号 + 支付密码付款。</p>
+                <p v-else>付完星币自动到账；不方便扫码可以点下面的链接在电脑上打开收银台。</p>
+                <a
+                  v-if="rechargeQr.payUrl"
+                  class="wallet-pay-link"
+                  :class="{ primary: isSandboxAlipay }"
+                  :href="rechargeQr.payUrl"
+                  target="_blank"
+                  rel="noopener"
+                >
+                  {{ isSandboxAlipay ? '打开支付宝收银台付款' : '在电脑上打开收银台' }}
+                </a>
               </div>
             </div>
             <div class="wallet-row">
@@ -1521,4 +1533,10 @@ select.input {
 .wallet-qr-side strong { display: block; margin-bottom: 6px; }
 .wallet-qr-side p { font-size: 12px; opacity: 0.7; margin: 0 0 8px; }
 .wallet-qr-side a { font-size: 13px; color: #f0c878; }
+.wallet-pay-link { display: inline-block; font-size: 13px; color: #f0c878; }
+.wallet-pay-link.primary {
+  margin-top: 2px; padding: 8px 16px; border-radius: 10px; font-weight: 600; color: #2a1c05;
+  background: linear-gradient(135deg, #ffe9a8, #f0b23c); text-decoration: none;
+  box-shadow: 0 6px 18px -8px rgba(240, 178, 60, 0.8);
+}
 </style>
