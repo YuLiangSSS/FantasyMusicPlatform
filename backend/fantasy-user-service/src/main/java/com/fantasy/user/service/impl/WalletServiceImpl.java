@@ -178,7 +178,10 @@ public class WalletServiceImpl implements WalletService {
         }
         String subject = "幻乐星币充值 " + order.getCoins();
         String payUrl = alipayPayService.buildPayUrl(order.getOrderNo(), order.getAmount(), subject);
-        String qrCode = alipayPayService.precreate(order.getOrderNo(), order.getAmount(), subject);
+        // 沙箱环境不要混用当面付：precreate 的 qr.alipay.com 码在沙箱里常扫不动，
+        // 且和电脑网站支付同单号会让收银台报「订单无效」；直接给收银台链接更可靠
+        String qrCode = alipayPayService.isSandbox() ? null
+                : alipayPayService.precreate(order.getOrderNo(), order.getAmount(), subject);
         boolean nativeQr = qrCode != null;
         result.put("payMethod", METHOD_ALIPAY);
         result.put("status", STATUS_PENDING);
