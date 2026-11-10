@@ -21,6 +21,9 @@ public class VipOrderVO implements Serializable {
 
     private String planName;
 
+    /** VIP（普通）/ SVIP（超级） */
+    private String tier;
+
     private Integer days;
 
     private BigDecimal price;

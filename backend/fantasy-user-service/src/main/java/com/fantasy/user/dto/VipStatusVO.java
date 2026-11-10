@@ -15,8 +15,14 @@ import java.time.LocalDateTime;
 @Data
 public class VipStatusVO implements Serializable {
 
-    /** NORMAL / EXPERIENCE / VIP */
+    /** NORMAL / EXPERIENCE / VIP / SVIP */
     private String vipType;
+
+    /** 权益等级：0 未开通 / 1 普通 VIP（含体验）/ 2 超级 SVIP */
+    private Integer level;
+
+    /** 展示名称：未开通 / 体验会员 / 普通会员 / 超级会员 */
+    private String tierName;
 
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime vipExpireTime;

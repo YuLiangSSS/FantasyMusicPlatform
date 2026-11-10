@@ -581,7 +581,7 @@ onMounted(async () => {
             </div>
             <ul class="tg-member-list">
               <li v-for="m in members" :key="m.userId" class="tg-member">
-                <UserAvatar :src="m.avatar" :name="m.nickname" :size="34" />
+                <UserAvatar :src="m.avatar" :name="m.nickname" :size="34" :vip-type="m.vipType" />
                 <span class="tg-member-name">
                   <strong>{{ m.nickname }}</strong>
                   <em>
@@ -615,7 +615,7 @@ onMounted(async () => {
           </p>
           <ul v-else class="tg-friend-list">
             <li v-for="f in friendsNotInRoom" :key="f.userId" class="tg-friend">
-              <UserAvatar :src="f.avatar" :name="f.nickname" :size="30" />
+              <UserAvatar :src="f.avatar" :name="f.nickname" :size="30" :vip-type="f.vipType" />
               <span class="tg-member-name">
                 <strong>{{ f.nickname }}</strong>
                 <em>ID {{ f.userNo || '—' }}</em>

@@ -41,7 +41,7 @@
 | 沉浸式音乐播放器 | 播放流程控制 · 滚动歌词 · 播放权益判定与试听签发 · 播放进度持久化 | ✅ **整个 Feature 完成** |
 | 用户收藏&歌单管理 | 收藏音乐 · 歌单管理 | ✅ **整个 Feature 完成** |
 | 高级音频管理功能 | 定时关闭 · 迷你播放条 · 本地音乐导入 · 下载记录与离线有效期 | ✅ **整个 Feature 完成** |
-| VIP会员与支付体系 | 购买与开通VIP · VIP身份展示与鉴权 · 用户VIP体验卡 · 过期续费提醒 | ✅ 完成（模拟支付，不接真实支付接口） |
+| VIP会员与支付体系 | 普通 VIP / 超级 SVIP 两级套餐 · 分级曲库与下载权益 · 头像挂件 · VIP 身份展示与鉴权 · 体验卡 · 过期续费提醒 | ✅ 完成（模拟支付，不接真实支付接口） |
 | 歌曲论坛 | 查看&发表评论 · 楼中楼回复 · 点赞 · 热门讨论 | ✅ 完成（进入「音乐社区与互动」Feature，其余社区能力待后续） |
 | 移动端容器与局域网接入 | App 容器搭建 · 服务器连接 | ✅ 完成（构建平台专属手机应用 Epic） |
 | 签名打包与移动端体验 | 签名与 APK 打包 · UI 与交互适配 | ✅ 完成（构建平台专属手机应用 Epic） |
@@ -49,7 +49,7 @@
 具体能力：
 
 - **账户体系**：注册、登录（用户名/邮箱/手机号密码、手机号短信验证码、邮箱验证码）、找回密码、JWT 鉴权、登出黑名单、个人资料编辑、头像上传
-- **VIP 会员与星币支付**：4 档会员套餐（7/30/90/365 天，600 / 1800 / 4500 / 16800 星币）、星币支付三步弹窗（选套餐 → 订单 + 应付星币 → 确认支付即开通，价格统一按星币展示，余额不足时点支付再提示充值星币并给出差额）、订单记录、VIP 到期时间与剩余天数、金色 VIP 铭牌（头像/昵称/播放器入口）、VIP 过期自动弹窗询问续费（点「是，去续费」直接打开支付弹窗）、新用户注册赠送 3 天体验 VIP；支付为课程演示的模拟通道，不产生真实扣费；**模拟充值只在 dev 生效**（prod 启动后自动关闭，必须配置支付宝），充值接口必须显式指定支付方式，支付宝回调会校验 `app_id` 与实付金额
+- **VIP 会员与星币支付**：普通 VIP / 超级 SVIP 两级会员，每级 4 档套餐（7/30/90/365 天）——普通 VIP 600 / 1800 / 4500 / 16800 星币，超级 SVIP 1200 / 3000 / 7800 / 25800 星币；星币支付三步弹窗（选套餐 → 订单 + 应付星币 → 确认支付即开通，余额不足时点支付再提示充值并给出差额）、订单记录（含 tier）、到期时间与剩余天数、分级铭牌（VIP 金色 / SVIP 紫金）、**按等级自动佩戴头像挂件**（VIP 鎏金星环 / SVIP 极光幻境动态特效）、VIP 过期自动弹窗询问续费、新用户注册赠送 3 天体验 VIP；VIP 升级 SVIP 时剩余天数按 1:1 折算，SVIP 生效期间暂不允许购买普通 VIP；支付为课程演示的模拟通道，不产生真实扣费；**模拟充值只在 dev 生效**（prod 启动后自动关闭，必须配置支付宝），充值接口必须显式指定支付方式，支付宝回调会校验 `app_id` 与实付金额
 - **内测演示通道**：内测账号（role=TESTER）在个人主页最下方显示「VIP 续费测试」面板，可免费续费任意天数（1~3650 天），并可一键模拟 VIP 过期以验收全局过期提醒与续费引导流程
 - **歌曲论坛**：歌曲维度评论区（帖子列表 / 最新·最热排序 / 500 字编辑器 / 点赞 / 楼中楼回复 / 删除自己的评论 / 热门讨论歌曲入口），全屏播放器与顶部导航均可进入；评论者昵称与头像按用户 ID 批量补全
 - **敏感词过滤与播放量防刷（SRS BR-08 / BR-15）**：新增 t_sensitive_word 词库与 t_sensitive_hit 命中留痕，后台「敏感词」页（/admin/sensitive）可增删词条、查看命中记录；**评论、私信、动态、昵称/简介**写入前统一过词库（匹配前做归一化，忽略空格/符号，「敏 感 词」这类绕过写法同样命中），命中即拒绝并留痕（留痕用独立事务，不会被业务回滚冲掉）。播放量防刷：同用户同歌 **5 分钟内重复上报只计一次**（Redis 去重键 fantasy:music:play:dedup:{userId}:{songId}），单用户每分钟上报超过 60 次会记入风控集合 fantasy:music:risk:users 供排查
@@ -61,7 +61,7 @@
 - **歌手动态与推广委托（SRS CRE-05 / CRE-06）**：创作者中心可发布图文动态（正文 ≤1000 字、最多 9 张图、可关联自己的作品），前台歌手主页新增「动态」区块（图片九宫格 + 关联歌曲一键播放），GET /api/music/moments 提供全站动态流；动态支持删除（逻辑删除）。推广委托：歌手选一首自己的作品、填写预算（**≥100 星币**）提交，提交时经钱包内部接口扣预算，后台「推广审核」页（/admin/promotions）可通过或**驳回并原路退款**，创作者中心可查看委托状态与审核备注
 - **广告投放与看广告免费听（SRS ADM-05 / VIP-05）**：后台「广告管理」（/admin/ads）可新建/编辑/停用/删除广告素材（标题、广告主、素材图、跳转地址、观看时长、权重）；前台播放收费单曲且未购买时，歌曲页提供「看广告免费听」——弹窗按权重随机取一条启用广告，倒计时满 15 秒才可解锁，解锁后该歌 **1 小时**内可完整播放（t_ad_view_record 记录解锁过期时间），**同一首歌每天最多 3 次**；播放权益 /play 返回 dUnlocked，解锁过期后自动恢复 30 秒试听
 - **收益结算与提现（SRS SET-02 / SET-03）**：打赏与收费单曲分成（歌手 70%）实时写入收益账单 t_singer_income（PENDING），管理员在后台「提现审核」页按账期执行结算（POST /api/music/admin/settlement/run）把该账期置为 SETTLED，**只有已结算收益可提现**；提现固定三档 1000 / 5000 / 10000 星币（≈ 7 / 40 / 90 元），申请即占用额度（t_withdraw_apply PENDING），后台打款转 PAID 并把对应收益转 WITHDRAWN（金额大于单笔账单时自动拆分差额回已结算，避免多扣），驳回转 REJECTED 释放额度。创作者中心新增「收益与提现」区块：累计 / 待结算 / 已结算 / 可提现 / 已提现、收益账单与提现记录，可提现不足一个档位时按钮置灰
-- **四档收听级别与收费单曲（SRS VIP-02 / VIP-03）**：歌曲按 song_level 分四档——0 免费、1 会员、2 超级会员、3 收费单曲（后台「曲库内容」与创作者中心都能选级别，收费单曲必须设价格）；播放权益由 POST /api/music/songs/{id}/play 统一下发：非会员播会员歌、未购买播收费单曲都只给 30 秒试听，VIP 与已购用户拿完整版；POST /api/music/purchase/{songId} 用星币购买（曲库服务校验价格后调 user-service 内部接口扣费，钱包仍是唯一写入口），t_song_purchase 记录成交价与钱包流水号，重复购买直接返回已拥有、不重复扣币；已购歌曲可正常下载（未购下载返回 403）。顺带修复网关问题：**公开接口带合法 token 时也会转发签名身份头**，此前整段剥离导致 VIP 用户播放会员歌曲同样只拿到 30 秒试听
+- **四档收听级别与收费单曲（SRS VIP-02 / VIP-03）**：歌曲按 song_level 分四档——0 免费、1 会员、2 超级会员、3 收费单曲（后台「曲库内容」与创作者中心都能选级别，收费单曲必须设价格）；播放权益由 POST /api/music/songs/{id}/play 统一下发：普通 VIP 可完整播放 1 级会员歌，2 级超级会员歌只给 30 秒试听，SVIP 两级都可完整播放；非会员会员歌/未购买收费单曲只给 30 秒试听；POST /api/music/purchase/{songId} 用星币购买（曲库服务校验价格后调 user-service 内部接口扣费，钱包仍是唯一写入口），t_song_purchase 记录成交价与钱包流水号，重复购买直接返回已拥有、不重复扣币；已购歌曲可正常下载（未购下载返回 403）。顺带修复网关问题：**公开接口带合法 token 时也会转发签名身份头**，此前整段剥离导致 VIP 用户播放会员歌曲同样只拿到 30 秒试听
 - **打赏歌手（SRS SET-01）**：歌手主页新增「打赏」入口，可选 10 / 50 / 100 / 520 或自定义金额、附 200 字留言；打赏用星币结算（POST /api/music/tips 校验歌手与金额后调 user-service 内部接口扣费，钱包仍是唯一写入口），写入 t_tip（含钱包流水号，可逐笔对账）；不能打赏自己、余额不足返回 1006、单次上限 10 万星币；歌手主页展示累计收到打赏，创作者中心看板新增「打赏收入」卡片（income.tipTotal），分成结算与提现审核仍未接入并在页面上如实标注
 - **内容举报（SRS SOC-05 / ADM-06）**：歌曲页可一键「举报歌曲」、每条他人评论可「举报」，选择原因（侵权 / 色情低俗 / 辱骂攻击 / 垃圾广告 / 违法违规 / 其他）并补充说明后提交，同一对象不会重复生成待处理工单、不能举报自己；后台新增「举报处理」页（/admin/reports，t_report 工单，按全部 / 待处理 / 已受理 / 已驳回筛选 + 待处理角标），受理或驳回后自动给举报人发站内通知并写审计日志；GET /api/library/reports/mine 可查自己的举报处理进度
 - **本地音乐导入**：浏览器/App 内从本地选择音频文件（支持多选），解析「歌手 - 歌名」、时长与封面后写入 IndexedDB，仅保存在本机、不上传服务器；本地歌曲可正常播放、显示文件大小并支持删除；本地歌曲没有论坛、不加载歌词、不计入平台播放量
@@ -272,7 +272,7 @@ npm run dev
 若手机连不上：当前 Wi-Fi 为「公共网络」时 Node 通常已有放行规则；否则以管理员身份运行
 `scripts\open-firewall.ps1` 放行 TCP 5173 与 8080（或把网络类型改为「专用网络」），并确认路由器未开启 AP 隔离。
 
-**演示账号：`fantasy` / `fantasy123`**（也可自行注册）。另有本地演示账号：`vip_member`（2 天 VIP，用于验证会员身份与支付界面）、`internal_test`（内测角色，个人主页最下方可免费续费 / 模拟 VIP 过期）、`artist_demo`（歌手账号，已开通音乐人身份，可直接进创作者中心发布 / 管理作品）；登录页下方也给出了演示 / 歌手 / 管理员账号的提示。
+**演示账号：`fantasy` / `fantasy123`**（也可自行注册）。另有本地演示账号：`vip_member`（2 天普通 VIP）、`svip_member`（365 天超级 SVIP，用于验证分级曲库/挂件/套餐）、`internal_test`（内测角色，个人主页最下方可免费续费 / 模拟 VIP 过期）、`artist_demo`（歌手账号，已开通音乐人身份，可直接进创作者中心发布 / 管理作品）；登录页下方也给出了演示 / 歌手 / 管理员账号的提示。
 短信验证码登录可使用本地测试号码 `13800000000` / `13800000001`（验证码直接回显，不真正发短信）；邮箱验证码登录可使用本地测试邮箱 `test@fantasy.fm` / `test2@fantasy.fm`（验证码直接回显，不真正发邮件）。
 
 > 换绑手机号 / 邮箱的验证码在演示环境通过 `fantasy.security.expose-code: true` 回显；登录 / 注册短信走 Spug 推送助手短信 Webhook（`fantasy.sms.url`），邮箱验证码走邮件 Webhook（`fantasy.mail.url`），其他手机号 / 邮箱会真实下发，验证码 5 分钟内有效。
@@ -281,7 +281,8 @@ npm run dev
 
 ```powershell
 python scripts\smoke_test.py                   # 后端接口冒烟测试（28 项）
-python scripts\smoke_test_vip_comment.py       # VIP/支付/歌曲论坛接口冒烟测试（29 项）
+python scripts\smoke_test_vip_comment.py       # VIP/支付/歌曲论坛接口冒烟测试（30 项）
+python scripts\smoke_test_svip.py              # 普通 VIP / 超级 SVIP 分级（21 项）
 python scripts\smoke_test_wallet_hardening.py  # 钱包安全边界（充值方式必填 / 金额边界 / 提现渠道，10 项）
 python scripts\smoke_test_song_purchase.py     # 四档收听级别 + 收费单曲购买（27 项，含并发重复扣费回归）
 python scripts\verify_nacos_config.py          # Nacos 配置/注册校验
@@ -295,7 +296,7 @@ cd frontend; node scripts\e2e_new_features.mjs # 新功能端到端验收（Play
 
 ```powershell
 scripts\reset-db.ps1 -Mode Full    # 清空 MySQL + Redis 并恢复演示数据（需输入 YES 确认）
-scripts\reset-db.ps1 -Mode Vip     # VIP 过期时只刷新 vip_member / internal_test，不清空数据
+scripts\reset-db.ps1 -Mode Vip     # VIP 过期时只刷新 vip_member / svip_member / internal_test，不清空数据
 scripts\reset-db.ps1 -Mode Redis   # 只清空 Redis 并重新导入曲库索引
 scripts\export-db.ps1              # 重置前备份 MySQL（结构 + 数据）
 scripts\apply-migrations.ps1       # 结构升级：执行 database/migrations 里尚未执行的迁移（幂等，可重复跑）
@@ -474,7 +475,7 @@ MusicPlatform/
 
 - `t_user`：用户名/密码（BCrypt）/昵称/头像/签名/性别/生日/邮箱/手机号/角色/状态/警告次数/VIP 字段/装扮字段/时间戳，其中 `user_no` 是对外用户 ID（注册时自动生成的 8 位数字，唯一索引 `uk_user_no`，用于按 ID 搜人）
 - `t_user_settings`：消息通知偏好开关（评论/点赞/关注/私信/系统，默认全部开启）
-- `t_vip_order`：VIP 订单（订单号/套餐/天数/价格/状态 PENDING·PAID/模拟支付方式/支付时间）
+- `t_vip_order`：VIP 订单（订单号/套餐/等级 tier=VIP·SVIP/天数/价格/状态 PENDING·PAID/模拟支付方式/支付时间）
 - `t_favorite`：用户收藏（唯一索引 user_id + song_id）
 - `t_playlist`：歌单（名称/简介/封面/公开状态/歌曲数/播放数）
 - `t_playlist_song`：歌单歌曲关联（级联删除，`ON DELETE CASCADE`）
@@ -550,9 +551,10 @@ MusicPlatform/
 | `scripts/start-backend.ps1` / `stop-backend.ps1` | 启停四个微服务（含健康检查） |
 | `scripts/reseed-catalog.ps1` | 重新导入曲库到 Redis |
 | `scripts/smoke_test.py` | 28 项接口冒烟测试 |
-| `scripts/smoke_test_vip_comment.py` | VIP / 模拟支付 / 歌曲论坛接口冒烟测试（29 项） |
+| `scripts/smoke_test_vip_comment.py` | VIP / 模拟支付 / 歌曲论坛接口冒烟测试（30 项） |
+| `scripts/smoke_test_svip.py` | 普通 VIP / 超级 SVIP 分级：曲目试听、下载、降级拦截、升级折算（21 项） |
 | `scripts/smoke_test_wallet_hardening.py` | 钱包安全边界：充值方式必填、金额上下限、提现渠道（10 项） |
-| `scripts/seed_vip_accounts.py` | 创建 VIP / 内测 / 歌手演示账号，把 `fantasy` 复位为普通账号，并写入论坛演示乐评 |
+| `scripts/seed_vip_accounts.py` | 创建 VIP / SVIP / 内测 / 歌手演示账号，把 `fantasy` 复位为普通账号，并写入论坛演示乐评 |
 | `scripts/seed_demo_data.py` | 生成演示账号与歌单数据 |
 | `scripts/seed_shared_music.py` | 把 `frontend/public/audio/team/` 的团队共享测试曲幂等导入曲库并发布 |
 | `scripts/generate_catalog.py` | 生成曲库种子 JSON |

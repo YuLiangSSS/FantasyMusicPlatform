@@ -122,6 +122,11 @@ function avatarOf(userId) {
   return userCache.get(Number(userId))?.avatarUrl || ''
 }
 
+function vipTypeOf(userId) {
+  if (userId === null || userId === undefined) return ''
+  return userCache.get(Number(userId))?.vipType || ''
+}
+
 /** 批量补全评论者/被回复者的昵称与头像（Map 缓存，失败降级为「星友{id}」） */
 async function ensureUsers(records) {
   const ids = new Set()
@@ -644,6 +649,7 @@ onMounted(loadAll)
                 :name="displayName(comment.userId)"
                 :size="40"
                 ring
+                :vip-type="vipTypeOf(comment.userId)"
               />
               <div class="comment-body">
                 <header class="comment-meta">
@@ -711,6 +717,7 @@ onMounted(loadAll)
                       :src="avatarOf(reply.userId)"
                       :name="displayName(reply.userId)"
                       :size="28"
+                      :vip-type="vipTypeOf(reply.userId)"
                     />
                     <div class="reply-body">
                       <header class="comment-meta">

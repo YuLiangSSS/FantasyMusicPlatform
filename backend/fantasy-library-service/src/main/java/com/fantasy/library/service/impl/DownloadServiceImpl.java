@@ -30,8 +30,10 @@ public class DownloadServiceImpl implements DownloadService {
 
     /** 普通用户离线有效期（天） */
     private static final int VALIDITY_NORMAL_DAYS = 7;
-    /** VIP 离线有效期（天） */
+    /** 普通 VIP 离线有效期（天） */
     private static final int VALIDITY_VIP_DAYS = 30;
+    /** 超级 SVIP 离线有效期（天） */
+    private static final int VALIDITY_SVIP_DAYS = 90;
 
     private final PlayDownloadRecordMapper downloadRecordMapper;
     private final MusicGateway musicGateway;
@@ -40,15 +42,20 @@ public class DownloadServiceImpl implements DownloadService {
     @Override
     public void download(Long userId, Long songId) {
         SongVO song = musicGateway.song(songId);
-        boolean vip = isActiveVip(userId);
+        int memberLevel = activeVipLevel(userId);
         int level = song.getSongLevel() == null ? 0 : song.getSongLevel();
-        if ((level == 1 || level == 2) && !vip) {
-            throw new BizException(403, "VIP 专属歌曲，开通 VIP 后可下载");
+        if (level == 1 && memberLevel < 1) {
+            throw new BizException(403, "会员专属歌曲，开通普通 VIP 或超级 SVIP 后可下载");
+        }
+        if (level == 2 && memberLevel < 2) {
+            throw new BizException(403, "超级会员专属歌曲，开通 SVIP 后可下载");
         }
         if (level == 3 && !musicGateway.purchased(userId, songId)) {
             throw new BizException(403, "收费单曲，购买后可下载");
         }
-        LocalDateTime expire = LocalDateTime.now().plusDays(vip ? VALIDITY_VIP_DAYS : VALIDITY_NORMAL_DAYS);
+        int validityDays = memberLevel >= 2 ? VALIDITY_SVIP_DAYS
+                : memberLevel == 1 ? VALIDITY_VIP_DAYS : VALIDITY_NORMAL_DAYS;
+        LocalDateTime expire = LocalDateTime.now().plusDays(validityDays);
         PlayDownloadRecord exist = downloadRecordMapper.selectOne(new LambdaQueryWrapper<PlayDownloadRecord>()
                 .eq(PlayDownloadRecord::getUserId, userId)
                 .eq(PlayDownloadRecord::getSongId, songId)
@@ -106,15 +113,22 @@ public class DownloadServiceImpl implements DownloadService {
                 .eq(PlayDownloadRecord::getSongId, songId));
     }
 
-    /** 查询用户 VIP 权益，Feign 失败按非 VIP 处理（宁可少给权益） */
-    private boolean isActiveVip(Long userId) {
+    /** 查询会员等级（0 非会员 / 1 普通 VIP / 2 超级 SVIP），Feign 失败按 0 处理 */
+    private int activeVipLevel(Long userId) {
         try {
             var resp = userClient.vipStatus(userId);
-            return resp != null && resp.isOk() && resp.getData() != null
-                    && Boolean.TRUE.equals(resp.getData().get("vip"));
+            if (resp == null || !resp.isOk() || resp.getData() == null) {
+                return 0;
+            }
+            Object raw = resp.getData().get("vipLevel");
+            if (raw instanceof Number number) {
+                return number.intValue();
+            }
+            // 兼容尚未升级的 user-service
+            return Boolean.TRUE.equals(resp.getData().get("vip")) ? 1 : 0;
         } catch (Exception e) {
-            log.warn("[下载记录] 查询 VIP 状态失败，按非 VIP 处理 userId={}", userId, e);
-            return false;
+            log.warn("[下载记录] 查询会员等级失败，按非会员处理 userId={}", userId, e);
+            return 0;
         }
     }
 }

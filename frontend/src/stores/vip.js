@@ -45,12 +45,26 @@ export const useVipStore = defineStore('vip', {
   }),
 
   getters: {
+    /** 当前会员等级：0 未开通 / 1 普通 VIP（含体验）/ 2 超级 SVIP */
+    level: (state) => {
+      if (Number.isFinite(Number(state.status?.level))) return Number(state.status.level)
+      const type = state.status?.vipType
+      return type === 'SVIP' ? 2 : type === 'VIP' || type === 'EXPERIENCE' ? 1 : 0
+    },
     /** 会员是否生效中 */
     active: (state) => Boolean(state.status?.active),
-    /** 是否为正式 VIP（不含体验 VIP） */
-    isVip: (state) => state.status?.vipType === 'VIP',
+    /** 是否为付费会员（普通 VIP 或超级 SVIP，含体验） */
+    isVip: (state) => (state.status?.active ? state.status.level >= 1 || ['VIP', 'SVIP', 'EXPERIENCE'].includes(state.status.vipType) : false),
+    /** 是否为超级 SVIP */
+    isSvip: (state) => (state.status?.active ? state.status.level >= 2 || state.status.vipType === 'SVIP' : false),
     /** 是否为体验 VIP */
     isExperience: (state) => state.status?.vipType === 'EXPERIENCE',
+    /** 当前等级展示名 */
+    tierName: (state) => state.status?.tierName || (state.status?.vipType === 'SVIP' ? '超级会员' : '普通会员'),
+    /** 普通会员套餐 */
+    vipPlans: (state) => state.plans.filter((plan) => (plan.tier || 'VIP') !== 'SVIP'),
+    /** 超级会员套餐 */
+    svipPlans: (state) => state.plans.filter((plan) => plan.tier === 'SVIP'),
     /** 是否已过期 */
     isExpired: (state) => Boolean(state.status?.expired),
     /** 是否内测账号（可看到续费测试区块） */
@@ -65,13 +79,15 @@ export const useVipStore = defineStore('vip', {
       const type = state.status?.vipType
       if (!type || type === 'NORMAL') return ''
       if (state.status?.expired) return 'EXPIRED'
+      if (type === 'SVIP') return 'SVIP'
       return type === 'EXPERIENCE' ? 'EXPERIENCE' : 'VIP'
     },
     badgeText: (state) => {
       const type = state.status?.vipType
       if (!type || type === 'NORMAL') return ''
       if (state.status?.expired) return '已过期'
-      return type === 'EXPERIENCE' ? '体验VIP' : 'VIP'
+      if (type === 'SVIP') return '超级会员 SVIP'
+      return type === 'EXPERIENCE' ? '体验VIP' : '普通会员 VIP'
     }
   },
 
@@ -195,9 +211,12 @@ export const useVipStore = defineStore('vip', {
           ? `剩余 ${remainingDays} 天`
           : `已过期 ${expiredDays} 天`
 
+      const level = vipType === 'SVIP' ? 2 : vipType === 'VIP' || vipType === 'EXPERIENCE' ? 1 : 0
       const merged = {
         ...(this.status || {}),
         vipType,
+        level,
+        tierName: user.vipType === 'SVIP' ? '超级会员' : vipType === 'EXPERIENCE' ? '体验会员' : vipType === 'VIP' ? '普通会员' : '未开通',
         vipExpireTime: expireText,
         active,
         expired,

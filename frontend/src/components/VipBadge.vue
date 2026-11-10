@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import AppIcon from './AppIcon.vue'
 
 const props = defineProps({
-  /** "VIP" | "EXPERIENCE" | "EXPIRED" */
+  /** "VIP" | "SVIP" | "EXPERIENCE" | "EXPIRED" */
   type: { type: String, default: 'VIP' },
   /** "sm" | "md" | "lg" */
   size: { type: String, default: 'md' }
@@ -13,6 +13,7 @@ const kind = computed(() => {
   const normalized = String(props.type || 'VIP').toUpperCase()
   if (normalized.startsWith('EXPIR')) return 'expired'
   if (normalized.startsWith('EXPER')) return 'experience'
+  if (normalized === 'SVIP') return 'svip'
   return 'vip'
 })
 
@@ -21,12 +22,14 @@ const sizeKey = computed(() => (['sm', 'md', 'lg'].includes(props.size) ? props.
 const label = computed(() => {
   if (kind.value === 'expired') return '已过期'
   if (kind.value === 'experience') return '体验VIP'
+  if (kind.value === 'svip') return 'SVIP'
   return 'VIP'
 })
 
 const iconName = computed(() => {
   if (kind.value === 'expired') return 'clock'
   if (kind.value === 'experience') return 'gem'
+  if (kind.value === 'svip') return 'sparkles'
   return 'crown'
 })
 
@@ -70,6 +73,17 @@ const iconSize = computed(() => ({ sm: 10, md: 12, lg: 14 }[sizeKey.value]))
   box-shadow:
     0 2px 12px rgba(245, 215, 110, 0.38),
     inset 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+
+/* 超级 SVIP：紫金极光实心铭牌 */
+.vip-badge.is-svip {
+  color: #1a102b;
+  background: linear-gradient(120deg, #f8e7a8 0%, #f5c96b 28%, #d8a7ff 62%, #85e6ff 100%);
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  box-shadow:
+    0 2px 16px rgba(216, 167, 255, 0.5),
+    0 0 26px rgba(133, 230, 255, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.65);
 }
 
 /* 体验 VIP：金色描边 + 微光 */

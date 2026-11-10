@@ -348,7 +348,8 @@ public class MusicServiceImpl implements MusicService {
         boolean adUnlocked = false;
         if (vipOnly) {
             // 未登录 / 查询失败时按非 VIP 处理（fail-safe：宁可少给权益也不放过）
-            preview = !isActiveVip(userId);
+            // 1=普通会员，2=超级会员：SVIP 可听两级，VIP 只能听普通会员级
+            preview = activeVipLevel(userId) < level;
         } else if (level == 3) {
             // 收费单曲：已购或「看完广告解锁」（1 小时有效）可完整播放，否则仅下发试听片段
             owned = purchaseService.owned(userId, id);
@@ -370,18 +371,26 @@ public class MusicServiceImpl implements MusicService {
         return result;
     }
 
-    /** 查询用户 VIP 权益，Feign 失败时按非 VIP 处理并记日志，不影响播放主流程 */
-    private boolean isActiveVip(Long userId) {
+    /** 查询用户会员等级（0 非会员 / 1 普通 VIP / 2 超级 SVIP），Feign 失败按 0 处理 */
+    private int activeVipLevel(Long userId) {
         if (userId == null) {
-            return false;
+            return 0;
         }
         try {
             Result<Map<String, Object>> resp = userClient.vipStatus(userId);
             Map<String, Object> data = resp == null ? null : resp.getData();
-            return data != null && Boolean.TRUE.equals(data.get("vip"));
+            if (data == null) {
+                return 0;
+            }
+            Object raw = data.get("vipLevel");
+            if (raw instanceof Number number) {
+                return number.intValue();
+            }
+            // 兼容尚未升级的 user-service：只有 vip=true 时按普通会员
+            return Boolean.TRUE.equals(data.get("vip")) ? 1 : 0;
         } catch (Exception e) {
-            log.warn("[播放权益] 查询 VIP 状态失败，按非 VIP 处理 userId={}", userId, e);
-            return false;
+            log.warn("[播放权益] 查询会员等级失败，按非会员处理 userId={}", userId, e);
+            return 0;
         }
     }
 

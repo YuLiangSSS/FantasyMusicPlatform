@@ -60,9 +60,9 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
           <div class="vip-expiry-icon">
             <AppIcon name="clock" :size="26" :stroke-width="1.9" />
           </div>
-          <h3>VIP 已过期</h3>
+          <h3>会员已过期</h3>
           <p class="vip-expiry-text">
-            你的 VIP 已于 <strong>{{ expiredAt }}</strong> 过期，是否立即续费？
+            你的会员已于 <strong>{{ expiredAt }}</strong> 过期，是否立即续费？
           </p>
           <span class="vip-expiry-tag">
             <AppIcon name="crown" :size="13" />

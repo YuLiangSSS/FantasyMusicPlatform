@@ -3,12 +3,14 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { userApi } from '@/api/user'
 import { useUserStore } from '@/stores/user'
 import { useToastStore } from '@/stores/toast'
+import { useVipStore } from '@/stores/vip'
 import UserAvatar from '@/components/UserAvatar.vue'
 import AppIcon from '@/components/AppIcon.vue'
 import ToggleSwitch from '@/components/ToggleSwitch.vue'
 
 const userStore = useUserStore()
 const toast = useToastStore()
+const vip = useVipStore()
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const PHONE_RE = /^1[3-9]\d{9}$/
@@ -328,7 +330,7 @@ onBeforeUnmount(() => {
 
       <div class="settings-grid">
         <aside class="side-card glass">
-          <UserAvatar :src="userStore.avatar" :name="userStore.displayName" :size="76" ring />
+          <UserAvatar :src="userStore.avatar" :name="userStore.displayName" :size="76" ring :vip-type="vip.active ? (vip.status?.vipType || userStore.user?.vipType) : ''" />
           <h2>{{ userStore.displayName }}</h2>
           <p class="side-username">@{{ user.username || '—' }}</p>
 

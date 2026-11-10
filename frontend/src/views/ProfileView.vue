@@ -488,8 +488,8 @@ onMounted(async () => {
       <div class="profile-grid">
         <!-- 左侧名片 -->
         <aside class="profile-card glass">
-          <div class="avatar-wrap" :class="{ 'is-vip': vip.active }" @click="pickAvatar">
-            <UserAvatar :src="userStore.avatar" :name="userStore.displayName" :size="112" ring />
+          <div class="avatar-wrap" :class="{ 'is-vip': vip.active && vip.level < 2 }" @click="pickAvatar">
+            <UserAvatar :src="userStore.avatar" :name="userStore.displayName" :size="112" ring :vip-type="vip.active ? (vip.status?.vipType || userStore.user?.vipType) : ''" />
             <span class="avatar-mask">
               <AppIcon name="camera" :size="20" />
               <em>{{ uploading ? '上传中…' : '更换头像' }}</em>
@@ -959,7 +959,8 @@ onMounted(async () => {
   position: relative;
   border-radius: 50%;
   cursor: pointer;
-  overflow: hidden;
+  /* 不要 hidden：SVIP 极光挂件需要在头像外圈发光 */
+  overflow: visible;
 }
 
 .avatar-mask {

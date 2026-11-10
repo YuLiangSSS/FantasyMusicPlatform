@@ -359,8 +359,10 @@ export const usePlayerStore = defineStore('player', {
         if (this.previewLimit > 0) {
           if (data?.songLevel === 3) {
             useToastStore().info('收费单曲，购买后可听完整版，先试听 30 秒')
+          } else if (data?.songLevel === 2) {
+            useToastStore().info('超级会员专属歌曲，先免费试听 30 秒，开通 SVIP 畅听完整版')
           } else {
-            useToastStore().info('VIP 专属歌曲，先免费试听 30 秒，开通 VIP 畅听完整版')
+            useToastStore().info('会员专属歌曲，先免费试听 30 秒，开通 VIP 畅听完整版')
           }
         }
       } catch {
@@ -389,7 +391,11 @@ export const usePlayerStore = defineStore('player', {
       this.currentTime = this.previewLimit
       if (!firstTime) return
       const level = this.current?.songLevel
-      useToastStore().info(level === 3 ? '试听结束，购买单曲可继续畅听' : '试听结束，开通 VIP 可继续畅听完整歌曲')
+      useToastStore().info(
+        level === 3 ? '试听结束，购买单曲可继续畅听'
+          : level === 2 ? '试听结束，开通 SVIP 可继续畅听完整歌曲'
+            : '试听结束，开通 VIP 可继续畅听完整歌曲'
+      )
     },
 
     /** 保存当前播放进度（节流调用 + 暂停时调用，失败静默） */

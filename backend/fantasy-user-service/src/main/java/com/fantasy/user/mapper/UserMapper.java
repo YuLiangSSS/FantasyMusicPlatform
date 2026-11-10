@@ -27,8 +27,8 @@ public interface UserMapper extends BaseMapper<User> {
                              ELSE NOW() END,
                         NOW()),
                     INTERVAL #{days} DAY),
-                vip_type = 'VIP'
+                vip_type = #{tier}
             WHERE id = #{id}
             """)
-    int extendVip(@Param("id") Long id, @Param("days") int days);
+    int extendVip(@Param("id") Long id, @Param("days") int days, @Param("tier") String tier);
 }

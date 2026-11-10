@@ -41,9 +41,12 @@ import java.util.concurrent.ThreadLocalRandom;
 @RequiredArgsConstructor
 public class VipServiceImpl implements VipService {
 
-    /** VIP 类型：未开通 / 注册体验 / 正式会员 */
+    /** VIP 类型：未开通 / 注册体验 / 普通会员 / 超级会员 */
     private static final String VIP_TYPE_NORMAL = "NORMAL";
     private static final String VIP_TYPE_VIP = "VIP";
+    private static final String VIP_TYPE_SVIP = "SVIP";
+    private static final String TIER_VIP = "VIP";
+    private static final String TIER_SVIP = "SVIP";
 
     /** 内测账号角色 */
     private static final String ROLE_TESTER = "TESTER";
@@ -88,19 +91,31 @@ public class VipServiceImpl implements VipService {
     private static final int CODE_ORDER_ALREADY_PAID = 4004;
     private static final int CODE_ORDER_STATUS_INVALID = 4005;
     private static final int CODE_RENEW_DAYS_INVALID = 4006;
+    /** 超级会员生效期间不允许购买普通会员，避免把 SVIP 剩余天数降级消耗 */
+    private static final int CODE_TIER_DOWNGRADE = 4009;
     /** 仅内测账号可用（spec 明确要求 403） */
     private static final int CODE_TESTER_ONLY = 403;
 
     /** VIP 套餐（服务端静态常量，与 spec 1.1 表格一致） */
     private static final List<PlanDef> PLANS = List.of(
+            // 普通 VIP
             new PlanDef(101L, "7 天体验卡", 7, new BigDecimal("6.00"), "尝鲜", false,
-                    "7 天无损音质 + 专属铭牌，先尝一口会员的甜"),
+                    "7 天会员曲库 + 金色头像挂件，先尝一口会员的甜", TIER_VIP),
             new PlanDef(102L, "30 天月卡", 30, new BigDecimal("18.00"), "热门", true,
-                    "30 天无损音质、专属铭牌与无限本地导入"),
+                    "30 天会员曲库、金色头像挂件与 30 天离线下载", TIER_VIP),
             new PlanDef(103L, "90 天季卡", 90, new BigDecimal("45.00"), "超值", false,
-                    "90 天全部会员权益，比月卡更划算"),
+                    "90 天普通会员权益，比月卡更划算", TIER_VIP),
             new PlanDef(104L, "365 天年卡", 365, new BigDecimal("168.00"), "最划算", false,
-                    "365 天全部会员权益，并享专属客服"));
+                    "365 天普通会员权益，并享专属客服", TIER_VIP),
+            // 超级 SVIP
+            new PlanDef(201L, "7 天体验卡", 7, new BigDecimal("12.00"), "尝鲜", false,
+                    "7 天超级会员曲库 + 极光幻境头像挂件", TIER_SVIP),
+            new PlanDef(202L, "30 天月卡", 30, new BigDecimal("30.00"), "热门", true,
+                    "30 天超级会员曲库、极光挂件与 90 天离线下载", TIER_SVIP),
+            new PlanDef(203L, "90 天季卡", 90, new BigDecimal("78.00"), "超值", false,
+                    "90 天超级会员全部权益，比月卡更划算", TIER_SVIP),
+            new PlanDef(204L, "365 天年卡", 365, new BigDecimal("258.00"), "最划算", false,
+                    "365 天超级会员全部权益，并享最高优先级客服", TIER_SVIP));
 
     private final UserMapper userMapper;
     private final VipOrderMapper vipOrderMapper;
@@ -121,6 +136,8 @@ public class VipServiceImpl implements VipService {
             vo.setBadge(plan.badge());
             vo.setRecommended(plan.recommended());
             vo.setDesc(plan.desc());
+            vo.setTier(plan.tier());
+            vo.setTierName(TIER_SVIP.equals(plan.tier()) ? "超级会员" : "普通会员");
             return vo;
         }).toList();
     }
@@ -137,17 +154,23 @@ public class VipServiceImpl implements VipService {
         if (plan == null) {
             throw new BizException(CODE_PLAN_NOT_FOUND, "套餐不存在，请刷新页面后重试");
         }
+        User current = requireUser(userId);
+        if (isActiveSvip(current) && TIER_VIP.equals(plan.tier())) {
+            throw new BizException(CODE_TIER_DOWNGRADE,
+                    "超级会员生效中，暂不支持购买普通会员；到期后会自动恢复普通会员购买");
+        }
         VipOrder order = new VipOrder();
         order.setOrderNo(generateOrderNo());
         order.setUserId(userId);
         order.setPlanId(plan.id());
         order.setPlanName(plan.name());
+        order.setTier(plan.tier());
         order.setDays(plan.days());
         order.setPrice(plan.price());
         order.setStatus(ORDER_STATUS_PENDING);
         vipOrderMapper.insert(order);
-        log.info("[VIP 订单创建] userId={} orderNo={} planId={} days={} price={}",
-                userId, order.getOrderNo(), plan.id(), plan.days(), plan.price());
+        log.info("[VIP 订单创建] userId={} orderNo={} tier={} planId={} days={} price={}",
+                userId, order.getOrderNo(), plan.tier(), plan.id(), plan.days(), plan.price());
         return toOrderVO(order);
     }
 
@@ -237,7 +260,7 @@ public class VipServiceImpl implements VipService {
             // 并发回来两次回调，另一条已经置为已支付
             return true;
         }
-        if (userMapper.extendVip(order.getUserId(), order.getDays()) == 0) {
+        if (userMapper.extendVip(order.getUserId(), order.getDays(), tierOf(order)) == 0) {
             log.error("[支付宝回调] 延长 VIP 失败 orderNo={} userId={}", orderNo, order.getUserId());
             return false;
         }
@@ -289,7 +312,7 @@ public class VipServiceImpl implements VipService {
     /** 用星币支付 VIP 订单：扣币 + 置已支付 + 延长会员，全部在一个事务里（币数 = 金额 × 100） */
     @Transactional(rollbackFor = Exception.class)
     public VipPayResultVO payWithCoins(Long userId, Long orderId) {
-        requireUser(userId);
+        User current = requireUser(userId);
         VipOrder order = vipOrderMapper.selectById(orderId);
         if (order == null) {
             throw new BizException(CODE_ORDER_NOT_FOUND, "订单不存在");
@@ -302,6 +325,10 @@ public class VipServiceImpl implements VipService {
         }
         if (!ORDER_STATUS_PENDING.equals(order.getStatus())) {
             throw new BizException(CODE_ORDER_STATUS_INVALID, "订单已取消或状态异常，无法支付");
+        }
+        if (isActiveSvip(current) && TIER_VIP.equals(order.getTier())) {
+            throw new BizException(CODE_TIER_DOWNGRADE,
+                    "超级会员生效中，暂不支持购买普通会员；到期后会自动恢复普通会员购买");
         }
         long coins = order.getPrice() == null ? 0L
                 : order.getPrice().multiply(BigDecimal.valueOf(WalletService.COINS_PER_YUAN)).longValue();
@@ -318,10 +345,10 @@ public class VipServiceImpl implements VipService {
         if (updated == 0) {
             throw new BizException(CODE_ORDER_ALREADY_PAID, "订单已支付，请勿重复支付");
         }
-        userMapper.extendVip(userId, order.getDays());
+        userMapper.extendVip(userId, order.getDays(), tierOf(order));
         User latest = requireUser(userId);
-        log.info("[VIP 星币支付成功] userId={} orderNo={} coins={} days={}",
-                userId, order.getOrderNo(), coins, order.getDays());
+        log.info("[VIP 星币支付成功] userId={} orderNo={} coins={} tier={} days={}",
+                userId, order.getOrderNo(), coins, tierOf(order), order.getDays());
 
         VipPayResultVO result = new VipPayResultVO();
         result.setOrderId(order.getId());
@@ -350,7 +377,7 @@ public class VipServiceImpl implements VipService {
         if (days == null || days < MIN_TEST_RENEW_DAYS || days > MAX_TEST_RENEW_DAYS) {
             throw new BizException(CODE_RENEW_DAYS_INVALID, "续费天数需在 1-3650 之间");
         }
-        if (userMapper.extendVip(userId, days) == 0) {
+        if (userMapper.extendVip(userId, days, TIER_VIP) == 0) {
             throw BizException.of(ErrorCode.USER_NOT_FOUND);
         }
         User latest = requireUser(userId);
@@ -400,6 +427,14 @@ public class VipServiceImpl implements VipService {
                 || ROLE_TESTER.equalsIgnoreCase(user.getRole());
     }
 
+    /** 当前是否处于超级会员生效期 */
+    private boolean isActiveSvip(User user) {
+        return user != null
+                && VIP_TYPE_SVIP.equalsIgnoreCase(user.getVipType())
+                && user.getVipExpireTime() != null
+                && user.getVipExpireTime().isAfter(LocalDateTime.now());
+    }
+
     /** 更新用户会员信息 */
     private void updateVip(Long userId, LocalDateTime expireTime) {
         User update = new User();
@@ -413,6 +448,7 @@ public class VipServiceImpl implements VipService {
     /** 组装 VIP 状态：active / expired / 剩余或过期天数 / 展示文案 */
     private VipStatusVO toStatusVO(User user) {
         String vipType = StringUtils.hasText(user.getVipType()) ? user.getVipType() : VIP_TYPE_NORMAL;
+        int level = levelOf(vipType);
         LocalDateTime expireTime = user.getVipExpireTime();
         LocalDateTime now = LocalDateTime.now();
         boolean notNormal = !VIP_TYPE_NORMAL.equals(vipType);
@@ -425,6 +461,8 @@ public class VipServiceImpl implements VipService {
 
         VipStatusVO vo = new VipStatusVO();
         vo.setVipType(vipType);
+        vo.setLevel(level);
+        vo.setTierName(tierNameOf(vipType));
         vo.setVipExpireTime(expireTime);
         vo.setActive(active);
         vo.setExpired(expired);
@@ -435,6 +473,31 @@ public class VipServiceImpl implements VipService {
         vo.setUsername(user.getUsername());
         vo.setNickname(user.getNickname());
         return vo;
+    }
+
+    /** 会员类型 → 权益等级：SVIP=2；VIP/EXPERIENCE=1；其它=0 */
+    private int levelOf(String vipType) {
+        if (VIP_TYPE_SVIP.equalsIgnoreCase(vipType)) {
+            return 2;
+        }
+        if (VIP_TYPE_VIP.equalsIgnoreCase(vipType) || "EXPERIENCE".equalsIgnoreCase(vipType)) {
+            return 1;
+        }
+        return 0;
+    }
+
+    /** 会员类型 → 展示名称 */
+    private String tierNameOf(String vipType) {
+        if (VIP_TYPE_SVIP.equalsIgnoreCase(vipType)) {
+            return "超级会员";
+        }
+        if ("EXPERIENCE".equalsIgnoreCase(vipType)) {
+            return "体验会员";
+        }
+        if (VIP_TYPE_VIP.equalsIgnoreCase(vipType)) {
+            return "普通会员";
+        }
+        return "未开通";
     }
 
     /** 剩余 / 过期天数统一向上取整，且至少 1（刚开通、刚过期也显示 1 天） */
@@ -478,6 +541,7 @@ public class VipServiceImpl implements VipService {
         vo.setOrderNo(order.getOrderNo());
         vo.setPlanId(order.getPlanId());
         vo.setPlanName(order.getPlanName());
+        vo.setTier(tierOf(order));
         vo.setDays(order.getDays());
         vo.setPrice(order.getPrice());
         vo.setStatus(order.getStatus());
@@ -485,8 +549,13 @@ public class VipServiceImpl implements VipService {
         return vo;
     }
 
+    /** 老订单没有 tier 时按普通 VIP 处理，保证兼容历史数据 */
+    private String tierOf(VipOrder order) {
+        return order != null && StringUtils.hasText(order.getTier()) ? order.getTier() : TIER_VIP;
+    }
+
     /** 套餐静态定义 */
     private record PlanDef(Long id, String name, Integer days, BigDecimal price,
-                           String badge, Boolean recommended, String desc) {
+                           String badge, Boolean recommended, String desc, String tier) {
     }
 }

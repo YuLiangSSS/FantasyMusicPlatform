@@ -91,17 +91,21 @@ def main():
 
     # ---------------------------------------------------------------- VIP 状态 / 套餐
     status = api("GET", "/api/user/vip/status", token=vip_token).get("data") or {}
-    check("VIP 账号状态为生效 VIP", status.get("active") is True and status.get("vipType") == "VIP",
-          "vipType=%s active=%s 剩余=%s" % (status.get("vipType"), status.get("active"), status.get("remainingDays")))
+    check("VIP 账号状态为生效普通 VIP", status.get("active") is True and status.get("vipType") == "VIP"
+          and status.get("level") == 1,
+          "vipType=%s level=%s active=%s 剩余=%s" % (status.get("vipType"), status.get("level"),
+                                                    status.get("active"), status.get("remainingDays")))
     check("VIP 账号状态包含到期时间/剩余天数", bool(status.get("vipExpireTime")) and status.get("remainingDays", 0) >= 1,
           status.get("vipExpireTime"))
     check("普通 VIP 账号 isTester=false", status.get("isTester") is False)
 
     plans = api("GET", "/api/user/vip/plans", token=normal_token).get("data") or []
-    check("VIP 套餐列表 >= 4", len(plans) >= 4, "%d 个套餐" % len(plans))
-    plan_ok = bool(plans) and all(k in plans[0] for k in ("id", "name", "days", "price", "recommended"))
-    check("套餐字段完整（id/name/days/price/recommended）", plan_ok)
-    default_plan = next((p for p in plans if p.get("days") == 30), plans[0] if plans else None)
+    check("VIP 套餐列表包含普通与超级两级", len(plans) >= 8
+          and {p.get("tier") for p in plans} >= {"VIP", "SVIP"}, "%d 个套餐" % len(plans))
+    plan_ok = bool(plans) and all(k in plans[0] for k in ("id", "name", "days", "price", "recommended", "tier"))
+    check("套餐字段完整（id/name/days/price/recommended/tier）", plan_ok)
+    default_plan = next((p for p in plans if p.get("days") == 30 and p.get("tier") == "VIP"),
+                        next((p for p in plans if p.get("days") == 30), plans[0] if plans else None))
 
     # ---------------------------------------------------------------- 下单 / 星币支付
     order_body = api("POST", "/api/user/vip/orders", {"planId": default_plan["id"]}, token=vip_token)

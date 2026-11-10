@@ -15,6 +15,12 @@ public class VipPlanVO implements Serializable {
 
     private String name;
 
+    /** VIP（普通）/ SVIP（超级） */
+    private String tier;
+
+    /** 展示名称：普通会员 / 超级会员 */
+    private String tierName;
+
     private Integer days;
 
     private BigDecimal price;

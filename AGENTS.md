@@ -193,7 +193,7 @@ powershell -ExecutionPolicy Bypass -File frontend\android\build-apk.ps1 -NoOpen
   - 手机号：`13800000000` / `13800000001`
   - 邮箱：`test@fantasy.fm` / `test2@fantasy.fm`
 - AI 配置：密钥放 `.tools/ai-key.txt`（已 gitignore），模型 / 语音识别参数放 `.tools/ai-env.txt`（每行 KEY=VALUE，`start-backend.ps1` / `start-dev.ps1` 会自动加载到进程环境）；当前本机默认 DeepSeek（`AI_BASE_URL=https://api.deepseek.com`、`AI_MODEL=deepseek-chat`）。**不要把密钥写进仓库、提交信息或日志**；没有密钥时 AI 服务自动降级（歌词模板 / 仅敏感词审核）。
-- 演示账号：`fantasy/fantasy123`、`vip_member/vip123456`、`internal_test/test123456`、歌手 `artist_demo/artist123456`、管理员 `admin/admin123456`。
+- 演示账号：`fantasy/fantasy123`、`vip_member/vip123456`（普通 VIP）、`svip_member/svip123456`（超级 SVIP）、`internal_test/test123456`、歌手 `artist_demo/artist123456`、管理员 `admin/admin123456`。
 - 测试结束后删除测试用户、测试评论、测试播放记录和相关 Redis key。
 - `docs/` 是本地目录（已 gitignore）：需求任务清单 `docs/需求任务清单.xlsx`、架构文档、交付说明都不提交。实现需求后按用户习惯更新本地 Excel，但不要覆盖用户已有行/状态。
 - 新增/修改功能后同步更新 `README.md`；涉及接口、表结构、Redis key 时同步更新 `docs/架构与接口说明.md`（本地）。

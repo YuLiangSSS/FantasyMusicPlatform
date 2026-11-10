@@ -555,6 +555,8 @@
     },
     {
       "id": 3,
+      "vipOnly": true,
+      "songLevel": 2,
       "title": "极夜回声",
       "subtitle": "星海旅人",
       "artistId": 1,
@@ -1313,6 +1315,7 @@
     {
       "id": 33,
       "vipOnly": true,
+      "songLevel": 2,
       "title": "Neon Rain",
       "subtitle": "Neon Rain",
       "artistId": 7,

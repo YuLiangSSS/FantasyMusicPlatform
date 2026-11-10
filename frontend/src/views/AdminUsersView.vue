@@ -172,7 +172,7 @@ onMounted(() => loadPage(1))
         <template v-else-if="list.length">
           <article v-for="user in list" :key="user.id" class="user-item">
             <div class="user-cell">
-              <UserAvatar :src="user.avatarUrl" :name="user.nickname || user.username" :size="42" />
+              <UserAvatar :src="user.avatarUrl" :name="user.nickname || user.username" :size="42" :vip-type="user.vipType" />
               <div class="user-info">
                 <p class="user-name">
                   {{ user.nickname || user.username }}

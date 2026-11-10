@@ -50,9 +50,13 @@ public class UserInternalController {
             return Result.error(403, "内部接口禁止访问");
         }
         VipStatusVO status = vipService.status(userId);
+        // 过期后等级必须归零，否则曲库/下载会把已过期 SVIP 继续当会员
+        boolean active = Boolean.TRUE.equals(status.getActive());
+        int effectiveLevel = active && status.getLevel() != null ? status.getLevel() : 0;
         return Result.success(Map.of(
-                "vip", Boolean.TRUE.equals(status.getActive()),
-                "vipType", status.getVipType() == null ? "NORMAL" : status.getVipType()));
+                "vip", active,
+                "vipType", status.getVipType() == null ? "NORMAL" : status.getVipType(),
+                "vipLevel", effectiveLevel));
     }
 
     /** 按通知偏好过滤用户ID（SVC-11 消息发送前查偏好）：body { userIds: [], pref } */

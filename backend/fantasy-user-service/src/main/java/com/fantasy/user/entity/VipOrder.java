@@ -30,6 +30,9 @@ public class VipOrder implements Serializable {
 
     private String planName;
 
+    /** 套餐等级：VIP（普通）/ SVIP（超级） */
+    private String tier;
+
     /** 套餐天数 */
     private Integer days;
 

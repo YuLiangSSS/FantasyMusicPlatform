@@ -82,6 +82,8 @@ function onAdd() {
       <div class="row-title">
         <strong>{{ song.title }}</strong>
         <span v-if="local" class="tag local-tag">本地</span>
+        <span v-else-if="song.songLevel === 2" class="tag level-tag is-svip">SVIP</span>
+        <span v-else-if="song.songLevel === 1" class="tag level-tag is-vip">VIP</span>
         <span v-else-if="song.genre === '轻音乐'" class="tag">纯音乐</span>
         <span v-else-if="song.tags && song.tags[0]" class="tag">{{ song.tags[0] }}</span>
       </div>
@@ -478,5 +480,17 @@ function onAdd() {
     width: 36px;
     height: 36px;
   }
+}
+
+.level-tag.is-vip {
+  color: #f5d76e;
+  border-color: rgba(245, 215, 110, 0.35);
+  background: rgba(245, 215, 110, 0.1);
+}
+
+.level-tag.is-svip {
+  color: #e8cfff;
+  border-color: rgba(216, 167, 255, 0.4);
+  background: linear-gradient(120deg, rgba(216, 167, 255, 0.16), rgba(133, 230, 255, 0.1));
 }
 </style>

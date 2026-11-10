@@ -189,6 +189,12 @@ public class CatalogDbBootstrap implements ApplicationRunner {
             song.setInitials(text(node, "initials"));
             song.setHasLyric(node.path("hasLyric").asBoolean(true));
             song.setVipOnly(node.path("vipOnly").asBoolean(false));
+            // 种子可显式指定 songLevel（2=超级会员）；只写 vipOnly 时按普通会员 1 处理
+            int seedLevel = intValue(node, "songLevel");
+            if (seedLevel <= 0 && song.getVipOnly()) {
+                seedLevel = 1;
+            }
+            song.setSongLevel(seedLevel);
 
             String genre = text(node, "genre");
             song.setGenre(genre);

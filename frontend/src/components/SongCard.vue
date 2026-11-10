@@ -52,6 +52,8 @@ const previewPercent = computed(() => (isPreviewing.value ? preview.progress * 1
       <button class="card-play" :class="{ playing: isCurrent && player.playing }">
         <AppIcon :name="isCurrent && player.playing ? 'pause' : 'play'" :size="18" filled />
       </button>
+      <span v-if="song.songLevel === 2" class="card-level is-svip">SVIP</span>
+      <span v-else-if="song.songLevel === 1" class="card-level is-vip">VIP</span>
       <span class="card-time">{{ formatTime(song.duration) }}</span>
       <button class="card-heart" :class="{ liked: favorited }" @click.stop="$emit('favorite', song)">
         <AppIcon :name="favorited ? 'heart-filled' : 'heart'" :size="15" />
@@ -306,5 +308,30 @@ const previewPercent = computed(() => (isPreviewing.value ? preview.progress * 1
   margin-top: 4px;
   font-size: 11px;
   color: var(--text-faint);
+}
+
+.card-level {
+  position: absolute;
+  top: 12px;
+  left: 46px;
+  z-index: 3;
+  padding: 2px 7px;
+  border-radius: 99px;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  backdrop-filter: blur(8px);
+}
+
+.card-level.is-vip {
+  color: #f5d76e;
+  background: rgba(20, 16, 4, 0.55);
+  border: 1px solid rgba(245, 215, 110, 0.4);
+}
+
+.card-level.is-svip {
+  color: #f1e3ff;
+  background: linear-gradient(120deg, rgba(80, 30, 120, 0.7), rgba(20, 70, 100, 0.65));
+  border: 1px solid rgba(216, 167, 255, 0.5);
 }
 </style>

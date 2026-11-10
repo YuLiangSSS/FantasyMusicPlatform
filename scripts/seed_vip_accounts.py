@@ -3,7 +3,8 @@
 
 新增四个账号：
 - 普通演示账号：fantasy / fantasy123（登录页有提示，由其它初始化流程创建时本脚本只兜底）
-- VIP 账号（2 天 VIP）：vip_member / vip123456
+- VIP 账号（2 天普通 VIP）：vip_member / vip123456
+- SVIP 账号（365 天超级会员）：svip_member / svip123456
 - 内测账号（role=TESTER，个人主页最下方有「VIP 续费测试」按钮，可免费任意续费、可模拟过期）：
   internal_test / test123456
 - 管理员账号（role=ADMIN，可访问申诉管理 /admin/appeals 与用户管理 /admin/users）：
@@ -47,6 +48,16 @@ VIP_USER = {
     "nickname": "星河 VIP",
     "email": "vip_member@demo.fm",
     "vip_days": 2,
+    "vip_type": "VIP",
+    "role": "USER",
+}
+SVIP_USER = {
+    "username": "svip_member",
+    "password": "svip123456",
+    "nickname": "极光 SVIP",
+    "email": "svip_member@demo.fm",
+    "vip_days": 365,
+    "vip_type": "SVIP",
     "role": "USER",
 }
 TEST_USER = {
@@ -55,6 +66,7 @@ TEST_USER = {
     "nickname": "幻乐内测员",
     "email": "internal_test@demo.fm",
     "vip_days": 365,
+    "vip_type": "VIP",
     "role": "TESTER",
 }
 ADMIN_USER = {
@@ -63,6 +75,7 @@ ADMIN_USER = {
     "nickname": "平台管理员",
     "email": "admin@demo.fm",
     "vip_days": 0,
+    "vip_type": "VIP",
     "role": "ADMIN",
     "vip": False,
 }
@@ -166,10 +179,11 @@ def ensure_account(cfg):
 def apply_db_state(cfg):
     if cfg.get("vip", True):
         sql = (
-            "UPDATE `{db}`.`t_user` SET `vip_type`='VIP', "
+            "UPDATE `{db}`.`t_user` SET `vip_type`='{vip_type}', "
             "`vip_expire_time`=DATE_ADD(NOW(), INTERVAL {days} DAY), `role`='{role}' "
             "WHERE `username`='{name}';"
-        ).format(db=DB_NAME, days=cfg["vip_days"], role=cfg["role"], name=cfg["username"])
+        ).format(db=DB_NAME, vip_type=cfg.get("vip_type", "VIP"),
+                 days=cfg["vip_days"], role=cfg["role"], name=cfg["username"])
     else:
         # 非 VIP 账号（如管理员）：只写角色，不动 VIP 字段
         sql = (
@@ -210,7 +224,7 @@ def ensure_artist_profile(cfg, token):
 
 def ensure_vip_accounts():
     result = {}
-    for cfg in (VIP_USER, TEST_USER, ADMIN_USER, ARTIST_USER):
+    for cfg in (VIP_USER, SVIP_USER, TEST_USER, ADMIN_USER, ARTIST_USER):
         print("\n>> 准备账号 %s" % cfg["username"])
         token, created = ensure_account(cfg)
         apply_db_state(cfg)
@@ -289,13 +303,18 @@ def seed_forum_demo(tokens):
 def verify(tokens):
     print("\n>> 校验账号状态")
     vip = call("GET", "/api/user/vip/status", token=tokens[VIP_USER["username"]])["data"]
-    print("  vip_member      : vipType=%s active=%s remainingDays=%s isTester=%s"
-          % (vip.get("vipType"), vip.get("active"), vip.get("remainingDays"), vip.get("isTester")))
+    print("  vip_member      : vipType=%s level=%s active=%s remainingDays=%s isTester=%s"
+          % (vip.get("vipType"), vip.get("level"), vip.get("active"), vip.get("remainingDays"), vip.get("isTester")))
+    svip = call("GET", "/api/user/vip/status", token=tokens[SVIP_USER["username"]])["data"]
+    print("  svip_member     : vipType=%s level=%s active=%s remainingDays=%s"
+          % (svip.get("vipType"), svip.get("level"), svip.get("active"), svip.get("remainingDays")))
     tester = call("GET", "/api/user/vip/status", token=tokens[TEST_USER["username"]])["data"]
     print("  internal_test   : vipType=%s active=%s remainingDays=%s isTester=%s"
           % (tester.get("vipType"), tester.get("active"), tester.get("remainingDays"), tester.get("isTester")))
     if not vip.get("active") or vip.get("isTester"):
         raise RuntimeError("VIP 账号状态异常")
+    if not svip.get("active") or svip.get("level") != 2:
+        raise RuntimeError("SVIP 账号状态异常")
     if not tester.get("isTester"):
         raise RuntimeError("内测账号 role=TESTER 未生效")
 
@@ -326,7 +345,8 @@ def main():
     print("\n" + "=" * 74)
     print("完成。演示账号如下（仅供本机测试使用）：")
     print("  普通账号（已有） : fantasy        / fantasy123")
-    print("  VIP 账号（2 天） : vip_member     / vip123456")
+    print("  普通 VIP（2 天） : vip_member     / vip123456")
+    print("  超级 SVIP（365天）: svip_member    / svip123456")
     print("  内测账号         : internal_test  / test123456")
     print("  歌手账号         : artist_demo    / artist123456")
     print("  内测账号进入「我的 → 个人中心」页面最下方，可使用「VIP 续费测试」免费续费或模拟过期。")

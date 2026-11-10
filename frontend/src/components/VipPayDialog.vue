@@ -70,6 +70,7 @@ const successBadge = computed(() => {
   const status = payVip.value
   if (!status) return 'VIP'
   if (status.expired) return 'EXPIRED'
+  if (status.vipType === 'SVIP') return 'SVIP'
   return status.vipType === 'EXPERIENCE' ? 'EXPERIENCE' : 'VIP'
 })
 
@@ -98,8 +99,11 @@ function pickDefaultPlan() {
     selectedId.value = vip.payPlanId
     return
   }
-  const recommended = plans.find((plan) => plan.recommended)
-  const sorted = [...plans].sort((a, b) => Number(a.days) - Number(b.days))
+  // 默认推荐当前等级或更高等级的套餐，避免 SVIP 用户误买普通套餐
+  const tier = vip.level >= 2 ? 'SVIP' : vip.level === 1 ? 'VIP' : null
+  const pool = tier ? plans.filter((plan) => (plan.tier || 'VIP') === tier) : plans
+  const recommended = pool.find((plan) => plan.recommended)
+  const sorted = [...pool].sort((a, b) => Number(a.days) - Number(b.days))
   selectedId.value = (recommended || sorted[0] || plans[0]).id
 }
 
@@ -162,6 +166,10 @@ function goRecharge() {
 
 function pickPlan(plan) {
   if (creating.value || paying.value) return
+  if (vip.active && vip.level >= 2 && (plan.tier || 'VIP') !== 'SVIP') {
+    toast.info('超级会员生效中，暂不支持购买普通会员；到期后可开通普通 VIP')
+    return
+  }
   selectedId.value = plan.id
 }
 
@@ -263,7 +271,7 @@ async function confirmPay() {
     payResult.value = result
     if (result?.vip) vip.applyStatus(result.vip)
     step.value = 3
-    toast.success(`支付成功，${result?.vip?.remainingText || 'VIP 权益已生效'}`)
+    toast.success(`支付成功，${result?.vip?.remainingText || '会员权益已生效'}`)
     emit('success', result)
     // 后台刷新 user 与 vip 状态，让 AppHeader / 我的页的铭牌立即联动
     userStore.fetchMe()
@@ -318,7 +326,7 @@ async function payWithCoins() {
     payResult.value = result
     if (result?.vip) vip.applyStatus(result.vip)
     step.value = 3
-    toast.success('星币支付成功，VIP 已生效')
+    toast.success('星币支付成功，会员已生效')
     await loadWalletBalance()
     emit('success', result)
     userStore.fetchMe()
@@ -341,7 +349,7 @@ async function waitForPaid(orderId) {
         await vip.fetchStatus()
         payResult.value = { orderId, orderNo: latest.orderNo, status: 'PAID', payMethod: 'ALIPAY' }
         step.value = 3
-        toast.success('支付成功，VIP 权益已生效')
+        toast.success('支付成功，会员权益已生效')
         emit('success', { status: 'PAID' })
         userStore.fetchMe()
         return
@@ -412,7 +420,7 @@ const qrCells = computed(() => {
             <div class="vd-title">
               <span class="vd-mark"><AppIcon name="crown" :size="19" /></span>
               <div class="vd-title-text">
-                <h3>开通 VIP 会员</h3>
+                <h3>开通会员</h3>
                 <p>课程演示 · 模拟支付，不产生真实扣款</p>
               </div>
             </div>
@@ -455,6 +463,7 @@ const qrCells = computed(() => {
                   <span class="vd-plan-radio" :class="{ checked: plan.id === selectedId }" />
                   <span class="vd-plan-main">
                     <span class="vd-plan-name">
+                      <span class="vd-tier" :class="{ 'is-svip': plan.tier === 'SVIP' }">{{ plan.tier === 'SVIP' ? 'SVIP' : 'VIP' }}</span>
                       {{ plan.name }}
                       <span v-if="plan.badge" class="vd-plan-tag">{{ plan.badge }}</span>
                     </span>
@@ -480,7 +489,7 @@ const qrCells = computed(() => {
                 </div>
                 <div class="vd-order-row">
                   <span>套餐</span>
-                  <strong>{{ order?.planName || '—' }} · {{ order?.days || 0 }} 天</strong>
+                  <strong>{{ order?.tier === 'SVIP' ? 'SVIP' : 'VIP' }} · {{ order?.planName || '—' }} · {{ order?.days || 0 }} 天</strong>
                 </div>
                 <div class="vd-order-row">
                   <span>应付星币</span>
@@ -516,7 +525,7 @@ const qrCells = computed(() => {
               <div class="vd-success">
                 <span class="vd-success-icon"><AppIcon name="check" :size="30" :stroke-width="2.6" /></span>
                 <h3>支付成功</h3>
-                <p>VIP 权益已生效，祝你听歌愉快</p>
+                <p>会员权益已生效，祝你听歌愉快</p>
                 <VipBadge :type="successBadge" size="md" />
                 <div class="vd-success-card">
                   <div>
@@ -1302,4 +1311,23 @@ const qrCells = computed(() => {
 
 <style scoped>
 .vd-coin-warn { color: #f7b955; font-size: 13px; margin: 6px 0 2px; }
+
+.vd-tier {
+  display: inline-flex;
+  align-items: center;
+  height: 17px;
+  padding: 0 6px;
+  margin-right: 5px;
+  border-radius: 99px;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #2a1c02;
+  background: linear-gradient(135deg, #fde68a, #fbbf24);
+}
+
+.vd-tier.is-svip {
+  color: #1a102b;
+  background: linear-gradient(120deg, #f8e7a8, #d8a7ff 60%, #85e6ff);
+}
 </style>

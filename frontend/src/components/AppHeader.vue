@@ -259,10 +259,10 @@ onBeforeUnmount(() => {
           to="/vip"
           class="vip-entry"
           :class="{ active: vip.active }"
-          :title="vip.active ? `VIP 会员 · ${vip.remainingText}` : '开通 VIP 会员'"
+          :title="vip.active ? `${vip.tierName} · ${vip.remainingText}` : '开通 VIP 会员'"
         >
           <AppIcon name="crown" :size="16" />
-          <span class="vip-entry-text">{{ vip.active ? 'VIP' : '开通VIP' }}</span>
+          <span class="vip-entry-text">{{ vip.active ? (vip.isSvip ? 'SVIP' : 'VIP') : '开通VIP' }}</span>
         </router-link>
         <router-link
           v-if="userStore.isAdmin"
@@ -284,7 +284,7 @@ onBeforeUnmount(() => {
           </router-link>
           <div ref="userMenuRef" class="user-menu">
             <button class="user-trigger" :class="{ 'is-vip': vip.active }" @click="menuOpen = !menuOpen">
-              <UserAvatar :src="userStore.avatar" :name="userStore.displayName" :size="34" />
+              <UserAvatar :src="userStore.avatar" :name="userStore.displayName" :size="34" :vip-type="vip.active ? (vip.status?.vipType || userStore.user?.vipType) : ''" />
               <span class="user-name">{{ userStore.displayName }}</span>
               <VipBadge v-if="vipBadgeType" :type="vipBadgeType" size="sm" class="header-vip-badge" />
               <AppIcon name="chevron-down" :size="14" class="chev" :class="{ open: menuOpen }" />
@@ -737,7 +737,7 @@ onBeforeUnmount(() => {
   background: linear-gradient(120deg, rgba(245, 215, 110, 0.1), rgba(255, 255, 255, 0.02));
 }
 
-.user-trigger.is-vip :deep(.avatar) {
+.user-trigger.is-vip :deep(.avatar:not(.pendant-vip):not(.pendant-svip)) {
   box-shadow:
     0 0 0 2px rgba(245, 215, 110, 0.85),
     0 0 18px rgba(245, 215, 110, 0.4);

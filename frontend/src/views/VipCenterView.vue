@@ -6,6 +6,7 @@ import { useUserStore } from '@/stores/user'
 import { useToastStore } from '@/stores/toast'
 import AppIcon from '@/components/AppIcon.vue'
 import VipBadge from '@/components/VipBadge.vue'
+import UserAvatar from '@/components/UserAvatar.vue'
 
 const vip = useVipStore()
 const userStore = useUserStore()
@@ -23,8 +24,9 @@ const benefits = [
   { icon: 'crown', title: '专属铭牌', desc: '头像与昵称旁展示金色铭牌，身份一眼可见' },
   { icon: 'upload', title: '本地导入无限', desc: '本地音乐无限导入，随时离线开听' },
   { icon: 'gem', title: '专属客服', desc: '会员问题优先响应，反馈更快被处理' },
-  { icon: 'sparkles', title: '新功能优先体验', desc: '新功能与内测玩法优先开放给 VIP' },
-  { icon: 'heart', title: '身份特权', desc: '个人主页金色描边，收藏与歌单更醒目' }
+  { icon: 'sparkles', title: '新功能优先体验', desc: '新功能与内测玩法优先开放给会员' },
+  { icon: 'heart', title: '身份特权', desc: '个人主页与铭牌随等级升级' },
+  { icon: 'gem', title: '头像挂件', desc: 'VIP 解锁鎏金星环，SVIP 解锁极光幻境动态挂件' }
 ]
 
 const ORDER_STATUS = {
@@ -34,9 +36,9 @@ const ORDER_STATUS = {
 }
 
 const statusTitle = computed(() => {
-  if (vip.active) return vip.isExperience ? '体验 VIP' : 'VIP 会员'
-  if (vip.isExpired) return 'VIP 已过期'
-  return '尚未开通 VIP'
+  if (vip.active) return vip.isExperience ? '体验 VIP' : vip.isSvip ? '超级 SVIP' : '普通 VIP'
+  if (vip.isExpired) return vip.status?.vipType === 'SVIP' ? 'SVIP 已过期' : 'VIP 已过期'
+  return '尚未开通会员'
 })
 
 const statusDesc = computed(() => {
@@ -63,6 +65,30 @@ const statUnit = computed(() => {
 })
 
 const ctaText = computed(() => (vip.active ? '立即续费' : '立即开通'))
+const upgradeHint = computed(() =>
+  vip.active && vip.level === 1
+    ? `当前是普通 VIP，升级 SVIP 后剩余 ${vip.remainingDays} 天将按 1:1 折算为超级会员天数`
+    : ''
+)
+
+/** 套餐按钮文案：已开通 SVIP 时禁止购买普通会员，普通 VIP 可升级 SVIP */
+function planAction(plan) {
+  if (vip.active && vip.level >= 2 && (plan.tier || 'VIP') !== 'SVIP') return 'SVIP 生效中'
+  if ((plan.tier || 'VIP') === 'SVIP' && vip.level === 1 && vip.active) return '升级 SVIP'
+  return vip.active ? '续费' : '立即开通'
+}
+
+function planDisabled(plan) {
+  return vip.active && vip.level >= 2 && (plan.tier || 'VIP') !== 'SVIP'
+}
+
+function choosePlan(plan) {
+  if (planDisabled(plan)) {
+    toast.info('超级会员生效中，暂不支持购买普通会员；到期后可开通普通 VIP')
+    return
+  }
+  openPay(plan.id)
+}
 
 /** 套餐价格按星币展示（1 元 = 100 星币） */
 function perDayCoins(plan) {
@@ -247,6 +273,42 @@ function notifyTester() {
         </div>
       </section>
 
+      <!-- 头像挂件 -->
+      <section class="vip-section">
+        <div class="section-head">
+          <h2 class="section-title">头像挂件</h2>
+          <span class="section-hint">按会员等级自动解锁，无需手动佩戴</span>
+        </div>
+        <div class="pendant-showcase">
+          <article class="pendant-card glass">
+            <UserAvatar
+              :src="userStore.avatar"
+              :name="userStore.displayName"
+              :size="74"
+              vip-type="VIP"
+            />
+            <div>
+              <h3>鎏金星环</h3>
+              <p>普通 VIP 专属：旋转金色光环 + 微光星点，低调但有辨识度。</p>
+              <VipBadge type="VIP" size="sm" />
+            </div>
+          </article>
+          <article class="pendant-card is-svip glass">
+            <UserAvatar
+              :src="userStore.avatar"
+              :name="userStore.displayName"
+              :size="74"
+              vip-type="SVIP"
+            />
+            <div>
+              <h3>极光幻境</h3>
+              <p>超级 SVIP 专属：紫金极光旋转环 + 呼吸光晕 + 三颗轨道星点。</p>
+              <VipBadge type="SVIP" size="sm" />
+            </div>
+          </article>
+        </div>
+      </section>
+
       <!-- 套餐 -->
       <section class="vip-section">
         <div class="section-head">
@@ -266,28 +328,77 @@ function notifyTester() {
           <button class="btn btn-ghost btn-sm" @click="refresh">重新加载</button>
         </div>
 
-        <div v-else class="plan-grid">
-          <article
-            v-for="plan in vip.plans"
-            :key="plan.id"
-            class="plan-card glass"
-            :class="{ recommended: plan.recommended }"
-          >
-            <span v-if="plan.recommended" class="plan-flag">推荐</span>
-            <header class="plan-head">
-              <h3>{{ plan.name }}</h3>
-              <span v-if="plan.badge" class="plan-tag">{{ plan.badge }}</span>
+        <div v-else class="tier-plans">
+          <p v-if="upgradeHint" class="upgrade-hint">
+            <AppIcon name="sparkles" :size="15" />
+            {{ upgradeHint }}
+          </p>
+
+          <div class="tier-block">
+            <header class="tier-head">
+              <div>
+                <h3>普通 VIP</h3>
+                <p>会员曲库 · 30 天离线 · 鎏金星环头像挂件</p>
+              </div>
+              <VipBadge type="VIP" size="sm" />
             </header>
-            <div class="plan-price">
-              <strong>{{ Math.round(Number(plan.price) * 100) }} <small>星币</small></strong>
-              <em v-if="Number(plan.originPrice) > Number(plan.price)">{{ Math.round(Number(plan.originPrice) * 100) }} 星币</em>
+            <div class="plan-grid">
+              <article
+                v-for="plan in vip.vipPlans"
+                :key="plan.id"
+                class="plan-card glass"
+                :class="{ recommended: plan.recommended }"
+              >
+                <span v-if="plan.recommended" class="plan-flag">推荐</span>
+                <header class="plan-head">
+                  <h3>{{ plan.name }}</h3>
+                  <span v-if="plan.badge" class="plan-tag">{{ plan.badge }}</span>
+                </header>
+                <div class="plan-price">
+                  <strong>{{ Math.round(Number(plan.price) * 100) }} <small>星币</small></strong>
+                  <em v-if="Number(plan.originPrice) > Number(plan.price)">{{ Math.round(Number(plan.originPrice) * 100) }} 星币</em>
+                </div>
+                <p class="plan-days">{{ plan.days }} 天 · 约 {{ perDayCoins(plan) }} 星币/天</p>
+                <p class="plan-desc">{{ plan.desc }}</p>
+                <button class="btn btn-gold plan-btn" :disabled="planDisabled(plan)" @click="choosePlan(plan)">
+                  {{ planAction(plan) }}
+                </button>
+              </article>
             </div>
-            <p class="plan-days">{{ plan.days }} 天会员 · 约 {{ perDayCoins(plan) }} 星币/天</p>
-            <p class="plan-desc">{{ plan.desc || '开通即享全部会员特权' }}</p>
-            <button class="btn btn-gold plan-btn" @click="openPay(plan.id)">
-              {{ ctaText }}
-            </button>
-          </article>
+          </div>
+
+          <div class="tier-block is-svip">
+            <header class="tier-head">
+              <div>
+                <h3>超级 SVIP</h3>
+                <p>超级会员曲库 · 90 天离线 · 极光幻境动态头像挂件 · 最高优先级客服</p>
+              </div>
+              <VipBadge type="SVIP" size="sm" />
+            </header>
+            <div class="plan-grid">
+              <article
+                v-for="plan in vip.svipPlans"
+                :key="plan.id"
+                class="plan-card glass svip-plan"
+                :class="{ recommended: plan.recommended }"
+              >
+                <span v-if="plan.recommended" class="plan-flag">推荐</span>
+                <header class="plan-head">
+                  <h3>{{ plan.name }}</h3>
+                  <span v-if="plan.badge" class="plan-tag">{{ plan.badge }}</span>
+                </header>
+                <div class="plan-price">
+                  <strong>{{ Math.round(Number(plan.price) * 100) }} <small>星币</small></strong>
+                  <em v-if="Number(plan.originPrice) > Number(plan.price)">{{ Math.round(Number(plan.originPrice) * 100) }} 星币</em>
+                </div>
+                <p class="plan-days">{{ plan.days }} 天 · 约 {{ perDayCoins(plan) }} 星币/天</p>
+                <p class="plan-desc">{{ plan.desc }}</p>
+                <button class="btn btn-gold plan-btn svip-btn" @click="choosePlan(plan)">
+                  {{ planAction(plan) }}
+                </button>
+              </article>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -1195,4 +1306,123 @@ function notifyTester() {
 .wallet-tx em { font-style: normal; opacity: 0.85; }
 .wallet-tx em.plus { color: #6ee7a8; }
 .wallet-time { margin-left: auto; opacity: 0.45; font-size: 12px; }
+
+/* 会员分级：普通 VIP / 超级 SVIP 两组套餐 */
+.tier-plans {
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+}
+
+.tier-block {
+  padding: 18px;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.tier-block.is-svip {
+  border-color: rgba(216, 167, 255, 0.35);
+  background: linear-gradient(135deg, rgba(216, 167, 255, 0.07), rgba(133, 230, 255, 0.035));
+}
+
+.tier-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.tier-head h3 {
+  font-size: 19px;
+  font-weight: 800;
+}
+
+.tier-head p {
+  margin-top: 5px;
+  font-size: 12.5px;
+  color: var(--text-dim);
+}
+
+.upgrade-hint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  font-size: 12.5px;
+  color: #f0d9ff;
+  background: rgba(216, 167, 255, 0.1);
+  border: 1px solid rgba(216, 167, 255, 0.28);
+}
+
+.svip-plan {
+  border-color: rgba(216, 167, 255, 0.25);
+}
+
+.tier-block .plan-price strong {
+  font-size: 30px;
+  white-space: nowrap;
+}
+
+.svip-btn {
+  background: linear-gradient(120deg, #f8e7a8, #d8a7ff 55%, #85e6ff);
+  color: #1a102b;
+}
+
+.plan-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  filter: grayscale(0.3);
+}
+
+@media (max-width: 720px) {
+  .tier-block {
+    padding: 14px;
+  }
+
+  .tier-head {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
+/* 头像挂件展示 */
+.pendant-showcase {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.pendant-card {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 20px;
+  border-radius: 18px;
+}
+
+.pendant-card.is-svip {
+  border-color: rgba(216, 167, 255, 0.3);
+  background: linear-gradient(135deg, rgba(216, 167, 255, 0.08), rgba(133, 230, 255, 0.04));
+}
+
+.pendant-card h3 {
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.pendant-card p {
+  margin: 6px 0 8px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--text-dim);
+}
+
+@media (max-width: 720px) {
+  .pendant-showcase {
+    grid-template-columns: 1fr;
+  }
+}
 </style>
