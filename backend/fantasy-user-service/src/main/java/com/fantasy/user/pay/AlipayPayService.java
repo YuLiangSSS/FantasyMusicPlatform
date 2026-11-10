@@ -50,18 +50,6 @@ public class AlipayPayService {
     }
 
     /**
-     * 是否沙箱环境（网关域名里带 alipaydev）。
-     *
-     * <p>沙箱下「当面付 precreate」生成的 {@code qr.alipay.com} 二维码经常扫不动，
-     * 而且它和「电脑网站支付」用同一个 out_trade_no 时，收银台会报「订单无效」。
-     * 所以沙箱环境只用收银台链接（浏览器里用沙箱买家账号付款），不混用当面付。</p>
-     */
-    public boolean isSandbox() {
-        String gateway = payProperties.getAlipay().getGateway();
-        return StringUtils.hasText(gateway) && gateway.toLowerCase(java.util.Locale.ROOT).contains("alipaydev");
-    }
-
-    /**
      * 回调里的 app_id 是否属于本应用：验签只证明通知来自支付宝，
      * 不校验 app_id 的话，别人在自己商户号下构造的合法通知也能命中我们的订单号。
      */
