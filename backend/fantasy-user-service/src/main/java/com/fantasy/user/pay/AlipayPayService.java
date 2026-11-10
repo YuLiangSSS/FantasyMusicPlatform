@@ -37,6 +37,8 @@ public class AlipayPayService {
     private static final ObjectMapper MAPPER = new ObjectMapper();
     /** 商品码：电脑网站支付固定值 */
     private static final String PRODUCT_CODE = "FAST_INSTANT_TRADE_PAY";
+    /** 交易相对超时：沙箱要求 ≤15 小时，这里统一 1 小时（正式环境同样合法） */
+    private static final String TIMEOUT_EXPRESS = "1h";
 
     private final PayProperties payProperties;
     private final AlipayRsa2 rsa2;
@@ -85,9 +87,13 @@ public class AlipayPayService {
             throw new IllegalStateException("支付宝通道未配置");
         }
         PayProperties.Alipay cfg = payProperties.getAlipay();
+        // 显式给相对超时：沙箱环境要求 timeout_express 不超过当前时间 15 小时，
+        // 不传时支付宝会按很长（15 天）的默认值建交易，沙箱收银台在提交付款时就会报
+        // 「系统有点儿忙 / 订单无效」。这里统一给 1 小时，正式环境同样合法。
         String bizContent = "{\"out_trade_no\":\"" + orderNo + "\","
                 + "\"total_amount\":\"" + amount.setScale(2, java.math.RoundingMode.HALF_UP).toPlainString() + "\","
                 + "\"subject\":\"" + subject + "\","
+                + "\"timeout_express\":\"" + TIMEOUT_EXPRESS + "\","
                 + "\"product_code\":\"" + PRODUCT_CODE + "\"}";
 
         Map<String, String> params = new TreeMap<>();
@@ -137,7 +143,8 @@ public class AlipayPayService {
         PayProperties.Alipay cfg = payProperties.getAlipay();
         String bizContent = "{\"out_trade_no\":\"" + orderNo + "\","
                 + "\"total_amount\":\"" + amount.setScale(2, java.math.RoundingMode.HALF_UP).toPlainString() + "\","
-                + "\"subject\":\"" + subject + "\"}";
+                + "\"subject\":\"" + subject + "\","
+                + "\"timeout_express\":\"" + TIMEOUT_EXPRESS + "\"}";
         Map<String, String> params = new TreeMap<>();
         params.put("app_id", cfg.getAppId());
         params.put("method", "alipay.trade.precreate");
