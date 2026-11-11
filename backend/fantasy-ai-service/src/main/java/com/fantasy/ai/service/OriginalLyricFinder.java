@@ -41,11 +41,12 @@ public class OriginalLyricFinder {
     /** 抓取来源的标记行，留着会显示在播放器里 */
     private static final Pattern DROP_TAG =
             Pattern.compile("^\\[(by|offset|kana|re|ve|length):.*]$", Pattern.CASE_INSENSITIVE);
-    /** 开头的作词/作曲/编曲等制作人员行，不是歌词 */
-    private static final Pattern CREDIT = Pattern.compile(
-            "^\\[\\d{1,2}:\\d{1,2}(?:[.:]\\d{1,3})?]\\s*"
-                    + "(作词|作曲|编曲|制作人|制作|监制|吉他|贝斯|鼓|弦乐|和音|录音|混音|母带|词|曲|OP|SP)\\s*[:：].*$",
-            Pattern.CASE_INSENSITIVE);
+    /** 制作人员行的关键词：命中且带冒号就视为署名，不是歌词 */
+    private static final String[] CREDIT_WORDS = {
+            "作词", "作曲", "编曲", "制作人", "音乐制作", "制作", "监制", "吉他", "贝斯",
+            "鼓", "弦乐", "和音", "录音", "混音", "母带", "统筹", "版权", "经纪",
+            "企宣", "助理", "妆发", "词", "曲", "OP", "SP"
+    };
     private static final Pattern TIME_TAG = Pattern.compile("\\[\\d{1,2}:\\d{1,2}(?:[.:]\\d{1,3})?]");
 
     private final ObjectMapper objectMapper;
@@ -160,7 +161,7 @@ public class OriginalLyricFinder {
         }
     }
 
-    /** 只保留带时间轴的歌词行，去掉抓取标记与制作人员名单；行数太少视为无效，交给 AI 兜底 */
+    /** 只保留带时间轴的歌词行，去掉抓取标记、制作人员署名与开头的曲目标题行；行数太少视为无效，交给 AI 兜底 */
     private String clean(String raw, String title, String artist) {
         StringBuilder sb = new StringBuilder();
         sb.append("[ti:").append(title.trim()).append("]\n");
@@ -168,16 +169,36 @@ public class OriginalLyricFinder {
         int lines = 0;
         for (String line : raw.replace("\r\n", "\n").replace('\r', '\n').split("\n")) {
             String text = line.trim();
-            if (text.isEmpty() || DROP_TAG.matcher(text).matches() || CREDIT.matcher(text).matches()) {
+            if (text.isEmpty() || DROP_TAG.matcher(text).matches() || !TIME_TAG.matcher(text).find()) {
                 continue;
             }
-            if (!TIME_TAG.matcher(text).find()) {
+            String content = TIME_TAG.matcher(text).replaceAll("").trim();
+            if (isCredit(content) || isTitleLine(content, title)) {
                 continue;
             }
             sb.append(text).append('\n');
             lines++;
         }
         return lines >= 8 ? sb.toString().trim() : "";
+    }
+
+    /** 形如「弦乐编写：李荣浩」「OP：北京梦织音传媒」的署名行 */
+    private boolean isCredit(String content) {
+        if (!content.contains(":") && !content.contains("：")) {
+            return false;
+        }
+        for (String word : CREDIT_WORDS) {
+            if (content.contains(word)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 形如「不遗憾 (《你的婚礼》电影主题曲) - 李荣浩」的曲目标题行 */
+    private boolean isTitleLine(String content, String title) {
+        return StringUtils.hasText(title) && content.contains(title.trim())
+                && (content.contains(" - ") || content.contains("《"));
     }
 
     /** 去掉括号补充说明和标点空格，便于「不遗憾」与「不遗憾 (《你的婚礼》电影主题曲)」判等 */
