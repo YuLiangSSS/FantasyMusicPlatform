@@ -1,5 +1,6 @@
 <script setup>
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { usePlayerStore } from '@/stores/player'
 
 const props = defineProps({
   density: { type: Number, default: 0.00016 },
@@ -7,9 +8,15 @@ const props = defineProps({
   shooting: { type: Boolean, default: true }
 })
 
+const player = usePlayerStore()
+
+/** 星空是纯装饰，30fps 足够；每帧几百次 arc+fill，60fps 纯属浪费 */
+const FRAME_MS = 33
+
 const canvasRef = ref(null)
 let ctx = null
 let raf = 0
+let lastDraw = 0
 let width = 0
 let height = 0
 let dpr = 1
@@ -39,7 +46,7 @@ function resize() {
   const canvas = canvasRef.value
   if (!canvas) return
   const rect = canvas.parentElement.getBoundingClientRect()
-  dpr = Math.min(window.devicePixelRatio || 1, 2)
+  dpr = Math.min(window.devicePixelRatio || 1, 1.5)
   width = rect.width
   height = rect.height
   canvas.width = Math.floor(width * dpr)
@@ -65,6 +72,8 @@ function spawnMeteor() {
 function draw(ts) {
   raf = requestAnimationFrame(draw)
   if (!ctx) return
+  if (ts - lastDraw < FRAME_MS) return
+  lastDraw = ts
   ctx.clearRect(0, 0, width, height)
   const t = ts / 1000
 
@@ -110,13 +119,29 @@ function draw(ts) {
   }
 }
 
-function onVisibility() {
-  if (document.hidden) {
+function stopLoop() {
+  if (raf) {
     cancelAnimationFrame(raf)
-  } else {
+    raf = 0
+  }
+}
+
+function startLoop() {
+  if (!raf && !document.hidden && !player.fullscreen) {
+    lastDraw = 0
     raf = requestAnimationFrame(draw)
   }
 }
+
+function onVisibility() {
+  if (document.hidden) stopLoop()
+  else startLoop()
+}
+
+// 全屏播放器是覆盖整个视口的不透明层，底下的星空完全看不见。
+// 不停掉的话它会一直每帧画几百颗星（实测 1.5 秒 7.6 万次 fill），
+// 和背景波浪抢主线程 / GPU，表现为播放器明显卡顿。
+watch(() => player.fullscreen, (full) => (full ? stopLoop() : startLoop()))
 
 function onResize() {
   clearTimeout(resizeTimer)
@@ -125,13 +150,13 @@ function onResize() {
 
 onMounted(() => {
   resize()
-  raf = requestAnimationFrame(draw)
+  startLoop()
   window.addEventListener('resize', onResize)
   document.addEventListener('visibilitychange', onVisibility)
 })
 
 onBeforeUnmount(() => {
-  cancelAnimationFrame(raf)
+  stopLoop()
   window.removeEventListener('resize', onResize)
   document.removeEventListener('visibilitychange', onVisibility)
   clearTimeout(resizeTimer)

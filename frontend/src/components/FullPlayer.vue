@@ -665,7 +665,7 @@ onBeforeUnmount(() => {
   color: var(--text-dim);
   background: rgba(255, 255, 255, 0.06);
   border: 1px solid var(--line);
-  backdrop-filter: blur(10px);
+  /* 这三个按钮正压在波浪上，实时模糊同样会被画布每帧重算，去掉换流畅 */
   transition: all 0.22s var(--ease);
 }
 
@@ -707,8 +707,13 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   /* 背景波浪会从面板后透过来，压一层深色玻璃，保证歌词文字始终清晰 */
-  background: rgba(9, 11, 21, 0.42);
+  background: rgba(9, 11, 21, 0.62);
   border-radius: 24px;
+  /* 关掉 .glass 的实时背景模糊：面板底下就是每帧变化的波浪画布，
+     全屏 backdrop-filter 会强制每帧重算模糊，是卡顿的最大来源。
+     深色半透明 + 1px 描边已经足够撑住玻璃质感。 */
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   overflow: hidden;
 }
 
