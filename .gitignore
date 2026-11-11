@@ -68,3 +68,6 @@ deploy/.env
 
 # ---- 部署打包产物 ----
 dist-deploy/
+
+# ---- AI 助手工作区数据（记忆/会话，仅本机）----
+.workbuddy/
