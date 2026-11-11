@@ -41,7 +41,13 @@ function scrollToActive() {
   if (!container) return
   const el = container.querySelector(`[data-line="${activeIndex.value}"]`)
   if (!el) return
-  const target = el.offsetTop - container.clientHeight / 2 + el.clientHeight / 2
+  // 不能用 el.offsetTop：它的参照系是最近的定位祖先（这里是 .fp-lyric），
+  // 会把「歌词」标题区的高度也算进来，导致每次滚动都多偏一段、开头几行被滚出视野。
+  // 用两个矩形相减得到元素相对滚动容器的真实位置。
+  const containerRect = container.getBoundingClientRect()
+  const elRect = el.getBoundingClientRect()
+  const offsetInContainer = elRect.top - containerRect.top + container.scrollTop
+  const target = offsetInContainer - container.clientHeight / 2 + el.clientHeight / 2
   container.scrollTo({ top: Math.max(0, target), behavior: 'smooth' })
 }
 
