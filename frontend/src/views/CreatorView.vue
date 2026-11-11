@@ -187,10 +187,40 @@ function clearSongFile(kind) {
   }
 }
 
-/** AI 生成歌词（LRC，带时间轴）：未配置大模型时后端用模板兜底 */
+/**
+ * 从上传的音频文件名里拆出「歌手 - 歌名」。
+ * 命名规范时（如「李荣浩 - 不遗憾.mp3」）后端才能按原唱精确检索原版歌词；
+ * 拆不出来就只按歌名匹配。
+ */
+function parseAudioName(filename) {
+  if (!filename) return { artist: '', title: '' }
+  const base = String(filename).replace(/\.[a-z0-9]{2,5}$/i, '').trim()
+  const parts = base.split(/\s*[-–—]\s*/).filter(Boolean)
+  if (parts.length >= 2) {
+    return { artist: parts[0].trim(), title: parts.slice(1).join(' - ').trim() }
+  }
+  return { artist: '', title: base }
+}
+
+/** 歌词提示语：按来源区分「原版匹配 / AI 原创 / 模板兜底」 */
+function lyricToast(data) {
+  if (data?.source === 'original') {
+    toast.success('已匹配到原版歌词，可直接使用或修改')
+  } else if (data?.fallback) {
+    toast.info('未找到原版歌词，且大模型未配置，已用模板生成，可手动修改')
+  } else {
+    toast.success(`未找到原版歌词，已由 AI 创作（${data?.model || 'AI'}），可继续修改`)
+  }
+}
+
+/** AI 生成歌词（LRC，带时间轴）：优先检索原版，查不到再由大模型原创 */
 async function generateLyrics() {
+  const guessed = parseAudioName(songFiles.audio)
+  if (!songForm.title.trim() && guessed.title) {
+    songForm.title = guessed.title
+  }
   if (!songForm.title.trim()) {
-    songError.value = '请先填写歌名，AI 需要歌名才能写词'
+    songError.value = '请先填写歌名，或上传「歌手 - 歌名」格式的音频文件'
     toast.error(songError.value)
     return
   }
@@ -200,16 +230,13 @@ async function generateLyrics() {
   try {
     const data = await aiApi.generateLyrics({
       title: songForm.title.trim(),
+      artist: guessed.artist,
       genre: songForm.genre.trim(),
       mood: '',
       duration: Number(songForm.duration) || 0
     })
     songForm.lyric = data?.lyrics || ''
-    if (data?.fallback) {
-      toast.info('未配置大模型，已用模板生成歌词，可手动修改')
-    } else {
-      toast.success(`歌词已生成（${data?.model || 'AI'}），可继续修改`)
-    }
+    lyricToast(data)
   } catch (e) {
     songError.value = e.message || '歌词生成失败，请稍后再试'
     toast.error(songError.value)
@@ -562,16 +589,18 @@ async function generateSongLyric() {
   lyricForm.generating = true
   lyricError.value = ''
   try {
+    // 上传时歌手名可能被写成手机号，这种不拿去做检索，否则一定匹配不到
+    const rawArtist = String(lyricForm.song.artistName || '').trim()
+    const artist = /^\d{6,}$/.test(rawArtist) ? '' : rawArtist
     const data = await aiApi.generateLyrics({
       title: lyricForm.song.title,
+      artist,
       genre: lyricForm.song.genre || '',
       mood: '',
       duration: lyricForm.song.duration || 0
     })
     lyricForm.lyric = data?.lyrics || ''
-    toast[data?.fallback ? 'info' : 'success'](
-      data?.fallback ? '未配置大模型，已用模板生成歌词，可手动修改' : 'AI 歌词已生成，可继续修改'
-    )
+    lyricToast(data)
   } catch (e) {
     lyricError.value = e.message || '歌词生成失败'
     toast.error(lyricError.value)

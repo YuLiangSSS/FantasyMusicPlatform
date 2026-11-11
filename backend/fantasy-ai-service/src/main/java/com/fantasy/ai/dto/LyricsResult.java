@@ -8,8 +8,11 @@ public class LyricsResult {
 
     private String lyrics = "";
 
-    /** 使用的模型；模板生成时为 template */
+    /** 使用的模型；模板生成时为 template，命中原版歌词时为 qqmusic */
     private String model;
+
+    /** 歌词来源：original=原版检索 / ai=大模型原创 / template=模板兜底 */
+    private String source;
 
     /** true 表示未配置大模型，用模板兜底生成 */
     private boolean fallback;

@@ -86,5 +86,10 @@ public class AiProperties {
         /** 生成歌词的 token 上限（歌词比审核长很多） */
         private int maxTokens = 1200;
         private double temperature = 0.8D;
+        /**
+         * 是否先按「歌名+歌手」检索原版歌词，命中就直接返回。
+         * 关掉后行为与旧版一致：一律由大模型原创。
+         */
+        private boolean matchOriginal = true;
     }
 }

@@ -71,6 +71,7 @@ public class LyricService {
     };
 
     private final ArkClient arkClient;
+    private final OriginalLyricFinder originalLyricFinder;
     private final AiProperties properties;
     private final StringRedisTemplate redis;
     private final ObjectMapper objectMapper;
@@ -78,10 +79,32 @@ public class LyricService {
     public LyricsResult generate(Long userId, LyricsRequest request) {
         long start = System.currentTimeMillis();
         String title = StringUtils.hasText(request.getTitle()) ? request.getTitle().trim() : "未命名";
+        String artist = StringUtils.hasText(request.getArtist()) ? request.getArtist().trim() : "";
         String genre = StringUtils.hasText(request.getGenre()) ? request.getGenre().trim() : "华语流行";
         String mood = StringUtils.hasText(request.getMood()) ? request.getMood().trim() : "夜色与想念";
 
         LyricsResult result = new LyricsResult();
+
+        // 1) 原版歌词优先：创作者上传的通常是已有歌曲，能查到原唱的词就不该让模型另写一版
+        if (properties.getLyrics().isMatchOriginal()) {
+            try {
+                var original = originalLyricFinder.find(title, artist, request.getDuration());
+                if (original.isPresent()) {
+                    result.setLyrics(original.get());
+                    result.setModel("qqmusic");
+                    result.setSource("original");
+                    result.setFallback(false);
+                    result.setLatencyMs(System.currentTimeMillis() - start);
+                    log.info("[AI-歌词] 命中原版 user={} title={} artist={} {} 字",
+                            userId, title, artist, result.getLyrics().length());
+                    return result;
+                }
+            } catch (Exception e) {
+                log.warn("[AI-歌词] 原版检索异常，转 AI 创作：{}", e.getMessage());
+            }
+        }
+
+        // 2) 大模型原创
         if (arkClient.isConfigured() && tryConsumeQuota(userId)) {
             try {
                 String userPrompt = "歌名：" + title + "\n曲风：" + genre
@@ -92,6 +115,7 @@ public class LyricService {
                 if (StringUtils.hasText(lyrics)) {
                     result.setLyrics(normalizeLrc(lyrics, title));
                     result.setModel(properties.getModel());
+                    result.setSource("ai");
                     result.setFallback(false);
                     result.setLatencyMs(System.currentTimeMillis() - start);
                     log.info("[AI-歌词] user={} title={} 生成成功 {} 字", userId, title, result.getLyrics().length());
@@ -102,8 +126,10 @@ public class LyricService {
             }
         }
 
+        // 3) 模板兜底
         result.setLyrics(template(title, genre, mood));
         result.setModel("template");
+        result.setSource("template");
         result.setFallback(true);
         result.setLatencyMs(System.currentTimeMillis() - start);
         log.info("[AI-歌词] user={} title={} 使用模板兜底", userId, title);
