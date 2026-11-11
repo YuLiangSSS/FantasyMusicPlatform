@@ -1,4 +1,4 @@
-﻿# 幻乐 Fantasy Music — 一键同步更新到服务器（本机执行）
+# 幻乐 Fantasy Music — 一键同步更新到服务器（本机执行）
 #
 # 做的事：本地构建 → 打包变更物 → 上传 → 服务器端增量覆盖 → 只重启受影响的服务 → 验证
 #
@@ -173,6 +173,7 @@ $jarMap = @{
     music   = 'backend\fantasy-music-service\target\fantasy-music-service.jar'
     library = 'backend\fantasy-library-service\target\fantasy-library-service.jar'
     gateway = 'backend\fantasy-gateway\target\fantasy-gateway.jar'
+    ai      = 'backend\fantasy-ai-service\target\fantasy-ai-service.jar'
 }
 foreach ($k in $jarMap.Keys) {
     if (-not (Test-Path $jarMap[$k])) { throw "缺少 $($jarMap[$k])，请先编译后端" }

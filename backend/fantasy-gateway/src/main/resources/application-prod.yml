@@ -18,6 +18,9 @@ spring:
               - uri: http://fantasy-music-service:8082
             fantasy-library-service:
               - uri: http://fantasy-library-service:8083
+            # AI 服务（歌词生成 / 内容审核）也要注册进来，否则 /api/ai/** 网关直接 5xx
+            fantasy-ai-service:
+              - uri: http://fantasy-ai-service:8084
 
 logging:
   level:
