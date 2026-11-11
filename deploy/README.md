@@ -163,6 +163,7 @@ sudo certbot --nginx -d music.example.com
 | 接口 503 `Unable to find instance` | 没启用 Nacos 却用了 `lb://` 路由 | 确认网关 `SPRING_PROFILES_ACTIVE=prod`（默认 compose 已设置） |
 | 所有接口 401/登录失败 | `JWT_SECRET` 改过但服务未重启 | `docker compose restart gateway user-service` |
 | 头像 404 | Nginx 未代理 `/uploads/` | 确认用的是仓库里的 `deploy/nginx.conf` |
+| 音频/头像 404，播放器提示「音频文件不可用（可能已丢失或编码不支持）」 | `location /uploads/` 少了 `^~`：下方 `\.(js|css|…|mp3)$` 正则 location 优先级更高，把 `/uploads/x.mp3` 抢走，去站点根目录 `try_files` 后 404（直连 8080 却是 200） | 改成 `location ^~ /uploads/`，`nginx -t && systemctl reload nginx`；仓库脚本已修正 |
 | 中文乱码 / 时间差 8 小时 | 时区或连接参数问题 | 确认容器 `TZ=Asia/Shanghai`、JDBC URL 带 `serverTimezone=Asia/Shanghai` |
 | 容器反复重启、日志 OOM | 内存不足 | 调小 `JAVA_OPTS` 的 `-Xmx`，或升级到 4GB |
 | MySQL 表不存在且没自动建 | 应用账号权限不足 | 检查 `deploy/mysql-init/01-create-db.sh` 是否在**空数据卷**时执行过 |

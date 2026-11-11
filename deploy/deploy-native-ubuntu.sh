@@ -155,7 +155,9 @@ server {
         proxy_pass http://127.0.0.1:8080;
         include proxy_params;
     }
-    location /uploads/ {
+    # ^~ 不能省：下面那条正则 location 优先级更高，会抢走 /uploads/*.mp3 与头像，
+    # 导致 try_files 在站点根目录找不到文件而返回 404（表现为「音频文件不可用」）
+    location ^~ /uploads/ {
         proxy_pass http://127.0.0.1:8080;
         include proxy_params;
         expires 7d;
