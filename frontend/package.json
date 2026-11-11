@@ -5,10 +5,10 @@
   "type": "module",
   "description": "幻乐 Fantasy Music - Web 客户端",
   "scripts": {
-    "dev": "vite --host 0.0.0.0 --port 5173",
-    "build": "vite build",
-    "build:mobile": "vite build --mode mobile --base=./",
-    "preview": "vite preview --host 127.0.0.1 --port 4173",
+    "dev": "node scripts/vite-run.mjs --host 0.0.0.0 --port 5173",
+    "build": "node scripts/vite-run.mjs build",
+    "build:mobile": "node scripts/vite-run.mjs build --mode mobile --base=./",
+    "preview": "node scripts/vite-run.mjs preview --host 127.0.0.1 --port 4173",
     "mobile:sync": "npm run build:mobile && cap sync android",
     "mobile:apk": "npm run mobile:sync && cd android && gradlew.bat assembleRelease"
   },
