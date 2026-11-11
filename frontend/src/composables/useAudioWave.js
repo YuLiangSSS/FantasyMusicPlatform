@@ -30,9 +30,9 @@ const STOPS = [
 
 /** 三层波浪：由远及近，基线、振幅、颜色、流动速度、基础波数都不同 */
 const LAYERS = [
-  { base: 0.56, amp: 0.17, color: [125, 211, 252], speed: 0.85, count: 2.0, alpha: 0.30 },
-  { base: 0.71, amp: 0.13, color: [167, 139, 250], speed: 1.2, count: 3.1, alpha: 0.26 },
-  { base: 0.85, amp: 0.10, color: [244, 114, 182], speed: 1.55, count: 4.3, alpha: 0.22 }
+  { base: 0.56, amp: 0.17, color: [125, 211, 252], speed: 0.85, count: 2.0, alpha: 0.26 },
+  { base: 0.71, amp: 0.13, color: [167, 139, 250], speed: 1.2, count: 3.1, alpha: 0.22 },
+  { base: 0.85, amp: 0.10, color: [244, 114, 182], speed: 1.55, count: 4.3, alpha: 0.19 }
 ]
 
 let audioCtx = null
@@ -205,7 +205,7 @@ export function useAudioWave({ canvas, active, getAudioEl, isPlaying }) {
     for (let i = 0; i < BANDS; i++) {
       let sum = 0
       let n = 0
-      for (let k = -2; k <= 2; k++) {
+      for (let k = -3; k <= 3; k++) {
         const j = i + k
         if (j < 0 || j >= BANDS) continue
         sum += smooth[j]
@@ -231,7 +231,9 @@ export function useAudioWave({ canvas, active, getAudioEl, isPlaying }) {
     const c = layer.color
     // 音调越高 → 波数越多（波纹越细密）；低频越重 → 浪越高
     const count = layer.count + pitch * 3.2
-    const amp = h * layer.amp * (0.16 + energy * 1.05 + bass * 0.35)
+    // 真实音乐的整体能量比模拟律动高不少，夹一下上限，浪峰才不会冲到唱片中部去抢主体
+    const gain = Math.min(1.15, 0.16 + energy * 1.05 + bass * 0.35)
+    const amp = h * layer.amp * gain
     const baseY = h * layer.base
     const step = Math.max(6, 9 * dpr)
     const pts = []

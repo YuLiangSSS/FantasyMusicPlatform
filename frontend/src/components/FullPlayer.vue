@@ -437,7 +437,8 @@ onBeforeUnmount(() => {
   height: 100%;
   z-index: 2;
   pointer-events: none;
-  opacity: 0.88;
+  /* 背景氛围层，压低透明度，避免色带抢过唱片、歌词和底部控件 */
+  opacity: 0.72;
 }
 
 .fp-header {
