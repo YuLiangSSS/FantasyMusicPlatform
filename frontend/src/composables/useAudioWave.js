@@ -34,11 +34,17 @@ const STOPS = [
   [244, 114, 182]
 ]
 
-/** 三层波浪：波数刻意压低（1~2 个周期），避免满屏碎峰 */
+/**
+ * 三层波浪：波数刻意压低（1~2 个周期），避免满屏碎峰。
+ * 三层共用同一个 wavePhase（不再各用不同 speed 各走各的），只给固定相位偏移，
+ * 这样看起来是同一股波列的三层，而不是三条互不相干的色带。
+ */
 const LAYERS = [
-  { base: 0.58, amp: 0.15, color: [125, 211, 252], speed: 0.75, count: 1.0, alpha: 0.26 },
-  { base: 0.73, amp: 0.12, color: [167, 139, 250], speed: 1.0, count: 1.5, alpha: 0.22 },
-  { base: 0.87, amp: 0.09, color: [244, 114, 182], speed: 1.25, count: 2.0, alpha: 0.19 }
+  // 低音拖起最外层的大浪，中音托住中层，高音让最上层细碎地跳——
+  // 三层各用各的频段能量，才不会像「同一个包络复制三条」。
+  { base: 0.66, amp: 0.12, color: [125, 211, 252], phase: 0, count: 1.0, alpha: 0.24, drive: 'bass', gainScale: 1.8, beatScale: 0.8 },
+  { base: 0.78, amp: 0.1, color: [167, 139, 250], phase: 0.75, count: 1.5, alpha: 0.21, drive: 'mid', gainScale: 2.2, beatScale: 0.55 },
+  { base: 0.9, amp: 0.08, color: [244, 114, 182], phase: 1.5, count: 2.0, alpha: 0.2, drive: 'treble', gainScale: 3.4, beatScale: 0.35 }
 ]
 
 let audioCtx = null
@@ -138,6 +144,11 @@ export function useAudioWave({ canvas, active, getAudioEl, isPlaying }) {
   let wavePhase = 0
   let pitch = 0.3
   let reduced = false
+  /** 能量包络：起音快、回落慢，浪高才会跟着人声 / 鼓点起伏，而不是一条固定高度的色带 */
+  let env = 0.25
+  /** 低频滑动均值，用来做鼓点脉冲 */
+  let bassAvg = 0.25
+  let beat = 0
 
   let lastDraw = 0
   let lastAttachTry = 0
@@ -263,10 +274,13 @@ export function useAudioWave({ canvas, active, getAudioEl, isPlaying }) {
     const strokes = []
     for (const layer of LAYERS) {
       const c = layer.color
-      const top = h * layer.base - h * layer.amp * 1.25
-      const f = ctx.createLinearGradient(0, top, 0, h)
+      const top = h * layer.base - h * layer.amp * 1.7
+      // 只填充到基线下方约 0.16h：形成一条淡淡的光带，而不是一直糊到画面底部的色块。
+      // 三层叠在一起也不会在底部堆成一片死色，主体（歌名、按钮）背景更干净。
+      const bottom = h * layer.base + h * 0.16
+      const f = ctx.createLinearGradient(0, top, 0, bottom)
       f.addColorStop(0, rgba(c, layer.alpha))
-      f.addColorStop(0.5, rgba(c, layer.alpha * 0.34))
+      f.addColorStop(0.55, rgba(c, layer.alpha * 0.32))
       f.addColorStop(1, rgba(c, 0))
       fills.push(f)
 
@@ -282,11 +296,12 @@ export function useAudioWave({ canvas, active, getAudioEl, isPlaying }) {
     return gcache
   }
 
-  function drawLayer(ctx, layer, index, w, h, dpr, energy, bass, treble, strength) {
+  function drawLayer(ctx, layer, index, w, h, dpr, levels, strength) {
     // 音调越高 → 波数略增（1.6 倍系数，避免又变成碎峰）
     const count = layer.count + pitch * 1.6
-    // 真实音乐能量高，夹住浪高，不让它冲到唱片中部
-    const gain = Math.min(1.1, 0.16 + energy * 1.0 + bass * 0.3)
+    // 每层吃自己的频段能量，再叠加统一鼓点脉冲；夹住上限，别冲到唱片中部抢主体
+    const drive = layer.drive === 'bass' ? levels.bass : layer.drive === 'mid' ? levels.mid : levels.treble
+    const gain = Math.min(1.9, 0.14 + drive * layer.gainScale + beat * layer.beatScale)
     const amp = h * layer.amp * gain
     const baseY = h * layer.base
     // 采样间距放大到 18px：曲线更顺，点数少一半以上
@@ -297,11 +312,12 @@ export function useAudioWave({ canvas, active, getAudioEl, isPlaying }) {
     while (true) {
       const t = Math.min(1, x / w)
       const envelope = Math.pow(Math.sin(Math.PI * t), 0.55)
+      // 三层共用同一个 wavePhase，只差固定相位：同向流动，视觉上是一股波列
       const wobble =
-        Math.sin(t * count * Math.PI * 2 + wavePhase * layer.speed) +
-        0.3 * Math.sin(t * count * 1.5 * Math.PI * 2 - wavePhase * layer.speed * 0.65)
+        Math.sin(t * count * Math.PI * 2 + wavePhase + layer.phase) +
+        0.28 * Math.sin(t * count * 1.5 * Math.PI * 2 - wavePhase * 0.65 + layer.phase * 0.4)
       // 高频细涟漪只保留很轻的一层，之前 0.3 会让波峰长出一圈小锯齿
-      const ripple = Math.sin(t * count * 2.4 * Math.PI * 2 + wavePhase * 2) * treble * 0.14
+      const ripple = Math.sin(t * count * 2.4 * Math.PI * 2 + wavePhase * 2) * levels.treble * 0.14
       const v = 0.12 + curveAt(t) * 0.88 + wobble * 0.22 + ripple
       ensureBuf(n + 1)
       buf[n * 2] = x
@@ -333,11 +349,11 @@ export function useAudioWave({ canvas, active, getAudioEl, isPlaying }) {
   }
 
   /** 上半部一条细音高线：波长由谱质心决定，音越高波纹越密、颜色越偏粉 */
-  function drawPitchLine(ctx, w, h, dpr, energy, treble, strength) {
+  function drawPitchLine(ctx, w, h, dpr, treble, strength) {
     const c = colorAt(pitch)
     // 频率同样压到 1~3 个周期
     const count = 1.2 + pitch * 3.6
-    const amp = h * 0.04 * (0.2 + energy * 1.0 + treble * 0.25)
+    const amp = h * 0.045 * (0.12 + env * 1.5 + beat * 0.5 + treble * 0.2)
     const baseY = h * 0.3
     const step = Math.max(12, 18 * dpr)
 
@@ -366,7 +382,8 @@ export function useAudioWave({ canvas, active, getAudioEl, isPlaying }) {
     traceCurve(ctx, n, false, w, h)
     ctx.strokeStyle = stroke
     ctx.lineWidth = 1.1 * dpr
-    ctx.globalAlpha = Math.min(1, strength)
+    // 音高线更亮一点，并跟着鼓点闪，作为「整首曲子有在动」的视觉锚点
+    ctx.globalAlpha = Math.min(1, 0.35 + strength * 0.6 + beat * 0.25)
     ctx.stroke()
     ctx.restore()
   }
@@ -393,27 +410,38 @@ export function useAudioWave({ canvas, active, getAudioEl, isPlaying }) {
     let sum = 0
     let weighted = 0
     let bass = 0
+    let mid = 0
     let treble = 0
     for (let i = 0; i < BANDS; i++) {
       const v = curve[i]
       sum += v
       weighted += v * i
       if (i < 8) bass += v
-      if (i >= 28) treble += v
+      else if (i < 28) mid += v
+      else treble += v
     }
     const energy = sum / BANDS
     bass /= 8
+    mid /= 20
     treble /= BANDS - 28
+    const levels = { bass, mid, treble }
     const centroid = sum > 0 ? weighted / sum / (BANDS - 1) : 0.3
     pitch = pitch * 0.9 + Math.max(0, Math.min(1, centroid * 1.35)) * 0.1
 
-    if (playing) wavePhase += 0.014 + energy * 0.016
-    const strength = 0.36 + Math.min(1, energy * 1.7) * 0.75
+    // 包络快攻慢放 + 低频相对均值做鼓点脉冲：
+    // 之前直接用平均能量，响度从 -36dB 升到 -21dB 浪高也几乎不变，看起来就是一潭死水。
+    env = energy > env ? env + (energy - env) * 0.55 : env * 0.9 + energy * 0.1
+    bassAvg = bassAvg * 0.95 + bass * 0.05
+    beat = Math.max(0, Math.min(1, (bass - bassAvg) * 4 + 0.12))
+
+    // 相位推进加快：波峰少，但要让整条波明显流动起来，和唱片旋转、歌词滚动同一个节奏感
+    if (playing) wavePhase += 0.035 + env * 0.06
+    const strength = Math.min(1.2, 0.3 + env * 1.0 + beat * 0.32)
 
     for (let i = 0; i < LAYERS.length; i++) {
-      drawLayer(ctx2d, LAYERS[i], i, w, h, dpr, energy, bass, treble, strength)
+      drawLayer(ctx2d, LAYERS[i], i, w, h, dpr, levels, strength)
     }
-    drawPitchLine(ctx2d, w, h, dpr, energy, treble, strength)
+    drawPitchLine(ctx2d, w, h, dpr, treble, strength)
   }
 
   function tick(ts) {
@@ -473,6 +501,9 @@ export function useAudioWave({ canvas, active, getAudioEl, isPlaying }) {
     smooth = new Float32Array(BANDS)
     curve = new Float32Array(BANDS)
     pitch = 0.3
+    env = 0.25
+    bassAvg = 0.25
+    beat = 0
     sizeCache = null
     gcache = null
     const el = canvas.value
