@@ -26,7 +26,7 @@ ENV_FILE="$APP/fantasy.env"
 PAYLOAD="${1:-/root/fantasy-update.tar.gz}"
 MODE="${2:-}"
 SERVICES=(user music library gateway ai)
-declare -A PORTS=([user]=8081 [music]=8082 [library]=8083 [gateway]=8080)
+declare -A PORTS=([user]=8081 [music]=8082 [library]=8083 [gateway]=8080 [ai]=8084)
 
 ok()   { printf '\033[32m  ✓\033[0m %s\n' "$*"; }
 warn() { printf '\033[33m  ! \033[0m %s\n' "$*"; }
