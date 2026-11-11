@@ -1,32 +1,39 @@
 /**
- * 背景音频波浪：在全屏播放器背景上画几层随音乐起伏的柔性波浪。
+ * 背景音频波浪：把音乐本身的「音高 + 频段能量」画成会滚动的波浪。
  *
- * 音调映射：
- * - 各频段能量（64 段对数频谱，经邻域平滑）决定横向每个位置波峰的高低；
- * - 谱质心（整体音调高低）决定波纹密度：音越高波纹越密、颜色越偏粉；
- * - 低 / 中 / 高频分别驱动最外、中间、最上层，让三层各有性格；
- * - 低频突变（鼓点）给一个衰减脉冲，让浪「跳一下」而不是整体换高度。
+ * 为什么不用正弦叠加（上一版的写法）：
+ * 正弦波是固定周期的，无论怎么调相位、增益，横向形状永远是同一串波峰在平移，
+ * 看起来就是「重复的」，跟音乐没有一一对应的关系。这一版改成**时间序列**：
+ * 每 1/40 秒把当前音乐状态写进环形缓冲区，画布横向 = 过去 6 秒的时间轴，
+ * 于是波形是这首曲子真实走过来的轮廓——每一帧都不同，也不可能重复。
  *
- * 流畅性的核心（改之前务必看懂，这是前几版一直被说「卡顿」的根因）：
- * - **必须跟着 rAF 跑满**，不能节流到 30fps。实测这台机器刷新率约 160Hz（帧间隔 6.2ms），
- *   满屏其他元素 160fps、只有波浪 30fps，视觉上就是明显的顿挫，
- *   再怎么调形状也没用。canvas 实测每秒总耗时只有 2~3ms，完全画得起；
- * - **一切按 dt（秒）推进**，不按帧数。之前 wavePhase 每帧加固定值、包络每帧乘 0.9，
- *   帧率一变速度就变，画面忽快忽慢；
- * - **所有驱动量都过一遍指数平滑**（approach()）。浪高直接等于 bass*1.8+beat*0.8 时，
- *   增益会在相邻帧之间大跳，画布上就是浪峰瞬移，看起来是「抽搐」而不是「起伏」；
- * - 真·弱机兜底：只有当 JS 绘制耗时超过本帧预算一半时才隔帧画，
- *   阈值按实测帧间隔推算（165Hz 一帧 6ms、60Hz 16.7ms），避免在高刷屏上误判。
+ * 音调怎么影响画面（用户要的「根据音调高低来变」）：
+ * - 谱质心（音调高低）→ **整条波带的基准高度**上抬/下沉，音调越高越往上、颜色越偏粉；
+ * - 谱质心同时影响波峰锐度：高音时波峰更尖、低音时更宽圆；
+ * - 低 / 中 / 高频分别喂给三层，三层的时间窗与平滑度不同 → 大浪、中浪、细浪；
+ * - 低频起音（鼓点）给一个衰减脉冲，浪尖会跟着「顶一下」。
  *
- * Web Audio 的硬约束：同一个 HTMLAudioElement 只能 createMediaElementSource 一次；
+ * 流畅性（改之前务必看懂，这是前几版被反复说「卡顿」的根因）：
+ * - **必须跟着 rAF 跑满**。这台机器刷新率约 160Hz（帧间隔 6.2ms），
+ *   全屏其他元素都是满帧，只有波浪节流到 30fps 时，一眼就能看出顿挫；
+ * - **一切按 dt（秒）推进**，相位、包络、回落都不按帧数算；
+ * - **滚动要用小数插值**：缓冲区 40Hz 写入，若直接按整点绘制，
+ *   曲线会每 25ms 跳一格、中间 24ms 静止，看起来是「一顿一顿的抖」。
+ *   这里用 writeAccum/step 作为亚样本偏移并线性插值，画面上是连续平移；
+ * - 所有驱动量都过指数平滑（approach），避免浪高在相邻帧之间突跳。
+ *
+ * Web Audio 的硬约束：同一个 HTMLAudioElement 只能 createMediaElementSource 一次，
  * AudioContext close() 之后该元素再也接不回音频图，所以模块级单例、永不 close。
- * 拿不到频谱数据时退化成模拟律动，不会变成一条死线。
  */
 
 import { onBeforeUnmount, watch } from 'vue'
 
 const BANDS = 64
 const FFT_SIZE = 1024
+/** 波形写入频率：40Hz。高于刷新率的采样没意义，低于 30Hz 曲线会硌手 */
+const SAMPLE_HZ = 40
+/** 环缓冲长度：40 × 6 = 6 秒的时间窗 */
+const HISTORY = 240
 
 /** 青 → 紫 → 粉，与播放器既有配色一致 */
 const STOPS = [
@@ -36,15 +43,15 @@ const STOPS = [
 ]
 
 /**
- * 三层波浪：波数刻意压低（1~2 个周期），避免满屏碎峰。
- * 三层共用同一个 wavePhase（不再各用不同 speed 各走各的），只给固定相位偏移，
- * 这样看起来是同一股波列的三层，而不是三条互不相干的色带。
- * gainScale 是各层吃自己频段能量的力度；beatScale 是鼓点脉冲对浪高的加成。
+ * 三层波浪。base 是基准高度（占画布高度），amp 是浪高比例；
+ * drive 决定吃哪个频段，beat 是鼓点加成；
+ * count 是波数（音调会在此基础上再放大），span 是该层显示的时间窗（样本数）。
+ * 三层时间窗不同 → 包络曲线不同步，峰高模式自然错开，不会像三条复制粘贴的带子。
  */
 const LAYERS = [
-  { base: 0.66, amp: 0.12, color: [125, 211, 252], phase: 0, count: 1.0, alpha: 0.24, drive: 'bass', gainScale: 1.5, beatScale: 0.55 },
-  { base: 0.78, amp: 0.1, color: [167, 139, 250], phase: 0.75, count: 1.5, alpha: 0.21, drive: 'mid', gainScale: 1.9, beatScale: 0.4 },
-  { base: 0.9, amp: 0.08, color: [244, 114, 182], phase: 1.5, count: 2.0, alpha: 0.2, drive: 'treble', gainScale: 2.8, beatScale: 0.25 }
+  { base: 0.67, amp: 0.16, color: [125, 211, 252], alpha: 0.24, drive: 'bass', beat: 0.32, count: 2.0, span: 96, phase: 0 },
+  { base: 0.78, amp: 0.12, color: [167, 139, 250], alpha: 0.21, drive: 'mid', beat: 0.26, count: 2.6, span: 120, phase: 0.85 },
+  { base: 0.88, amp: 0.09, color: [244, 114, 182], alpha: 0.18, drive: 'treble', beat: 0.16, count: 3.2, span: 150, phase: 1.7 }
 ]
 
 let audioCtx = null
@@ -65,8 +72,8 @@ function ensureGraph(el) {
       return null
     }
     if (!audioCtx) audioCtx = new Ctx()
-    // AudioContext 处于 suspended 时接管元素，会把声音 routing 到暂停的图里，
-    // 表现就是「画面正常但音乐突然没声」。先唤醒，等真的 running 再接管。
+    // AudioContext suspended 时接管元素会把声音 route 进暂停的图里，
+    // 表现就是「画面正常但音乐突然没声」。先唤醒，等 running 再接管。
     if (audioCtx.state !== 'running') {
       audioCtx.resume().catch(() => {})
       return null
@@ -106,8 +113,7 @@ function rgba(c, a) {
 
 /**
  * 指数逼近：把 cur 拉向 target，k 越大越快。
- * 用 1-exp(-dt*k) 而不是固定系数，帧率变化时手感完全一致——
- * 这是「按秒推进」的关键，固定系数会随 fps 变快变慢。
+ * 用 1-exp(-dt*k) 而不是固定系数，帧率变化时手感完全一致。
  */
 function approach(cur, target, dt, k) {
   return cur + (target - cur) * (1 - Math.exp(-dt * k))
@@ -148,43 +154,50 @@ export function useAudioWave({ canvas, active, getAudioEl, isPlaying }) {
   let bands = null
   let freqData = null
   let smooth = new Float32Array(BANDS)
-  let curve = new Float32Array(BANDS)
 
   let simulatePhase = 0
+  /** 波形自身的滚动相位（按秒推进，帧率变化不影响速度） */
   let wavePhase = 0
-  /** 谱质心 0~1（平滑后） */
-  let pitch = 0.3
+  /** 谱质心 0~1（已平滑），0.5 为「中等音调」 */
+  let pitch = 0.5
   let reduced = false
 
-  /** 三个频段的能量（都已平滑，直接用于绘制，不要再拿原始值） */
-  let bassS = 0.2
-  let midS = 0.2
-  let trebleS = 0.2
+  /** 三个频段的能量（都已平滑，直接用于写入历史，不要再拿原始值） */
+  let bassS = 0.15
+  let midS = 0.15
+  let trebleS = 0.15
   /** 总能量包络 */
-  let env = 0.22
+  let env = 0.2
   /** 鼓点脉冲 0~1，起音后按秒衰减 */
   let beat = 0
-  /** 低频慢速均值，用来做起音检测（比能量本身慢很多） */
-  let bassSlow = 0.2
+  /** 低频慢速均值，用来做起音检测 */
+  let bassSlow = 0.15
 
-  /** 每层独立的、平滑后的浪高增益：这是「不抖」的关键，绘制时直接用它 */
-  const gains = new Float32Array(LAYERS.length)
-  for (let i = 0; i < LAYERS.length; i++) gains[i] = 0.5
-  /** 整体亮度/不透明度，同样平滑 */
+  /** 三层各自的时间序列（环形缓冲，共用 head） */
+  const history = [new Float32Array(HISTORY), new Float32Array(HISTORY), new Float32Array(HISTORY)]
+  /** 音高自己的时间序列，用于顶部那条细线 */
+  const pitchHist = new Float32Array(HISTORY)
+  for (let i = 0; i < HISTORY; i++) {
+    for (let j = 0; j < LAYERS.length; j++) history[j][i] = 0.14
+    pitchHist[i] = 0.5
+  }
+  let head = 0
+  /** 距离下一次写入的累计时间，同时充当亚样本偏移（滚动插值） */
+  let writeAccum = 0
+
+  /** 整体亮度，平滑 */
   let strength = 0.6
-  /** 当前静息增益：暂停时各层收敛到的目标值，用于判断「画面是否已经彻底静止」 */
-  let restGain = 0.16
 
   let lastTs = 0
   let lastAttachTry = 0
   let sizeCache = null
   /** 缓存渐变：只在画布尺寸变化时重建 */
   let gcache = null
-  /** 采样点缓冲，避免每帧分配对象数组 */
-  let buf = new Float32Array(512)
+  /** 曲线点缓冲，避免每帧分配对象数组 */
+  let buf = new Float32Array(640)
   /** draw 的 JS 耗时滑动均值（不含 GPU 光栅化），用于弱机自动隔帧 */
   let drawCost = 0
-  /** 最近观察到的帧间隔均值，用来判断「这一帧还剩多少预算」 */
+  /** 最近观察到的帧间隔均值，用来判断这一帧还剩多少预算 */
   let frameMs = 16.7
   let skipFlip = false
   /** 暂停后画面静止：连续若干帧没有明显变化就停止重绘，省电 */
@@ -228,49 +241,61 @@ export function useAudioWave({ canvas, active, getAudioEl, isPlaying }) {
       }
       const tilt = 1 + (i / (BANDS - 1)) * 0.75
       const v = Math.min(1, toLevel(peak) * tilt)
-      // 上升立刻、回落按秒：之前是乘固定 0.9，帧率越高回落越快，手感会变
+      // 上升立刻、回落按秒：乘固定系数会让高刷屏回落更快
       smooth[i] = v > smooth[i] ? v : approach(smooth[i], v, dt, 2.2)
     }
     return true
   }
 
-  /** 无真实频谱时的兜底律动，波数比真实频谱更少，避免看起来像在乱抖 */
+  /** 无真实频谱时的兜底律动：多个不整除的频率叠加，不会出现明显重复周期 */
   function simulate(dt) {
-    simulatePhase += dt * 1.6
+    simulatePhase += dt
+    const t = simulatePhase
     for (let i = 0; i < BANDS; i++) {
       const v =
-        0.42 +
-        0.22 * Math.sin(simulatePhase + i * 0.14) +
-        0.12 * Math.sin(simulatePhase * 1.4 + i * 0.3)
+        0.4 +
+        0.2 * Math.sin(t * 1.31 + i * 0.19) +
+        0.12 * Math.sin(t * 2.17 - i * 0.41) +
+        0.07 * Math.sin(t * 3.73 + i * 0.07)
       const level = Math.max(0.05, Math.min(1, v))
-      // 兜底也要用 dt 衰减，否则帧率一变抖动幅度就变
       smooth[i] = level > smooth[i] ? level : approach(smooth[i], level, dt, 6)
     }
   }
 
-  /** 11 点邻域平滑：频谱 bin 的尖刺是「碎峰」的主要来源，多平滑一遍最省事 */
-  function buildCurve() {
-    for (let i = 0; i < BANDS; i++) {
-      let sum = 0
-      let n = 0
-      for (let k = -5; k <= 5; k++) {
-        const j = i + k
-        if (j < 0 || j >= BANDS) continue
-        sum += smooth[j]
-        n += 1
+  /** 把当前三频段能量写进时间序列；每 SAMPLE_HZ 写一次，与帧率无关 */
+  function pushHistory(dt, playing) {
+    const step = 1 / SAMPLE_HZ
+    writeAccum += dt
+    // dt 异常大（切后台回来）时最多补 3 个样本，避免一次性写爆
+    let guard = 0
+    while (writeAccum >= step && guard < 3) {
+      writeAccum -= step
+      guard += 1
+      head = (head + 1) % HISTORY
+      for (let i = 0; i < LAYERS.length; i++) {
+        const L = LAYERS[i]
+        const drive = L.drive === 'bass' ? bassS : L.drive === 'mid' ? midS : trebleS
+        // 归一化到满幅：原始频段能量常年只在 0.05~0.45 之间晃，
+        // 不拉伸的话浪高差异只有几十像素，看起来就是「没在变」。
+        const norm = Math.max(0, Math.min(1, (drive - 0.04) / 0.34))
+        // 暂停时给安静的静息值而不是 0：波浪会缓缓沉下去，但不会塌成死直线
+        const v = playing ? 0.05 + norm + beat * L.beat : 0.12
+        history[i][head] = Math.max(0.02, Math.min(1.35, v))
       }
-      curve[i] = sum / n
+      pitchHist[head] = pitch
     }
+    if (guard >= 3) writeAccum = 0
   }
 
-  function curveAt(t) {
-    const p = Math.max(0, Math.min(0.9999, t)) * (BANDS - 1)
-    const i = Math.floor(p)
-    let f = p - i
-    f = f * f * (3 - 2 * f)
-    const a = curve[i]
-    const b = curve[Math.min(BANDS - 1, i + 1)]
-    return a + (b - a) * f
+  /** 读时间序列：back = 距离最新样本多少个样本（可为小数，做线性插值） */
+  function readHist(arr, back) {
+    const i0 = back | 0
+    const f = back - i0
+    const a = (head - i0 + HISTORY * 2) % HISTORY
+    const b = (head - i0 - 1 + HISTORY * 2) % HISTORY
+    const va = arr[a]
+    const vb = arr[b]
+    return va + (vb - va) * f
   }
 
   function ensureBuf(n) {
@@ -304,10 +329,9 @@ export function useAudioWave({ canvas, active, getAudioEl, isPlaying }) {
     const strokes = []
     for (const layer of LAYERS) {
       const c = layer.color
-      const top = h * layer.base - h * layer.amp * 1.7
-      // 只填充到基线下方约 0.16h：形成一条淡淡的光带，而不是一直糊到画面底部的色块。
-      // 三层叠在一起也不会在底部堆成一片死色，主体（歌名、按钮）背景更干净。
-      const bottom = h * layer.base + h * 0.16
+      const top = h * layer.base - h * layer.amp * 2.2
+      // 填充只到基线下方 0.1h：形成淡淡的光带，而不是一直糊到画面底部的色块
+      const bottom = h * layer.base + h * 0.1
       const f = ctx.createLinearGradient(0, top, 0, bottom)
       f.addColorStop(0, rgba(c, layer.alpha))
       f.addColorStop(0.55, rgba(c, layer.alpha * 0.32))
@@ -316,9 +340,9 @@ export function useAudioWave({ canvas, active, getAudioEl, isPlaying }) {
 
       const s = ctx.createLinearGradient(0, 0, w, 0)
       s.addColorStop(0, rgba(c, 0))
-      s.addColorStop(0.18, rgba(c, 0.5))
+      s.addColorStop(0.16, rgba(c, 0.5))
       s.addColorStop(0.5, rgba(c, 0.62))
-      s.addColorStop(0.82, rgba(c, 0.5))
+      s.addColorStop(0.84, rgba(c, 0.5))
       s.addColorStop(1, rgba(c, 0))
       strokes.push(s)
     }
@@ -327,91 +351,92 @@ export function useAudioWave({ canvas, active, getAudioEl, isPlaying }) {
   }
 
   function drawLayer(ctx, layer, index, w, h, dpr) {
-    // 音调越高 → 波数略增（1.6 倍系数，避免又变成碎峰）
-    const count = layer.count + pitch * 1.6
-    // gains[index] 是已经平滑过的增益，这里不要再叠加任何原始能量
-    const amp = h * layer.amp * gains[index]
-    const baseY = h * layer.base
-    // 采样间距放大到 18px：曲线更顺，点数少一半以上
-    const step = Math.max(12, 18 * dpr)
+    const arr = history[index]
+    const span = layer.span
+    const step = 1 / SAMPLE_HZ
+    // 亚样本偏移：40Hz 写入 / 屏幕刷新率绘制，靠它把「跳一格」变成连续平移
+    const frac = Math.min(0.999, writeAccum / step)
+    // 音调高低 → 整条波带上下移动（用户要的「按音调变」，只改颜色是看不出来的）
+    const lift = (pitch - 0.5) * h * 0.22
+    const baseY = h * layer.base - lift
+    // 音调越高 → 波峰越密（0.8~1.5 倍），这是「音高」最直观的视觉映射
+    const count = layer.count * (0.8 + pitch * 0.7)
+    // 音调越高 → 浪也更高一点
+    const amp = h * layer.amp * (0.65 + pitch * 0.7)
 
-    let n = 0
-    let x = 0
-    while (true) {
-      const t = Math.min(1, x / w)
-      const envelope = Math.pow(Math.sin(Math.PI * t), 0.55)
-      // 三层共用同一个 wavePhase，只差固定相位：同向流动，视觉上是一股波列
-      const wobble =
+    const px = w / (span - 1)
+    ensureBuf(span)
+
+    for (let i = 0; i < span; i++) {
+      const back = span - 1 - i + frac
+      // 真实音乐能量包络：让每个波峰的峰高来自那一刻的音乐，而不是一律等高
+      const e = readHist(arr, back)
+      const t = i / (span - 1)
+      // 基波 + 一个很轻的倍频：倍频让波峰不是标准正弦那么呆，
+      // 系数放大到 0.22 会叠出尖顶山峰，0.14 刚好保留一点「水感」
+      const wave =
         Math.sin(t * count * Math.PI * 2 + wavePhase + layer.phase) +
-        0.28 * Math.sin(t * count * 1.5 * Math.PI * 2 - wavePhase * 0.65 + layer.phase * 0.4)
-      // 高频细涟漪只保留很轻的一层，之前 0.3 会让波峰长出一圈小锯齿
-      const ripple = Math.sin(t * count * 2.4 * Math.PI * 2 + wavePhase * 2) * trebleS * 0.14
-      const v = 0.12 + curveAt(t) * 0.88 + wobble * 0.22 + ripple
-      ensureBuf(n + 1)
-      buf[n * 2] = x
-      buf[n * 2 + 1] = baseY - amp * v * envelope
-      n += 1
-      if (x >= w) break
-      x = Math.min(w, x + step)
+        0.14 * Math.sin(t * count * 2 * Math.PI * 2 - wavePhase * 0.7 + layer.phase * 0.6)
+      // 两端收口，避免曲线在画布左右边缘被硬切
+      const envelope = Math.pow(Math.sin(Math.PI * t), 0.5)
+      buf[i * 2] = i * px
+      buf[i * 2 + 1] = baseY - amp * e * (0.5 + 0.5 * wave) * envelope
     }
 
     const g = ensureGradients(ctx, w, h)
     ctx.save()
     ctx.globalCompositeOperation = 'lighter'
 
-    traceCurve(ctx, n, true, w, h)
+    traceCurve(ctx, span, true, w, h)
     ctx.globalAlpha = Math.min(1, strength)
     ctx.fillStyle = g.fills[index]
     ctx.fill()
 
-    traceCurve(ctx, n, false, w, h)
+    traceCurve(ctx, span, false, w, h)
     ctx.strokeStyle = g.strokes[index]
     // 粗线低透明度当光晕，省掉每帧开销很大的 shadowBlur
     ctx.lineWidth = 5 * dpr
-    ctx.globalAlpha = 0.14 * strength
+    ctx.globalAlpha = 0.12 * strength
     ctx.stroke()
-    ctx.lineWidth = 1.4 * dpr
+    ctx.lineWidth = 1.3 * dpr
     ctx.globalAlpha = Math.min(1, strength)
     ctx.stroke()
     ctx.restore()
   }
 
-  /** 上半部一条细音高线：波长由谱质心决定，音越高波纹越密、颜色越偏粉 */
+  /** 顶部细音高线：直接画音高的历史轨迹，音调越高越往上、颜色越偏粉 */
   function drawPitchLine(ctx, w, h, dpr) {
-    const c = colorAt(pitch)
-    // 频率同样压到 1~3 个周期
-    const count = 1.2 + pitch * 3.6
-    const amp = h * 0.045 * (0.12 + env * 1.5 + beat * 0.35)
-    const baseY = h * 0.3
-    const step = Math.max(12, 18 * dpr)
+    const step = 1 / SAMPLE_HZ
+    const frac = Math.min(0.999, writeAccum / step)
+    // 只取最近 4 秒：太长的话音高轨迹被压平，看不出起伏
+    const span = 160
+    const px = w / (span - 1)
+    const baseY = h * 0.33
+    const amp = h * 0.12
+    ensureBuf(span)
 
-    let n = 0
-    let x = 0
-    while (true) {
-      const t = Math.min(1, x / w)
-      const envelope = Math.pow(Math.sin(Math.PI * t), 0.7)
-      ensureBuf(n + 1)
-      buf[n * 2] = x
-      buf[n * 2 + 1] = baseY - amp * envelope * Math.sin(t * count * Math.PI * 2 + wavePhase * 1.3)
-      n += 1
-      if (x >= w) break
-      x = Math.min(w, x + step)
+    for (let i = 0; i < span; i++) {
+      const back = span - 1 - i + frac
+      const p = readHist(pitchHist, back)
+      buf[i * 2] = i * px
+      // 0.5 是中线，音调高往上、低往下
+      buf[i * 2 + 1] = baseY - (p - 0.5) * 2 * amp
     }
 
+    const c = colorAt(pitch * 0.9)
     const stroke = ctx.createLinearGradient(0, 0, w, 0)
     stroke.addColorStop(0, rgba(c, 0))
-    stroke.addColorStop(0.25, rgba(c, 0.34))
+    stroke.addColorStop(0.2, rgba(c, 0.32))
     stroke.addColorStop(0.5, rgba(c, 0.5))
-    stroke.addColorStop(0.75, rgba(c, 0.34))
+    stroke.addColorStop(0.8, rgba(c, 0.32))
     stroke.addColorStop(1, rgba(c, 0))
 
     ctx.save()
     ctx.globalCompositeOperation = 'lighter'
-    traceCurve(ctx, n, false, w, h)
+    traceCurve(ctx, span, false, w, h)
     ctx.strokeStyle = stroke
     ctx.lineWidth = 1.1 * dpr
-    // 音高线更亮一点，并跟着鼓点闪，作为「整首曲子有在动」的视觉锚点
-    ctx.globalAlpha = Math.min(1, 0.35 + strength * 0.6 + beat * 0.25)
+    ctx.globalAlpha = Math.min(1, 0.42 + strength * 0.45 + beat * 0.2)
     ctx.stroke()
     ctx.restore()
   }
@@ -424,7 +449,7 @@ export function useAudioWave({ canvas, active, getAudioEl, isPlaying }) {
     let mid = 0
     let treble = 0
     for (let i = 0; i < BANDS; i++) {
-      const v = curve[i]
+      const v = smooth[i]
       sum += v
       weighted += v * i
       if (i < 8) bass += v
@@ -436,45 +461,33 @@ export function useAudioWave({ canvas, active, getAudioEl, isPlaying }) {
     mid /= 20
     treble /= BANDS - 28
 
-    // 暂停时 analyser 会一直返回最后一帧的频谱（不是 0），如果照常使用，
-    // 波浪会保持满速空转、永远不停。这里直接喂 0，让它自然沉静下来再停止重绘。
+    // 暂停时 analyser 会一直返回最后一帧频谱（不是 0），照用会让波浪满速空转。
+    // 喂 0 让它自然沉静下来，再停止重绘。
     const inBass = playing ? bass : 0
     const inMid = playing ? mid : 0
     const inTreble = playing ? treble : 0
     const inEnergy = playing ? energy : 0
 
-    // 起音检测：低频比「慢均值」高出多少。之前直接用 bass-bassAvg*4+0.12，
-    // 每帧都在 0/1 之间乱跳，浪高跟着抽搐；现在只用来点亮一个按秒衰减的脉冲。
+    // 起音检测：低频比「慢均值」高出多少。只用来点亮一个按秒衰减的脉冲，
+    // 直接拿差值当增益的话，相邻帧能跳好几个档，画面就是抽搐而不是起伏。
     bassSlow = approach(bassSlow, inBass, dt, 1.6)
     const onset = inBass - bassSlow
-    if (playing && onset > 0.055) {
-      // 起音立刻把脉冲顶上去（有冲击感），但最多到 1
-      beat = Math.min(1, beat + onset * 3.2)
-    }
-    // 衰减按秒走：k=5 时大约 0.2s 从 1 落到 0.37，像鼓点自然余振
+    if (playing && onset > 0.05) beat = Math.min(1, beat + onset * 3)
     beat = approach(beat, 0, dt, 5)
 
-    // 三频段各自平滑：起音快、回落慢，浪高才会「涌上来」而不是瞬间换高度
+    // 三频段各自平滑：起音快、回落慢，浪才会「涌上来」而不是瞬间换高度
     bassS = energyApproach(bassS, inBass, dt)
     midS = energyApproach(midS, inMid, dt)
     trebleS = energyApproach(trebleS, inTreble, dt)
     env = energyApproach(env, inEnergy, dt)
 
-    const centroid = sum > 0 ? weighted / sum / (BANDS - 1) : 0.3
-    pitch = approach(pitch, Math.max(0, Math.min(1, centroid * 1.35)), dt, 2.2)
+    // 谱质心归一到 0~1 的「音调感」：原始值常年集中在 0.1~0.3，
+    // 不拉伸的话整条波带只上下浮动十几像素，等于没变
+    const centroid = sum > 0 ? weighted / sum / (BANDS - 1) : 0.15
+    const p = Math.max(0, Math.min(1, (centroid - 0.04) / 0.2))
+    pitch = approach(pitch, p, dt, 2.2)
 
-    // 每层增益单独平滑（k≈3.4：约 0.3s 跟上音乐，比人耳感觉「跟上」稍快一点点）
-    // rest：暂停时的「静息高度」。不给 0 是因为那样波浪会塌成一条直线，
-    // 给 0.55 保留一条安静的波，看起来像「音乐停了但画面还在」，而不是坏掉。
-    const rest = playing ? 0.16 : 0.55
-    restGain = rest
-    for (let i = 0; i < LAYERS.length; i++) {
-      const L = LAYERS[i]
-      const drive = L.drive === 'bass' ? bassS : L.drive === 'mid' ? midS : trebleS
-      const target = Math.min(1.75, rest + drive * L.gainScale + beat * L.beatScale)
-      gains[i] = approach(gains[i], target, dt, 3.4)
-    }
-    strength = approach(strength, Math.min(1.1, 0.34 + env * 0.95 + beat * 0.25), dt, 3)
+    strength = approach(strength, Math.min(1.05, 0.36 + env * 0.85 + beat * 0.2), dt, 3)
   }
 
   /** 包络专用：上升快（k=9）、下降慢（k=2.4），听感上是「涌起 → 慢慢退去」 */
@@ -499,11 +512,11 @@ export function useAudioWave({ canvas, active, getAudioEl, isPlaying }) {
     ctx2d.setTransform(1, 0, 0, 1, 0, 0)
     ctx2d.clearRect(0, 0, w, h)
 
-    buildCurve()
     updateLevels(dt, playing)
+    pushHistory(dt, playing)
 
-    // 相位按秒推进：帧率高时每帧走得更少，观感速度恒定
-    if (playing) wavePhase += dt * (1.5 + env * 1.9)
+    // 波形自身缓慢翻滚：与时间窗滚动叠加，看起来是「波在走」而不是整幅图平移
+    if (playing) wavePhase += dt * (0.9 + env * 1.8)
 
     for (let i = 0; i < LAYERS.length; i++) {
       drawLayer(ctx2d, LAYERS[i], i, w, h, dpr)
@@ -513,9 +526,9 @@ export function useAudioWave({ canvas, active, getAudioEl, isPlaying }) {
 
   function tick(ts) {
     if (!running) return
-    // dt 夹到 50ms：切后台回来或卡住时不要让相位一次跳很远
+    // dt 夹到 50ms：切后台回来或卡住时不要让时间轴一次跳很远
     const dt = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : 1 / 60
-    if (lastTs) frameMs = frameMs * 0.9 + Math.min(50, (ts - lastTs)) * 0.1
+    if (lastTs) frameMs = frameMs * 0.9 + Math.min(50, ts - lastTs) * 0.1
     lastTs = ts
 
     const playing = isPlaying ? isPlaying() : false
@@ -526,8 +539,8 @@ export function useAudioWave({ canvas, active, getAudioEl, isPlaying }) {
     }
 
     // 弱机兜底：JS 绘制本身吃掉本帧一半以上预算时才隔帧画。
-    // 阈值跟着实际刷新率走（165Hz 屏一帧只有 6ms，60Hz 有 16.7ms），
-    // 否则高端屏上会误判成弱机、又把帧率砍一半 —— 那正是「不流畅」的来源。
+    // 阈值跟着实际刷新率走（165Hz 一帧只有 6ms，60Hz 有 16.7ms），
+    // 写死 7ms 会在高刷屏上误判成弱机、又把帧率砍一半。
     skipFlip = !skipFlip
     const skip = drawCost > frameMs * 0.5 && skipFlip
 
@@ -539,8 +552,8 @@ export function useAudioWave({ canvas, active, getAudioEl, isPlaying }) {
       const cost = performance.now() - t0
       drawCost = drawCost * 0.9 + cost * 0.1
 
-      // 暂停后能量衰减、浪高收敛到静息值就不再重绘（画面已经静止），直到再次播放
-      const still = !playing && env < 0.02 && beat < 0.01 && Math.abs(gains[0] - restGain) < 0.012
+      // 暂停后能量衰减、时间序列也写满静息值就不再重绘（画面已经静止）
+      const still = !playing && env < 0.02 && beat < 0.01 && Math.abs(bassS) < 0.02
       if (still) idleFrames += 1
       else idleFrames = 0
       if (idleFrames > 40) {
@@ -590,15 +603,18 @@ export function useAudioWave({ canvas, active, getAudioEl, isPlaying }) {
       rafId = 0
     }
     smooth = new Float32Array(BANDS)
-    curve = new Float32Array(BANDS)
-    pitch = 0.3
-    env = 0.22
-    bassS = midS = trebleS = 0.2
-    bassSlow = 0.2
+    pitch = 0.5
+    env = 0.2
+    bassS = midS = trebleS = 0.15
+    bassSlow = 0.15
     beat = 0
     strength = 0.6
     wavePhase = 0
-    for (let i = 0; i < LAYERS.length; i++) gains[i] = 0.5
+    writeAccum = 0
+    for (let i = 0; i < HISTORY; i++) {
+      for (let j = 0; j < LAYERS.length; j++) history[j][i] = 0.14
+      pitchHist[i] = 0.5
+    }
     sizeCache = null
     gcache = null
     idleFrames = 0
