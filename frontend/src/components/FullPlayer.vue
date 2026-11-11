@@ -383,11 +383,12 @@ onBeforeUnmount(() => {
 
 .fp-backdrop {
   position: absolute;
-  inset: -12%;
+  inset: -8%;
   background-size: cover;
   background-position: center;
-  filter: blur(90px) saturate(150%) brightness(0.55);
-  transform: scale(1.15);
+  /* 静态层，只在首次绘制时算一次模糊；范围收小一点，纹理显存也跟着降 */
+  filter: blur(68px) saturate(150%) brightness(0.55);
+  transform: scale(1.1);
   opacity: 0.75;
   z-index: 0;
 }
@@ -401,30 +402,34 @@ onBeforeUnmount(() => {
     linear-gradient(180deg, rgba(5, 6, 13, 0.55), rgba(5, 6, 13, 0.92) 65%, #05060d);
 }
 
+/* 两团氛围光：用径向渐变做出柔边，**不要用 filter: blur()**。
+   pulseGlow 会改变 transform: scale —— 对一个带 80px 模糊滤镜的元素做缩放，
+   浏览器每帧都得按新尺寸重算一次模糊，这是全屏页最典型的掉帧来源。
+   径向渐变本身就是柔的，缩放只走合成线程，开销可以忽略。 */
 .fp-glow {
   position: absolute;
   border-radius: 50%;
-  filter: blur(80px);
   z-index: 1;
   opacity: 0.45;
   pointer-events: none;
+  will-change: transform, opacity;
 }
 
 .glow-1 {
-  width: 420px;
-  height: 420px;
-  left: 8%;
-  top: 22%;
-  background: rgba(125, 211, 252, 0.35);
+  width: 620px;
+  height: 620px;
+  left: 2%;
+  top: 8%;
+  background: radial-gradient(circle at 50% 50%, rgba(125, 211, 252, 0.34), rgba(125, 211, 252, 0.1) 46%, transparent 70%);
   animation: pulseGlow 9s ease-in-out infinite;
 }
 
 .glow-2 {
-  width: 460px;
-  height: 460px;
-  right: 6%;
-  bottom: 6%;
-  background: rgba(244, 114, 182, 0.22);
+  width: 660px;
+  height: 660px;
+  right: 0%;
+  bottom: -4%;
+  background: radial-gradient(circle at 50% 50%, rgba(244, 114, 182, 0.26), rgba(244, 114, 182, 0.07) 46%, transparent 70%);
   animation: pulseGlow 11s ease-in-out infinite reverse;
 }
 
@@ -533,8 +538,12 @@ onBeforeUnmount(() => {
   z-index: 0;
   border-radius: 50%;
   background: conic-gradient(from 0deg, rgba(125, 211, 252, 0.5), rgba(167, 139, 250, 0.1), rgba(244, 114, 182, 0.45), rgba(125, 211, 252, 0.5));
-  filter: blur(22px);
+  /* 用径向遮罩把外沿和中心都淡掉，替代 blur(22px)：
+     模糊滤镜 + 旋转动画会让浏览器每帧重算模糊，这里只有纯 transform 旋转 */
+  -webkit-mask-image: radial-gradient(circle at 50% 50%, transparent 40%, #000 56%, #000 88%, transparent 100%);
+  mask-image: radial-gradient(circle at 50% 50%, transparent 40%, #000 56%, #000 88%, transparent 100%);
   opacity: 0.5;
+  will-change: transform;
 }
 
 .disc-ring.spinning {
@@ -560,6 +569,7 @@ onBeforeUnmount(() => {
   border-radius: 50%;
   object-fit: cover;
   opacity: 0.92;
+  will-change: transform;
 }
 
 .disc.spinning img {
