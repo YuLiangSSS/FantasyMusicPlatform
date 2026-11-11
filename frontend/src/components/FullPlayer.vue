@@ -8,7 +8,6 @@ import { useToastStore } from '@/stores/toast'
 import { activeLyricIndex } from '@/utils/lrc'
 import { formatTime, formatCount } from '@/utils/format'
 import { formatFileSize } from '@/utils/localMusic'
-import { useAudioWave } from '@/composables/useAudioWave'
 import AppIcon from './AppIcon.vue'
 
 const player = usePlayerStore()
@@ -21,23 +20,6 @@ const route = useRoute()
 const lyricRef = ref(null)
 const barRef = ref(null)
 const sleepOpen = ref(false)
-const waveRef = ref(null)
-
-// 背景波浪：铺满全屏、压在内容之下，只在全屏播放器打开时跑动画，关闭即停
-const { resume: resumeAudioCtx } = useAudioWave({
-  canvas: waveRef,
-  active: () => player.fullscreen,
-  getAudioEl: () => player.ensureAudio(),
-  isPlaying: () => player.playing
-})
-
-watch(
-  () => player.playing,
-  (on) => {
-    // 接管音频图后，部分浏览器会挂起 AudioContext，重新播放时必须唤醒
-    if (on) resumeAudioCtx()
-  }
-)
 
 const song = computed(() => player.current)
 /** 本地导入歌曲：不显示收藏 / 添加到歌单 / 论坛入口，无歌词 */
@@ -170,7 +152,6 @@ onBeforeUnmount(() => {
     <div class="fp-veil" />
     <div class="fp-glow glow-1" />
     <div class="fp-glow glow-2" />
-    <canvas ref="waveRef" class="fp-wave" aria-hidden="true" />
 
     <header class="fp-header">
       <button class="fp-icon" title="收起播放器" @click="close">
@@ -383,12 +364,11 @@ onBeforeUnmount(() => {
 
 .fp-backdrop {
   position: absolute;
-  inset: -8%;
+  inset: -12%;
   background-size: cover;
   background-position: center;
-  /* 静态层，只在首次绘制时算一次模糊；范围收小一点，纹理显存也跟着降 */
-  filter: blur(68px) saturate(150%) brightness(0.55);
-  transform: scale(1.1);
+  filter: blur(90px) saturate(150%) brightness(0.55);
+  transform: scale(1.15);
   opacity: 0.75;
   z-index: 0;
 }
@@ -402,48 +382,31 @@ onBeforeUnmount(() => {
     linear-gradient(180deg, rgba(5, 6, 13, 0.55), rgba(5, 6, 13, 0.92) 65%, #05060d);
 }
 
-/* 两团氛围光：用径向渐变做出柔边，**不要用 filter: blur()**。
-   pulseGlow 会改变 transform: scale —— 对一个带 80px 模糊滤镜的元素做缩放，
-   浏览器每帧都得按新尺寸重算一次模糊，这是全屏页最典型的掉帧来源。
-   径向渐变本身就是柔的，缩放只走合成线程，开销可以忽略。 */
 .fp-glow {
   position: absolute;
   border-radius: 50%;
+  filter: blur(80px);
   z-index: 1;
   opacity: 0.45;
   pointer-events: none;
-  will-change: transform, opacity;
 }
 
 .glow-1 {
-  width: 620px;
-  height: 620px;
-  left: 2%;
-  top: 8%;
-  background: radial-gradient(circle at 50% 50%, rgba(125, 211, 252, 0.34), rgba(125, 211, 252, 0.1) 46%, transparent 70%);
+  width: 420px;
+  height: 420px;
+  left: 8%;
+  top: 22%;
+  background: rgba(125, 211, 252, 0.35);
   animation: pulseGlow 9s ease-in-out infinite;
 }
 
 .glow-2 {
-  width: 660px;
-  height: 660px;
-  right: 0%;
-  bottom: -4%;
-  background: radial-gradient(circle at 50% 50%, rgba(244, 114, 182, 0.26), rgba(244, 114, 182, 0.07) 46%, transparent 70%);
+  width: 460px;
+  height: 460px;
+  right: 6%;
+  bottom: 6%;
+  background: rgba(244, 114, 182, 0.22);
   animation: pulseGlow 11s ease-in-out infinite reverse;
-}
-
-/* 音频波浪画布：整屏背景层，在暗色遮罩之上、所有交互内容之下。
-   canvas 是替换元素，绝对定位只写 inset 不会自动拉伸，width/height 必须显式给。 */
-.fp-wave {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  z-index: 2;
-  pointer-events: none;
-  /* 背景氛围层，压低透明度，避免色带抢过唱片、歌词和底部控件 */
-  opacity: 0.72;
 }
 
 .fp-header {
@@ -535,15 +498,10 @@ onBeforeUnmount(() => {
 .disc-ring {
   position: absolute;
   inset: -6%;
-  z-index: 0;
   border-radius: 50%;
   background: conic-gradient(from 0deg, rgba(125, 211, 252, 0.5), rgba(167, 139, 250, 0.1), rgba(244, 114, 182, 0.45), rgba(125, 211, 252, 0.5));
-  /* 用径向遮罩把外沿和中心都淡掉，替代 blur(22px)：
-     模糊滤镜 + 旋转动画会让浏览器每帧重算模糊，这里只有纯 transform 旋转 */
-  -webkit-mask-image: radial-gradient(circle at 50% 50%, transparent 40%, #000 56%, #000 88%, transparent 100%);
-  mask-image: radial-gradient(circle at 50% 50%, transparent 40%, #000 56%, #000 88%, transparent 100%);
-  opacity: 0.5;
-  will-change: transform;
+  filter: blur(22px);
+  opacity: 0.55;
 }
 
 .disc-ring.spinning {
@@ -552,7 +510,6 @@ onBeforeUnmount(() => {
 
 .disc {
   position: relative;
-  z-index: 2;
   width: 100%;
   height: 100%;
   border-radius: 50%;
@@ -569,7 +526,6 @@ onBeforeUnmount(() => {
   border-radius: 50%;
   object-fit: cover;
   opacity: 0.92;
-  will-change: transform;
 }
 
 .disc.spinning img {
@@ -599,9 +555,6 @@ onBeforeUnmount(() => {
 }
 
 .fp-info {
-  /* 抬到背景波浪层之上，保证标题、按钮的文字始终清晰可点 */
-  position: relative;
-  z-index: 3;
   text-align: center;
   max-width: 480px;
 }
@@ -675,7 +628,7 @@ onBeforeUnmount(() => {
   color: var(--text-dim);
   background: rgba(255, 255, 255, 0.06);
   border: 1px solid var(--line);
-  /* 这三个按钮正压在波浪上，实时模糊同样会被画布每帧重算，去掉换流畅 */
+  backdrop-filter: blur(10px);
   transition: all 0.22s var(--ease);
 }
 
@@ -716,14 +669,8 @@ onBeforeUnmount(() => {
   height: min(56vh, 520px);
   display: flex;
   flex-direction: column;
-  /* 背景波浪会从面板后透过来，压一层深色玻璃，保证歌词文字始终清晰 */
-  background: rgba(9, 11, 21, 0.62);
+  background: rgba(255, 255, 255, 0.03);
   border-radius: 24px;
-  /* 关掉 .glass 的实时背景模糊：面板底下就是每帧变化的波浪画布，
-     全屏 backdrop-filter 会强制每帧重算模糊，是卡顿的最大来源。
-     深色半透明 + 1px 描边已经足够撑住玻璃质感。 */
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
   overflow: hidden;
 }
 
