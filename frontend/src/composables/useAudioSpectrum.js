@@ -127,7 +127,7 @@ export function useAudioSpectrum({ canvas, stage, active, getAudioEl, isPlaying 
   let bands = null
   let freqData = null
   let smooth = new Float32Array(HALF)
-  let beatMax = 0.2
+  let bassAvg = 0.25
   let simulatePhase = 0
   let reduced = false
   let lastBeat = -1
@@ -217,11 +217,11 @@ export function useAudioSpectrum({ canvas, stage, active, getAudioEl, isPlaying 
     const gap = 2 * dpr
 
     // 唱片边缘的呼吸光晕，随低音鼓点起伏。
-    // 低频在整首歌里通常是持续的，直接取值会一直贴在 1 上、看不出鼓点，
-    // 这里用缓慢回落的历史峰值做归一，起伏才明显。
+    // 低频在整首歌里几乎恒定，直接取值会一直贴在 1 上、看不出鼓点；
+    // 改用「比近期平均值高出多少」做脉冲，鼓点才闪得出来。
     const bass = (smooth[0] + smooth[1] + smooth[2] + smooth[3]) / 4
-    beatMax = Math.max(bass, beatMax * 0.994)
-    const beat = beatMax > 0.02 ? Math.min(1, bass / beatMax) : 0
+    bassAvg = bassAvg * 0.955 + bass * 0.045
+    const beat = Math.max(0, Math.min(1, (bass - bassAvg) * 5 + 0.3))
     if (beat > 0.01) {
       const halo = ctx2d.createRadialGradient(cx, cy, inner, cx, cy, inner + maxLen)
       halo.addColorStop(0, `rgba(125,211,252,${(0.2 * beat).toFixed(3)})`)
@@ -303,7 +303,7 @@ export function useAudioSpectrum({ canvas, stage, active, getAudioEl, isPlaying 
       rafId = 0
     }
     smooth = new Float32Array(HALF)
-    beatMax = 0.2
+    bassAvg = 0.25
     lastBeat = -1
     const el = canvas.value
     const c = el && el.getContext('2d')
