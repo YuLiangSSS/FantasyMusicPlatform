@@ -8,7 +8,7 @@ import { useToastStore } from '@/stores/toast'
 import { activeLyricIndex } from '@/utils/lrc'
 import { formatTime, formatCount } from '@/utils/format'
 import { formatFileSize } from '@/utils/localMusic'
-import { useAudioSpectrum } from '@/composables/useAudioSpectrum'
+import { useAudioWave } from '@/composables/useAudioWave'
 import AppIcon from './AppIcon.vue'
 
 const player = usePlayerStore()
@@ -21,13 +21,11 @@ const route = useRoute()
 const lyricRef = ref(null)
 const barRef = ref(null)
 const sleepOpen = ref(false)
-const stageRef = ref(null)
-const spectrumRef = ref(null)
+const waveRef = ref(null)
 
-// 唱片外围的环形频谱：只在全屏播放器打开时跑动画，关闭即停，避免空转
-const { resume: resumeAudioCtx } = useAudioSpectrum({
-  canvas: spectrumRef,
-  stage: stageRef,
+// 背景波浪：铺满全屏、压在内容之下，只在全屏播放器打开时跑动画，关闭即停
+const { resume: resumeAudioCtx } = useAudioWave({
+  canvas: waveRef,
   active: () => player.fullscreen,
   getAudioEl: () => player.ensureAudio(),
   isPlaying: () => player.playing
@@ -172,6 +170,7 @@ onBeforeUnmount(() => {
     <div class="fp-veil" />
     <div class="fp-glow glow-1" />
     <div class="fp-glow glow-2" />
+    <canvas ref="waveRef" class="fp-wave" aria-hidden="true" />
 
     <header class="fp-header">
       <button class="fp-icon" title="收起播放器" @click="close">
@@ -201,9 +200,8 @@ onBeforeUnmount(() => {
 
     <div class="fp-body">
       <section class="fp-left">
-        <div ref="stageRef" class="disc-stage">
+        <div class="disc-stage">
           <div class="disc-ring" :class="{ spinning: player.playing }" />
-          <canvas ref="spectrumRef" class="disc-spectrum" />
           <div class="disc" :class="{ spinning: player.playing }">
             <img :src="song.coverUrl" :alt="song.title" />
             <span class="disc-hole" />
@@ -430,6 +428,18 @@ onBeforeUnmount(() => {
   animation: pulseGlow 11s ease-in-out infinite reverse;
 }
 
+/* 音频波浪画布：整屏背景层，在暗色遮罩之上、所有交互内容之下。
+   canvas 是替换元素，绝对定位只写 inset 不会自动拉伸，width/height 必须显式给。 */
+.fp-wave {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0.88;
+}
+
 .fp-header {
   position: relative;
   z-index: 3;
@@ -516,19 +526,6 @@ onBeforeUnmount(() => {
   place-items: center;
 }
 
-/* 环形频谱画布：比唱片大一圈，压在唱片下面，不挡点击。
-   注意：canvas 是替换元素，绝对定位时只写 inset 不会像普通块那样被拉伸，
-   它会退回固有尺寸 300×150，所以 width/height 必须显式给。 */
-.disc-spectrum {
-  position: absolute;
-  left: -16%;
-  top: -16%;
-  width: 132%;
-  height: 132%;
-  pointer-events: none;
-  z-index: 1;
-}
-
 .disc-ring {
   position: absolute;
   inset: -6%;
@@ -536,8 +533,7 @@ onBeforeUnmount(() => {
   border-radius: 50%;
   background: conic-gradient(from 0deg, rgba(125, 211, 252, 0.5), rgba(167, 139, 250, 0.1), rgba(244, 114, 182, 0.45), rgba(125, 211, 252, 0.5));
   filter: blur(22px);
-  /* --beat 由频谱写入（0~1 的低音能量），光环亮度跟着鼓点走 */
-  opacity: calc(0.4 + var(--beat, 0) * 0.5);
+  opacity: 0.5;
 }
 
 .disc-ring.spinning {
@@ -551,8 +547,6 @@ onBeforeUnmount(() => {
   height: 100%;
   border-radius: 50%;
   padding: 12px;
-  /* 轻微跟随低音缩放，幅度刻意做小，避免唱片边缘露出频谱间隙 */
-  transform: scale(calc(1 + var(--beat, 0) * 0.018));
   background:
     repeating-radial-gradient(circle at center, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 4px),
     radial-gradient(circle at 50% 50%, #171a26, #0a0c14 70%);
@@ -594,7 +588,7 @@ onBeforeUnmount(() => {
 }
 
 .fp-info {
-  /* 频谱画布会向下略微溢出到这一层，把文字抬到画布之上，避免柱子压字 */
+  /* 抬到背景波浪层之上，保证标题、按钮的文字始终清晰可点 */
   position: relative;
   z-index: 3;
   text-align: center;
@@ -711,7 +705,8 @@ onBeforeUnmount(() => {
   height: min(56vh, 520px);
   display: flex;
   flex-direction: column;
-  background: rgba(255, 255, 255, 0.03);
+  /* 背景波浪会从面板后透过来，压一层深色玻璃，保证歌词文字始终清晰 */
+  background: rgba(9, 11, 21, 0.42);
   border-radius: 24px;
   overflow: hidden;
 }
