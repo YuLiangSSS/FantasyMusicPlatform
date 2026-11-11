@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import { creatorApi } from '@/api/creator'
+import { musicApi } from '@/api/music'
 import { aiApi } from '@/api/ai'
 import { incomeApi } from '@/api/income'
 import { momentApi, promotionApi } from '@/api/moments'
@@ -539,6 +540,80 @@ async function submitSong(song) {
   }
 }
 
+/** 编辑已有歌曲歌词：保存后重置审核并自动重新提交（AI 审核通过会重新发布） */
+const lyricForm = reactive({ open: false, saving: false, generating: false, song: null, lyric: '' })
+const lyricError = ref('')
+
+async function openLyric(song) {
+  lyricForm.song = song
+  lyricForm.lyric = ''
+  lyricError.value = ''
+  lyricForm.open = true
+  try {
+    const data = await musicApi.lyric(song.id)
+    lyricForm.lyric = data?.lyric || ''
+  } catch {
+    lyricError.value = '歌词加载失败，可手动填写'
+  }
+}
+
+async function generateSongLyric() {
+  if (!lyricForm.song) return
+  lyricForm.generating = true
+  lyricError.value = ''
+  try {
+    const data = await aiApi.generateLyrics({
+      title: lyricForm.song.title,
+      genre: lyricForm.song.genre || '',
+      mood: '',
+      duration: lyricForm.song.duration || 0
+    })
+    lyricForm.lyric = data?.lyrics || ''
+    toast[data?.fallback ? 'info' : 'success'](
+      data?.fallback ? '未配置大模型，已用模板生成歌词，可手动修改' : 'AI 歌词已生成，可继续修改'
+    )
+  } catch (e) {
+    lyricError.value = e.message || '歌词生成失败'
+    toast.error(lyricError.value)
+  } finally {
+    lyricForm.generating = false
+  }
+}
+
+async function saveSongLyric() {
+  const song = lyricForm.song
+  if (!song) return
+  lyricForm.saving = true
+  lyricError.value = ''
+  try {
+    await creatorApi.updateSong(song.id, {
+      title: song.title,
+      genre: song.genre,
+      duration: song.duration,
+      audioUrl: song.audioUrl,
+      coverUrl: song.coverUrl,
+      lyric: lyricForm.lyric.trim() || null,
+      releaseDate: song.releaseDate,
+      songLevel: Number(song.songLevel) || 0,
+      priceCoin: Number(song.priceCoin) || 0
+    })
+    const res = await creatorApi.submitSong(song.id)
+    if (res?.reviewStatus === 'APPROVED') {
+      toast.success('歌词已保存，AI 审核通过并重新发布')
+    } else if (res?.reviewStatus === 'REJECTED') {
+      toast.error(res.auditRemark || '歌词未通过审核，请修改后重试')
+    } else {
+      toast.success('歌词已保存，等待平台复核')
+    }
+    lyricForm.open = false
+    await load()
+  } catch (e) {
+    lyricError.value = e.message || '歌词保存失败'
+  } finally {
+    lyricForm.saving = false
+  }
+}
+
 /** 删除自己的作品（已发布的会同时从曲库与检索中移除） */
 const removeTarget = ref(null)
 const removing = ref(false)
@@ -869,6 +944,10 @@ onMounted(load)
                       <span class="lb-full">提交审核</span>
                       <span class="lb-short">提交</span>
                     </button>
+                    <button class="btn btn-ghost btn-xs" @click="openLyric(song)">
+                      <span class="lb-full">歌词</span>
+                      <span class="lb-short">词</span>
+                    </button>
                     <button class="btn btn-ghost btn-xs danger" @click="askRemove(song)">
                       <span class="lb-full">删除</span>
                       <span class="lb-short">删</span>
@@ -1118,6 +1197,38 @@ onMounted(load)
         <button class="btn btn-ghost btn-sm" @click="songForm.open = false">取消</button>
         <button class="btn btn-primary btn-sm" :disabled="songForm.saving || songUploading.audio || songUploading.cover || songForm.lyricLoading" @click="createSong">
           {{ songForm.saving ? '创建中…' : '创建草稿' }}
+        </button>
+      </template>
+    </BaseModal>
+
+    <!-- 编辑已有歌曲歌词 -->
+    <BaseModal
+      v-model="lyricForm.open"
+      title="编辑歌词"
+      :subtitle="lyricForm.song?.title || ''"
+      width="620px"
+    >
+      <div class="field full">
+        <div class="lyric-head">
+          <label class="field-label">歌词（LRC）</label>
+          <button type="button" class="btn btn-ghost btn-xs" :disabled="lyricForm.generating" @click="generateSongLyric">
+            {{ lyricForm.generating ? '生成中…' : 'AI 生成歌词' }}
+          </button>
+        </div>
+        <textarea
+          v-model="lyricForm.lyric"
+          class="input textarea lyric-input"
+          rows="10"
+          maxlength="6000"
+          placeholder="点「AI 生成歌词」生成，或粘贴自己的 LRC 歌词（[mm:ss.xx]歌词）"
+        />
+        <span class="upload-hint">保存后会按平台规则重新提交审核，AI 通过后自动重新上架</span>
+      </div>
+      <p v-if="lyricError" class="form-error">{{ lyricError }}</p>
+      <template #footer>
+        <button class="btn btn-ghost btn-sm" @click="lyricForm.open = false">取消</button>
+        <button class="btn btn-primary btn-sm" :disabled="lyricForm.saving || lyricForm.generating" @click="saveSongLyric">
+          {{ lyricForm.saving ? '保存中…' : '保存并重新提交' }}
         </button>
       </template>
     </BaseModal>
