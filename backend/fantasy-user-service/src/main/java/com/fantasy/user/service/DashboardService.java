@@ -170,6 +170,86 @@ public class DashboardService {
         return value == null ? BigDecimal.ZERO : value;
     }
 
+    // ---------------------------------------------------------------- 收入构成（SRS ADM-01）
+
+    /**
+     * 收入构成：会员 / 星币充值 / 打赏 / 单曲购买 / 广告，按所选区间统计金额与占比。
+     *
+     * <p>口径：会员与充值为订单金额（元）；打赏与购曲按 100 星币 = 1 元折算为流水金额；
+     * 广告按每条观看 1 星币折算。区间支持 today / 7d / 30d / 1y。</p>
+     */
+    public Map<String, Object> revenueComposition(String range) {
+        String key = normalizeRange(range);
+        LocalDate from = switch (key) {
+            case "today" -> LocalDate.now();
+            case "30d" -> LocalDate.now().minusDays(29);
+            case "1y" -> LocalDate.now().minusDays(364);
+            default -> LocalDate.now().minusDays(6);
+        };
+        String fromDateTime = from + " 00:00:00";
+
+        BigDecimal vip = nz(dashboardMapper.revenueVip(fromDateTime));
+        BigDecimal recharge = nz(dashboardMapper.revenueRecharge(fromDateTime));
+        BigDecimal tip = coinsToYuan(dashboardMapper.revenueTipCoins(fromDateTime));
+        BigDecimal purchase = coinsToYuan(dashboardMapper.revenuePurchaseCoins(fromDateTime));
+        BigDecimal ad = coinsToYuan(dashboardMapper.revenueAdViews(fromDateTime));
+        BigDecimal total = vip.add(recharge).add(tip).add(purchase).add(ad);
+
+        List<Map<String, Object>> items = new ArrayList<>();
+        items.add(revenueItem("vip", "会员收入", vip, total, "会员订单实付金额"));
+        items.add(revenueItem("recharge", "星币充值", recharge, total, "充值订单实付金额（100 星币 = 1 元）"));
+        items.add(revenueItem("tip", "打赏收入", tip, total, "打赏流水折算（100 星币 = 1 元）"));
+        items.add(revenueItem("purchase", "单曲购买", purchase, total, "收费单曲成交折算（100 星币 = 1 元）"));
+        items.add(revenueItem("ad", "广告收入", ad, total, "广告观看折算（每条 1 星币）"));
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("range", key);
+        result.put("rangeLabel", rangeLabel(key));
+        result.put("from", from.toString());
+        result.put("to", LocalDate.now().toString());
+        result.put("total", total.setScale(2, java.math.RoundingMode.HALF_UP));
+        result.put("items", items);
+        return result;
+    }
+
+    private Map<String, Object> revenueItem(String key, String name, BigDecimal amount,
+                                            BigDecimal total, String note) {
+        BigDecimal percent = total.signum() == 0
+                ? BigDecimal.ZERO
+                : amount.multiply(BigDecimal.valueOf(100)).divide(total, 1, java.math.RoundingMode.HALF_UP);
+        Map<String, Object> item = new LinkedHashMap<>();
+        item.put("key", key);
+        item.put("name", name);
+        item.put("amount", amount.setScale(2, java.math.RoundingMode.HALF_UP));
+        item.put("percent", percent);
+        item.put("note", note);
+        return item;
+    }
+
+    private BigDecimal coinsToYuan(long coins) {
+        return BigDecimal.valueOf(coins).divide(BigDecimal.valueOf(100), 2, java.math.RoundingMode.HALF_UP);
+    }
+
+    private String normalizeRange(String range) {
+        if (range == null) {
+            return "7d";
+        }
+        String key = range.trim().toLowerCase(java.util.Locale.ROOT);
+        return switch (key) {
+            case "today", "7d", "30d", "1y" -> key;
+            default -> "7d";
+        };
+    }
+
+    private String rangeLabel(String key) {
+        return switch (key) {
+            case "today" -> "今日";
+            case "30d" -> "近 30 天";
+            case "1y" -> "近 1 年";
+            default -> "近 7 天";
+        };
+    }
+
     /** 内部临时载体，避免把可变状态放进实体 */
     private static class SystemTile {
         private String date;

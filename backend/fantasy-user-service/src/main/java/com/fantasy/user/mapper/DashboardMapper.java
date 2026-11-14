@@ -47,6 +47,28 @@ public interface DashboardMapper extends BaseMapper<StatDaily> {
     @Select("SELECT COUNT(*) FROM t_song_purchase WHERE DATE(create_time) = #{date}")
     long purchaseCount(@Param("date") String date);
 
+    // ---------------------------------------------------------------- 收入构成（SRS ADM-01）
+
+    /** 区间内会员订单收入（元，已支付） */
+    @Select("SELECT COALESCE(SUM(price), 0) FROM t_vip_order WHERE status = 'PAID' AND create_time >= #{from}")
+    BigDecimal revenueVip(@Param("from") String from);
+
+    /** 区间内星币充值收入（元，已支付） */
+    @Select("SELECT COALESCE(SUM(amount), 0) FROM t_coin_order WHERE type = 'RECHARGE' AND status = 'PAID' AND create_time >= #{from}")
+    BigDecimal revenueRecharge(@Param("from") String from);
+
+    /** 区间内打赏星币总额（按 100 星币 = 1 元折算） */
+    @Select("SELECT COALESCE(SUM(coins), 0) FROM t_tip WHERE create_time >= #{from}")
+    long revenueTipCoins(@Param("from") String from);
+
+    /** 区间内收费单曲成交星币总额（按 100 星币 = 1 元折算） */
+    @Select("SELECT COALESCE(SUM(price_coin), 0) FROM t_song_purchase WHERE create_time >= #{from}")
+    long revenuePurchaseCoins(@Param("from") String from);
+
+    /** 区间内广告观看次数（每条按 1 星币广告收入折算） */
+    @Select("SELECT COUNT(*) FROM t_ad_view_record WHERE create_time >= #{from}")
+    long revenueAdViews(@Param("from") String from);
+
     // ---------------------------------------------------------------- 累计口径
 
     @Select("SELECT COUNT(*) FROM t_user")

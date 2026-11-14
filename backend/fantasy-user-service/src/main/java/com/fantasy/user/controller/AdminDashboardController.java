@@ -39,6 +39,13 @@ public class AdminDashboardController {
         return Result.success("今日快照已刷新", dashboardService.refreshToday());
     }
 
+    /** 收入构成：区间 today / 7d / 30d / 1y，返回各收入类别金额与占比 */
+    @GetMapping("/revenue")
+    public Result<Map<String, Object>> revenue(@RequestParam(defaultValue = "7d") String range) {
+        requireAdmin();
+        return Result.success(dashboardService.revenueComposition(range));
+    }
+
     private void requireAdmin() {
         if (!UserContext.isAdmin()) {
             throw new BizException(ErrorCode.FORBIDDEN);

@@ -20,6 +20,36 @@ const trend = computed(() => data.value?.trend || [])
 const pending = computed(() => data.value?.pending || {})
 const topSongs = computed(() => data.value?.topSongs || [])
 
+/** 收入构成（SRS ADM-01）：今日 / 近 7 天 / 近 30 天 / 近 1 年 */
+const revenueRanges = [
+  { key: 'today', label: '今日' },
+  { key: '7d', label: '近 7 天' },
+  { key: '30d', label: '近 30 天' },
+  { key: '1y', label: '近 1 年' }
+]
+const revenueRange = ref('7d')
+const revenue = ref(null)
+const revenueLoading = ref(false)
+const revenueItems = computed(() => revenue.value?.items || [])
+const revenueTotal = computed(() => Number(revenue.value?.total) || 0)
+
+async function loadRevenue() {
+  revenueLoading.value = true
+  try {
+    revenue.value = await http.get('/user/admin/dashboard/revenue', { params: { range: revenueRange.value } })
+  } catch (e) {
+    toast.error(e.message || '收入构成加载失败')
+  } finally {
+    revenueLoading.value = false
+  }
+}
+
+function setRevenueRange(key) {
+  if (revenueRange.value === key) return
+  revenueRange.value = key
+  loadRevenue()
+}
+
 const maxPlays = computed(() => Math.max(1, ...trend.value.map((d) => d.playCount || 0)))
 const pendingTotal = computed(() =>
   Object.values(pending.value).reduce((sum, n) => sum + (Number(n) || 0), 0)
@@ -62,6 +92,13 @@ function exportCsv() {
   push('收费单曲成交', today.value.purchaseCount || 0)
   push('打赏星币', today.value.tipCoins || 0)
   push('')
+  push('收入构成', revenue.value?.rangeLabel || '')
+  push('类别', '金额(元)', '占比(%)')
+  revenueItems.value.forEach((item) => {
+    push(item.name, Number(item.amount || 0).toFixed(2), item.percent)
+  })
+  push('合计', Number(revenue.value?.total || 0).toFixed(2), 100)
+  push('')
   push('累计指标', '数值')
   push('用户总数', totals.value.totalUsers || 0)
   push('VIP 用户', totals.value.activeVipUsers || 0)
@@ -103,7 +140,10 @@ async function refreshSnapshot() {
   }
 }
 
-onMounted(load)
+onMounted(() => {
+  load()
+  loadRevenue()
+})
 </script>
 
 <template>
@@ -164,6 +204,48 @@ onMounted(load)
           <strong>{{ pendingTotal }}</strong>
           <span class="faint">审核 / 举报 / 申诉 / 推广 / 提现</span>
         </div>
+      </section>
+
+      <!-- 收入构成（SRS ADM-01） -->
+      <section class="panel glass revenue-panel">
+        <header class="panel-head">
+          <div class="revenue-title">
+            <h2>收入构成</h2>
+            <span class="faint">{{ revenue?.rangeLabel || '近 7 天' }} · 合计 {{ money(revenueTotal) }}</span>
+          </div>
+          <div class="range-chips">
+            <button
+              v-for="item in revenueRanges"
+              :key="item.key"
+              class="range-chip"
+              :class="{ active: revenueRange === item.key }"
+              @click="setRevenueRange(item.key)"
+            >
+              {{ item.label }}
+            </button>
+          </div>
+        </header>
+
+        <p v-if="revenueLoading" class="placeholder">统计中…</p>
+        <template v-else-if="revenue">
+          <ul v-if="revenueTotal > 0" class="revenue-list">
+            <li v-for="item in revenueItems" :key="item.key" class="revenue-item">
+              <div class="revenue-line">
+                <span class="revenue-name">{{ item.name }}</span>
+                <span class="revenue-amount">{{ money(item.amount) }}</span>
+                <span class="revenue-percent">{{ item.percent }}%</span>
+              </div>
+              <div class="revenue-bar">
+                <span :style="{ width: Math.min(100, Math.max(0, Number(item.percent) || 0)) + '%' }" />
+              </div>
+              <p class="revenue-note">{{ item.note }}</p>
+            </li>
+          </ul>
+          <p v-else class="faint empty-revenue">{{ revenue.rangeLabel }}还没有任何收入数据</p>
+          <p class="revenue-foot faint">
+            {{ revenue.from }} ~ {{ revenue.to }} · 星币按 100 : 1 折算为元；打赏 / 购曲为流水口径（未扣歌手分成）。
+          </p>
+        </template>
       </section>
 
       <!-- 累计 -->
@@ -369,6 +451,89 @@ onMounted(load)
 
 .panel-head h2 {
   font-size: 16px;
+}
+
+/* 收入构成（SRS ADM-01） */
+.revenue-title {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.revenue-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.revenue-item {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.revenue-line {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.revenue-name {
+  min-width: 76px;
+  color: var(--text-dim);
+}
+
+.revenue-amount {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.revenue-percent {
+  margin-left: auto;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.revenue-bar {
+  height: 8px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.06);
+  overflow: hidden;
+}
+
+.revenue-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #a5e5ff, #d8caff);
+  transition: width 0.3s var(--ease, ease);
+}
+
+.revenue-note {
+  font-size: 11.5px;
+  color: var(--text-faint);
+}
+
+.revenue-foot {
+  margin-top: 12px;
+  font-size: 11.5px;
+  line-height: 1.6;
+}
+
+.empty-revenue {
+  padding: 18px 0;
+}
+
+@media (max-width: 720px) {
+  .revenue-line {
+    flex-wrap: wrap;
+  }
+
+  .revenue-percent {
+    margin-left: 0;
+  }
 }
 
 .total-grid {
