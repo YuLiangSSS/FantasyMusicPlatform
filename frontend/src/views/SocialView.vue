@@ -5,6 +5,8 @@ import { socialApi } from '@/api/social'
 import { userApi } from '@/api/user'
 import { useToastStore } from '@/stores/toast'
 import AppIcon from '@/components/AppIcon.vue'
+import ReportDialog from '@/components/ReportDialog.vue'
+import http from '@/api/http'
 
 const route = useRoute()
 const router = useRouter()
@@ -22,6 +24,8 @@ const chatMessages = ref([])
 const chatText = ref('')
 const chatBusy = ref(false)
 const chatError = ref('')
+/** 举报目标（私信消息，SRS SOC-05） */
+const reportTarget = ref({ type: '', id: null })
 
 /* ---- 搜人 ---- */
 const keyword = ref('')
@@ -183,6 +187,41 @@ async function sendMessage() {
   }
 }
 
+/** 发送图片私信（SRS SOC-03）：先走通用上传接口，再把 URL 作为 IMAGE 消息发出 */
+async function sendImageMessage(event) {
+  const file = event?.target?.files?.[0]
+  if (!file || !chatPeer.value || chatBusy.value) return
+  if (!file.type.startsWith('image/')) {
+    chatError.value = '只能发送图片文件'
+    return
+  }
+  if (file.size > 5 * 1024 * 1024) {
+    chatError.value = '图片不能超过 5MB'
+    return
+  }
+  chatBusy.value = true
+  chatError.value = ''
+  try {
+    const form = new FormData()
+    form.append('file', file)
+    form.append('kind', 'chat')
+    const uploaded = await http.post('/user/uploads/image', form, { headers: { 'Content-Type': 'multipart/form-data' } })
+    const url = uploaded?.url || uploaded?.data?.url
+    if (!url) throw new Error('图片上传失败')
+    await socialApi.send(chatPeer.value.userId, url, 'IMAGE')
+    await loadMessages()
+  } catch (e) {
+    chatError.value = e.message || '图片发送失败'
+  } finally {
+    chatBusy.value = false
+    if (event?.target) event.target.value = ''
+  }
+}
+
+/** 举报这条私信（SRS SOC-05：MESSAGE 类型） */
+function reportMessage(msg) {
+  reportTarget.value = { type: 'MESSAGE', id: msg.id }
+}
 function closeChat() {
   chatPeer.value = null
   chatMessages.value = []
@@ -363,7 +402,15 @@ onMounted(async () => {
             class="chat-msg"
             :class="{ mine: msg.fromId !== chatPeer.userId }"
           >
-            <span>{{ msg.content }}</span>
+            <template v-if="msg.type === 'IMAGE'">
+              <img class="chat-image" :src="msg.content" alt="图片消息" loading="lazy" />
+            </template>
+            <template v-else>
+              <span>{{ msg.content }}</span>
+            </template>
+            <button class="chat-report" title="举报这条私信" @click="reportMessage(msg)">
+              <AppIcon name="flag" :size="12" />
+            </button>
           </div>
         </div>
         <p v-if="chatError" class="chat-error">{{ chatError }}</p>
@@ -377,12 +424,23 @@ onMounted(async () => {
             placeholder="输入私信内容"
             @keyup.enter="sendMessage"
           />
+          <label class="chat-image-btn" title="发送图片">
+            <AppIcon name="camera" :size="16" />
+            <input type="file" accept="image/*" class="chat-image-input" @change="sendImageMessage" />
+          </label>
           <button class="social-btn primary" :disabled="chatBusy" @click="sendMessage">
             {{ chatBusy ? '发送中…' : '发送' }}
           </button>
         </footer>
       </section>
     </div>
+    <ReportDialog
+      v-if="reportTarget.id"
+      :target-type="reportTarget.type"
+      :target-id="reportTarget.id"
+      @close="reportTarget = { type: '', id: null }"
+      @submitted="reportTarget = { type: '', id: null }"
+    />
   </div>
 </template>
 
@@ -460,4 +518,10 @@ onMounted(async () => {
 .chat-error { color: #f7b955; font-size: 12px; margin: 0; }
 .chat-foot { display: flex; gap: 8px; }
 .chat-input { flex: 1; padding: 8px 12px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.18); background: rgba(255, 255, 255, 0.05); color: inherit; }
+
+.chat-image { max-width: 220px; max-height: 220px; border-radius: 12px; display: block; }
+.chat-report { margin-left: 6px; background: none; border: 0; color: inherit; opacity: 0.35; cursor: pointer; }
+.chat-report:hover { opacity: 0.9; }
+.chat-image-btn { display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; border-radius: 10px; cursor: pointer; }
+.chat-image-input { display: none; }
 </style>

@@ -235,7 +235,7 @@ public class SocialService {
      * 发完就必须等对方回复，否则拒绝。</p>
      */
     @Transactional(rollbackFor = Exception.class)
-    public Map<String, Object> send(Long userId, Long toId, String content) {
+    public Map<String, Object> send(Long userId, Long toId, String content, String type) {
         if (toId == null || toId.equals(userId)) {
             throw new BizException(CODE_SELF, "不能给自己发私信");
         }
@@ -243,14 +243,22 @@ public class SocialService {
             throw new BizException(CODE_CONTENT, "私信内容不能为空");
         }
         String text = content.trim();
-        if (text.length() > MAX_CONTENT) {
+        String msgType = normalizeMessageType(type);
+        if ("IMAGE".equals(msgType)) {
+            // SRS SOC-03 图片私信：content 存上传接口返回的图片 URL
+            if (!text.startsWith("http://") && !text.startsWith("https://") && !text.startsWith("/uploads/")) {
+                throw new BizException(CODE_CONTENT, "图片地址不合法，请重新上传");
+            }
+        } else if (text.length() > MAX_CONTENT) {
             throw new BizException(CODE_CONTENT, "私信内容不能超过 " + MAX_CONTENT + " 字");
         }
         if (userMapper.selectById(toId) == null) {
             throw new BizException(CODE_NOT_FOUND, "用户不存在");
         }
-        // 敏感词过滤（SRS BR-08）：私信内容
-        sensitiveCheckService.check(userId, "MESSAGE", text);
+        // 敏感词过滤（SRS BR-08）：只检查文本，图片 URL 不参与
+        if (!"IMAGE".equals(msgType)) {
+            sensitiveCheckService.check(userId, "MESSAGE", text);
+        }
         if (!canSendByReplyRule(userId, toId)) {
             throw new BizException(CODE_NEED_REPLY, "你们还不是好友：对方回复后才能再发一条私信（互相关注即可无限制聊天）");
         }
@@ -258,6 +266,7 @@ public class SocialService {
         message.setFromId(userId);
         message.setToId(toId);
         message.setContent(text);
+        message.setType(msgType);
         message.setReadFlag(0);
         messageMapper.insert(message);
         // SVC-08 soc_chat_session：双向维护会话记录（最后一条 + 未读数）
@@ -268,7 +277,37 @@ public class SocialService {
         data.put("fromId", userId);
         data.put("toId", toId);
         data.put("content", text);
+        data.put("type", msgType);
         data.put("createTime", message.getCreateTime());
+        return data;
+    }
+    /** 消息类型：TEXT / IMAGE，其它值一律拒绝 */
+    private String normalizeMessageType(String type) {
+        if (!StringUtils.hasText(type)) {
+            return "TEXT";
+        }
+        String value = type.trim().toUpperCase();
+        if (!"TEXT".equals(value) && !"IMAGE".equals(value)) {
+            throw new BizException(CODE_CONTENT, "不支持的消息类型");
+        }
+        return value;
+    }
+
+    /** 显式标记与某人的会话已读（SRS SOC-03 已读接口） */
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> markRead(Long userId, Long peerId) {
+        if (peerId == null) {
+            throw new BizException(CODE_NOT_FOUND, "会话对象不能为空");
+        }
+        messageMapper.markRead(userId, peerId);
+        SocialSession session = findSession(userId, peerId);
+        if (session != null && session.getUnread() != null && session.getUnread() > 0) {
+            session.setUnread(0);
+            sessionMapper.updateById(session);
+        }
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("peerId", peerId);
+        data.put("unread", messageMapper.countUnread(userId));
         return data;
     }
 

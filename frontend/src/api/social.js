@@ -24,7 +24,8 @@ export const socialApi = {
   muteSession: (peerId, muted = true) =>
     http.post(`/user/social/sessions/${peerId}/mute`, null, { params: { muted } }),
   messages: (peerId) => http.get(`/user/social/messages/${peerId}`),
-  send: (toId, content) => http.post('/user/social/messages', { toId, content }),
+  send: (toId, content, type = 'TEXT') => http.post('/user/social/messages', { toId, content, type }),
+  markRead: (peerId) => http.post(`/user/social/messages/${peerId}/read`),
   unread: () => http.get('/user/social/unread')
 }
 

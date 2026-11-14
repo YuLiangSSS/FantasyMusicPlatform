@@ -112,9 +112,14 @@ public class SocialController {
     @PostMapping("/messages")
     public Result<Map<String, Object>> send(@RequestBody SendRequest request) {
         return Result.success("已发送", socialService.send(
-                UserContext.requireUserId(), request.getToId(), request.getContent()));
+                UserContext.requireUserId(), request.getToId(), request.getContent(), request.getType()));
     }
 
+    /** 标记与某人的会话已读（SRS SOC-03 独立已读接口） */
+    @PostMapping("/messages/{peerId}/read")
+    public Result<Map<String, Object>> markRead(@PathVariable Long peerId) {
+        return Result.success(socialService.markRead(UserContext.requireUserId(), peerId));
+    }
     /** 未读数 */
     @GetMapping("/unread")
     public Result<Integer> unread() {
@@ -125,5 +130,7 @@ public class SocialController {
     public static class SendRequest {
         private Long toId;
         private String content;
+        /** TEXT / IMAGE（图片消息 content 传图片 URL） */
+        private String type;
     }
 }

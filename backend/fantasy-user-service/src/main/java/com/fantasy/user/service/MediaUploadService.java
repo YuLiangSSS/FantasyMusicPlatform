@@ -37,7 +37,7 @@ public class MediaUploadService {
     private static final long MAX_AUDIO_SIZE = 100L * 1024 * 1024;
 
     /** 允许的图片用途：只用来决定落盘子目录，避免前端随意拼路径 */
-    private static final Set<String> ALLOWED_KINDS = Set.of("avatar", "cover");
+    private static final Set<String> ALLOWED_KINDS = Set.of("avatar", "cover", "chat");
 
     /**
      * 允许上传的音频扩展名：覆盖主流格式（含容器格式），

@@ -23,6 +23,9 @@ public class SocialMessage implements Serializable {
 
     private String content;
 
+    /** TEXT / IMAGE（图片消息 content 里存图片 URL） */
+    private String type;
+
     /** 0 未读 / 1 已读 */
     private Integer readFlag;
 
