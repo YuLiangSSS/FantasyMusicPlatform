@@ -63,6 +63,7 @@ public class WalletServiceImpl implements WalletService {
     private final WalletMapper walletMapper;
     private final WalletTxMapper walletTxMapper;
     private final CoinOrderMapper coinOrderMapper;
+    private final com.fantasy.user.service.RechargePromotionService rechargePromotionService;
     private final PayRefundMapper payRefundMapper;
     private final AlipayPayService alipayPayService;
     private final WxpayPayService wxpayPayService;
@@ -354,6 +355,22 @@ public class WalletServiceImpl implements WalletService {
         long after = balance(order.getUserId());
         writeTx(order.getUserId(), "RECHARGE", order.getCoins(), after, order.getOrderNo(),
                 "充值 " + order.getCoins() + " 星币");
+        // SRS VIP-01：按当前生效活动加赠星币（单独一条流水，便于对账；赠送失败不影响充值到账）
+        try {
+            var promotion = rechargePromotionService.match(order.getCoins());
+            if (promotion != null && promotion.getBonusCoins() != null && promotion.getBonusCoins() > 0) {
+                int bonus = promotion.getBonusCoins();
+                if (walletMapper.addBalance(order.getUserId(), bonus) > 0) {
+                    long afterBonus = balance(order.getUserId());
+                    writeTx(order.getUserId(), "RECHARGE_BONUS", bonus, afterBonus, order.getOrderNo(),
+                            "充值赠送：" + promotion.getName() + " +" + bonus + " 星币");
+                    log.info("[星币充值赠送] userId={} orderNo={} promotion={} bonus={}",
+                            order.getUserId(), order.getOrderNo(), promotion.getName(), bonus);
+                }
+            }
+        } catch (Exception e) {
+            log.warn("[星币充值赠送] 失败 orderNo={}：{}", order.getOrderNo(), e.getMessage());
+        }
         log.info("[星币充值成功] userId={} orderNo={} coins={} channel={}",
                 order.getUserId(), order.getOrderNo(), order.getCoins(), channel);
         return true;

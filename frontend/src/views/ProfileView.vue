@@ -53,6 +53,7 @@ const isSandboxAlipay = computed(() => rechargeQr.value.channel === 'ALIPAY'
 const walletYuan = computed(() => (Number(wallet.value.balance || 0) / 100).toFixed(2))
 
 async function loadWallet() {
+  loadPromotions()
   try {
     const data = await walletApi.overview()
     wallet.value = {
@@ -91,6 +92,17 @@ async function submitRefund() {
   }
 }
 
+
+/* SRS VIP-01：当前生效的充值赠送活动 */
+const rechargePromos = ref([])
+
+async function loadPromotions() {
+  try {
+    rechargePromos.value = (await walletApi.rechargePromotions()) || []
+  } catch {
+    rechargePromos.value = []
+  }
+}
 function orderStatusLabel(order) {
   if (order.status === 'PAID') return order.refundStatus === 'SUCCESS' ? '已退款' : '已支付'
   if (order.status === 'REFUNDED') return '已退款'
@@ -708,6 +720,10 @@ onMounted(async () => {
               <div>
                 <h3>星币钱包</h3>
                 <p>1 元 = 100 星币 · 支付宝/微信充值，星币可用于开通会员</p>
+            <p v-if="rechargePromos.length" class="wallet-promo">
+              <AppIcon name="sparkles" :size="13" />
+              {{ rechargePromos.map((p) => `充 ${p.minCoins} 送 ${p.bonusCoins}`).join(' · ') }}
+            </p>
               </div>
               <AppIcon name="gem" :size="18" class="form-icon form-icon-gold" />
             </header>
@@ -1624,4 +1640,16 @@ select.input {
   background: linear-gradient(135deg, #ffe9a8, #f0b23c); text-decoration: none;
   box-shadow: 0 6px 18px -8px rgba(240, 178, 60, 0.8);
 }
-</style>
+
+.wallet-promo {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 0 10px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  color: #ffd77a;
+  background: rgba(240, 178, 60, 0.14);
+  border: 1px solid rgba(240, 178, 60, 0.35);
+}</style>

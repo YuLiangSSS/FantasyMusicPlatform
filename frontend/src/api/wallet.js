@@ -14,6 +14,8 @@ export const walletApi = {
    * @param {'ALIPAY'|'WXPAY'|'MOCK'} method 支付宝扫码 / 微信扫码（Native）/ 模拟
    */
   recharge: (coins, method = 'ALIPAY') => http.post('/user/wallet/recharge', { coins, method }),
+  /** 当前生效的充值赠送活动（SRS VIP-01） */
+  rechargePromotions: () => http.get('/user/wallet/recharge/promotions'),
   /** 继续支付未完成的充值单 */
   payRecharge: (orderId, method = 'ALIPAY') =>
     http.post(`/user/wallet/recharge/${orderId}/pay`, null, { params: { method } }),
