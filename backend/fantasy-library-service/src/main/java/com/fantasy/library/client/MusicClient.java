@@ -37,4 +37,9 @@ public interface MusicClient {
     @GetMapping("/internal/purchase/owned")
     Result<java.util.Map<String, Object>> purchaseOwned(@RequestParam("userId") Long userId,
                                                         @RequestParam("songId") Long songId);
+
+    /** 内部接口：冻结歌曲（举报处置联动，SRS ADM-06） */
+    @PostMapping("/internal/freeze")
+    Result<Map<String, Object>> freezeSong(@RequestParam("songId") Long songId,
+                                           @RequestParam("reason") String reason);
 }

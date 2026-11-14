@@ -2,9 +2,12 @@ package com.fantasy.user.controller;
 
 import com.fantasy.common.constant.CommonConstants;
 import com.fantasy.common.result.Result;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.fantasy.user.dto.BanRequest;
 import com.fantasy.user.dto.VipStatusVO;
 import com.fantasy.user.entity.User;
 import com.fantasy.user.mapper.UserMapper;
+import com.fantasy.user.service.AppealService;
 import com.fantasy.user.service.UserSettingsService;
 import com.fantasy.user.service.WalletService;
 import com.fantasy.user.service.VipService;
@@ -39,6 +42,7 @@ public class UserInternalController {
     private final UserMapper userMapper;
     private final WalletService walletService;
     private final UserService userService;
+    private final AppealService appealService;
 
     @Value("${fantasy.internal.key}")
     private String internalKey;
@@ -64,11 +68,36 @@ public class UserInternalController {
     /** 全量用户ID列表（内部接口：公告全量投放使用，不依赖网关注入的管理员身份） */
     @GetMapping("/admin/internal/user-ids")
     public Result<List<Long>> allUserIds(
-            @RequestHeader(value = CommonConstants.HEADER_INTERNAL_KEY, required = false) String key) {
+            @RequestHeader(value = CommonConstants.HEADER_INTERNAL_KEY, required = false) String key,
+            @RequestParam(required = false) String role) {
         if (!StringUtils.hasText(key) || !internalKey.equals(key)) {
             return Result.error(403, "内部接口禁止访问");
         }
-        return Result.success(userService.allUserIds());
+        if (!StringUtils.hasText(role)) {
+            return Result.success(userService.allUserIds());
+        }
+        List<Long> ids = userMapper.selectList(new LambdaQueryWrapper<User>()
+                        .eq(User::getRole, role.trim().toUpperCase()))
+                .stream().map(User::getId).toList();
+        return Result.success(ids);
+    }
+
+    /** 内部冻结用户（举报处置联动，SRS ADM-06）：days=0 表示永久，缺省 7 天 */
+    @PostMapping("/admin/internal/ban")
+    public Result<Void> internalBan(
+            @RequestHeader(value = CommonConstants.HEADER_INTERNAL_KEY, required = false) String key,
+            @RequestParam Long userId,
+            @RequestParam(defaultValue = "7") int days,
+            @RequestParam(required = false) String reason) {
+        if (!StringUtils.hasText(key) || !internalKey.equals(key)) {
+            return Result.error(403, "内部接口禁止访问");
+        }
+        BanRequest request = new BanRequest();
+        request.setUserId(userId);
+        request.setDays(days);
+        request.setReason(StringUtils.hasText(reason) ? reason : "举报处置：违规内容");
+        appealService.ban(userId, request);
+        return Result.success("用户已冻结", null);
     }
 
     /** 按通知偏好过滤用户ID（SVC-11 消息发送前查偏好）：body { userIds: [], pref } */

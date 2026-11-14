@@ -18,7 +18,13 @@ export const notificationApi = {
   /** 有效期内的平台公告 */
   announcements: () => http.get('/library/notifications/announcements'),
   /** 管理员发布公告：{ title, content, expireDays } */
-  publishAnnouncement: (data) => http.post('/library/notifications/announcements', data)
+  publishAnnouncement: (data) => http.post('/library/notifications/announcements', data),
+  /** 管理员公告管理（SRS ADM-04）：草稿 / 编辑 / 发布 / 删除 */
+  adminNotices: (params) => http.get('/library/notifications/admin/notices', { params }),
+  createNotice: (data) => http.post('/library/notifications/admin/notices', data),
+  updateNotice: (id, data) => http.put(`/library/notifications/admin/notices/${id}`, data),
+  publishNotice: (id) => http.post(`/library/notifications/admin/notices/${id}/publish`),
+  deleteNotice: (id) => http.delete(`/library/notifications/admin/notices/${id}`)
 }
 
 export default notificationApi

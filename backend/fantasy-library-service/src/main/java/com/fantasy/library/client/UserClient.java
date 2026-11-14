@@ -21,9 +21,19 @@ public interface UserClient {
     @PostMapping("/profile/batch")
     Result<List<UserVO>> profilesBatch(@RequestBody List<Long> ids);
 
+    /** 内部接口：冻结用户（举报处置联动，SRS ADM-06）：days=0 永久 */
+    @PostMapping("/admin/internal/ban")
+    Result<Void> internalBan(@RequestParam("userId") Long userId,
+                             @RequestParam("days") int days,
+                             @RequestParam("reason") String reason);
+
     /** 内部接口：全量用户ID列表（公告投放目标，X-Internal-Key 校验） */
     @GetMapping("/admin/internal/user-ids")
     Result<List<Long>> adminUserIds();
+
+    /** 内部接口：按角色取用户ID（ADM-04 定向推送：USER/ARTIST） */
+    @GetMapping("/admin/internal/user-ids")
+    Result<List<Long>> userIdsByRole(@RequestParam("role") String role);
 
     /** 查询用户 VIP 权益状态（下载有效期等权益判定用）：{ vip: true/false, vipType } */
     @GetMapping("/vip/internal/status")

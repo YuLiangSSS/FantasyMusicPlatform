@@ -69,6 +69,8 @@ public class ReportServiceImpl implements ReportService {
     private final NotificationMapper notificationMapper;
     private final MusicGateway musicGateway;
     private final UserGateway userGateway;
+    private final com.fantasy.library.client.MusicClient musicClient;
+    private final com.fantasy.library.client.UserClient userClient;
 
     private static Map<String, String> reasonTextMap() {
         Map<String, String> map = new LinkedHashMap<>();
@@ -172,14 +174,53 @@ public class ReportServiceImpl implements ReportService {
         update.setHandlerId(adminId);
         update.setHandleNote(StringUtils.hasText(request.getNote()) ? request.getNote().trim() : null);
         update.setHandleTime(LocalDateTime.now());
+        String punish = normalizePunish(request.getPunishType());
+        if (STATUS_ACCEPTED.equals(status) && !"NONE".equals(punish)) {
+            applyPunish(report, punish, request);
+        }
         reportMapper.updateById(update);
 
         notifyReporter(reportMapper.selectById(report.getId()), adminId);
         userGateway.recordAudit("HANDLE_REPORT", "REPORT", report.getId(),
                 (STATUS_ACCEPTED.equals(status) ? "受理" : "驳回") + "举报：" + report.getTargetType()
-                        + " " + report.getTargetId());
-        log.info("[举报] 管理员 {} 处理工单 {} -> {}", adminId, report.getId(), status);
+                        + " " + report.getTargetId()
+                        + ("NONE".equals(punish) ? "" : "，处置：" + punish));
+        log.info("[举报] 管理员 {} 处理工单 {} -> {}，处置={}", adminId, report.getId(), status, punish);
         return toVO(reportMapper.selectById(report.getId()));
+    }
+
+    /** 处置动作：NONE / FREEZE_USER / FREEZE_SONG */
+    private String normalizePunish(String raw) {
+        String value = StringUtils.hasText(raw) ? raw.trim().toUpperCase(Locale.ROOT) : "NONE";
+        if (!"NONE".equals(value) && !"FREEZE_USER".equals(value) && !"FREEZE_SONG".equals(value)) {
+            throw new BizException("处置动作只能是 NONE / FREEZE_USER / FREEZE_SONG");
+        }
+        return value;
+    }
+
+    /** 执行举报处置（联动用户冻结 / 歌曲冻结，SRS ADM-06） */
+    private void applyPunish(Report report, String punish, ReportHandleRequest request) {
+        String reason = StringUtils.hasText(request.getNote())
+                ? request.getNote().trim() : "举报处置：违规内容";
+        try {
+            if ("FREEZE_USER".equals(punish)) {
+                if (report.getTargetUserId() == null) {
+                    throw new BizException("该举报未关联被举报用户，无法冻结账号");
+                }
+                int days = request.getPunishDays() == null ? 7 : request.getPunishDays();
+                userClient.internalBan(report.getTargetUserId(), days, reason);
+            } else if ("FREEZE_SONG".equals(punish)) {
+                if (!TYPE_SONG.equals(report.getTargetType())) {
+                    throw new BizException("只有歌曲举报可以冻结歌曲");
+                }
+                musicClient.freezeSong(report.getTargetId(), reason);
+            }
+        } catch (BizException e) {
+            throw e;
+        } catch (Exception e) {
+            log.error("[举报处置] 执行失败 reportId={} punish={}：{}", report.getId(), punish, e.getMessage());
+            throw new BizException("处置执行失败，请稍后重试");
+        }
     }
 
     // ---------------------------------------------------------------- 私有方法

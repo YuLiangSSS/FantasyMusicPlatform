@@ -27,6 +27,8 @@ const pendingCount = ref(0)
 const handleOpen = ref(false)
 const handleTarget = ref(null)
 const handleNote = ref('')
+const handlePunish = ref('NONE')
+const handlePunishDays = ref(7)
 const handling = ref(false)
 const handleError = ref('')
 
@@ -79,6 +81,8 @@ function nextPage() {
 function openHandle(record) {
   handleTarget.value = record
   handleNote.value = ''
+  handlePunish.value = 'NONE'
+  handlePunishDays.value = 7
   handleError.value = ''
   handleOpen.value = true
 }
@@ -88,8 +92,15 @@ async function submitHandle(action) {
   handling.value = true
   handleError.value = ''
   try {
-    await reportApi.handle(handleTarget.value.id, { action, note: handleNote.value.trim() || null })
-    toast.success(action === 'ACCEPT' ? '举报已受理，已通知举报人' : '举报已驳回，已通知举报人')
+    await reportApi.handle(handleTarget.value.id, {
+      action,
+      note: handleNote.value.trim() || null,
+      punishType: handlePunish.value,
+      punishDays: Number(handlePunishDays.value) || 0
+    })
+    const punishText = handlePunish.value === 'FREEZE_USER'
+      ? '，已冻结被举报用户' : handlePunish.value === 'FREEZE_SONG' ? '，已冻结被举报歌曲' : ''
+    toast.success(action === 'ACCEPT' ? '举报已受理，已通知举报人' + punishText : '举报已驳回，已通知举报人')
     handleOpen.value = false
     handleTarget.value = null
     await Promise.all([load(), loadPendingCount()])
@@ -209,6 +220,18 @@ onMounted(() => {
         <p class="detail-box">{{ handleTarget.detail || '举报人未填写补充说明' }}</p>
         <p class="label">处理备注（会展示给举报人）</p>
         <textarea v-model="handleNote" class="input note" rows="3" maxlength="500" placeholder="例如：已下架该内容 / 经核实内容合规，无需处理" />
+        <p class="label">处置动作（受理时生效）</p>
+        <select v-model="handlePunish" class="input punish-select">
+          <option value="NONE">仅记录结果</option>
+          <option v-if="handleTarget.targetType === 'USER' || handleTarget.targetType === 'COMMENT'" value="FREEZE_USER">
+            冻结被举报用户
+          </option>
+          <option v-if="handleTarget.targetType === 'SONG'" value="FREEZE_SONG">冻结被举报歌曲</option>
+        </select>
+        <label v-if="handlePunish === 'FREEZE_USER'" class="punish-days">
+          <span>冻结天数（0=永久）</span>
+          <input v-model="handlePunishDays" class="input" type="number" min="0" step="1" />
+        </label>
         <p v-if="handleError" class="error">{{ handleError }}</p>
       </div>
       <template #footer>
@@ -447,6 +470,22 @@ onMounted(() => {
 .note {
   resize: vertical;
   min-height: 76px;
+}
+
+.punish-select {
+  width: 100%;
+}
+
+.punish-days {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12.5px;
+  color: var(--text-dim);
+}
+
+.punish-days .input {
+  width: 110px;
 }
 
 .error {

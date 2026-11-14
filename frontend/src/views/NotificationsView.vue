@@ -36,7 +36,19 @@ const deleting = ref(false)
 const isAdmin = computed(() => userStore.user?.role === 'ADMIN')
 const showPublisher = ref(false)
 const publishing = ref(false)
-const publishForm = reactive({ title: '', content: '', expireDays: 7 })
+const publishForm = reactive({
+  title: '',
+  content: '',
+  expireDays: 7,
+  noticeType: 'system',
+  targetGroup: 'ALL',
+  targetUserIds: ''
+})
+/* 管理员公告管理（SRS ADM-04） */
+const editingNoticeId = ref(null)
+const adminNotices = ref([])
+const noticesLoading = ref(false)
+const groupText = { ALL: '全体用户', USER: '普通用户', CREATOR: '音乐创作者', SPECIFIED: '指定用户' }
 
 const hasMore = computed(() => pager.page < pager.pages)
 
@@ -151,34 +163,119 @@ async function markAllRead() {
   }
 }
 
-async function publishAnnouncement() {
+function resetPublishForm() {
+  editingNoticeId.value = null
+  Object.assign(publishForm, {
+    title: '', content: '', expireDays: 7, noticeType: 'system', targetGroup: 'ALL', targetUserIds: ''
+  })
+}
+
+async function loadAdminNotices() {
+  if (!isAdmin.value) return
+  noticesLoading.value = true
+  try {
+    const data = await notificationApi.adminNotices({ status: 'DRAFT', page: 1, size: 50 })
+    adminNotices.value = data?.records || []
+  } catch {
+    adminNotices.value = []
+  } finally {
+    noticesLoading.value = false
+  }
+}
+
+function noticePayload() {
+  const targetUserIds = String(publishForm.targetUserIds || '')
+    .split(/[\s,，]+/)
+    .map((s) => Number(s))
+    .filter((n) => Number.isFinite(n) && n > 0)
+  return {
+    title: publishForm.title.trim(),
+    content: publishForm.content.trim(),
+    noticeType: publishForm.noticeType,
+    targetGroup: publishForm.targetGroup,
+    targetUserIds,
+    expireDays: Number(publishForm.expireDays) || 0
+  }
+}
+
+/** 保存草稿 / 直接发布 */
+async function saveNotice(publishNow) {
   if (!publishForm.title.trim() || !publishForm.content.trim()) {
     toast.error('请填写公告标题和内容')
     return
   }
+  if (publishForm.targetGroup === 'SPECIFIED' && !noticePayload().targetUserIds.length) {
+    toast.error('请填写至少一个指定用户 ID')
+    return
+  }
   publishing.value = true
   try {
-    const data = await notificationApi.publishAnnouncement({
-      title: publishForm.title.trim(),
-      content: publishForm.content.trim(),
-      expireDays: Number(publishForm.expireDays) || 0
-    })
-    toast.success(`公告已发布，送达 ${data?.delivered ?? 0} 位用户`)
-    publishForm.title = ''
-    publishForm.content = ''
-    showPublisher.value = false
-    activeTab.value = 'system'
-    await Promise.all([notificationStore.refresh(), loadPage(1)])
+    const payload = noticePayload()
+    let noticeId = editingNoticeId.value
+    if (noticeId) {
+      await notificationApi.updateNotice(noticeId, payload)
+    } else {
+      const created = await notificationApi.createNotice(payload)
+      noticeId = created?.id
+    }
+    if (publishNow) {
+      const data = await notificationApi.publishNotice(noticeId)
+      toast.success(`公告已发布，送达 ${data?.delivered ?? 0} 位用户`)
+      activeTab.value = 'system'
+      await Promise.all([notificationStore.refresh(), loadPage(1)])
+    } else {
+      toast.success('公告草稿已保存')
+    }
+    resetPublishForm()
+    if (publishNow) showPublisher.value = false
+    await loadAdminNotices()
   } catch (e) {
-    toast.error(e?.message || '公告发布失败')
+    toast.error(e?.message || '公告操作失败')
   } finally {
     publishing.value = false
+  }
+}
+
+function editNotice(notice) {
+  editingNoticeId.value = notice.id
+  Object.assign(publishForm, {
+    title: notice.title || '',
+    content: notice.content || '',
+    expireDays: notice.expireDays ?? 0,
+    noticeType: notice.noticeType || 'system',
+    targetGroup: notice.targetGroup || 'ALL',
+    targetUserIds: notice.targetUserIds || ''
+  })
+  showPublisher.value = true
+}
+
+async function publishDraft(notice) {
+  publishing.value = true
+  try {
+    const data = await notificationApi.publishNotice(notice.id)
+    toast.success(`公告已发布，送达 ${data?.delivered ?? 0} 位用户`)
+    await Promise.all([loadAdminNotices(), loadPage(1), notificationStore.refresh()])
+  } catch (e) {
+    toast.error(e?.message || '发布失败')
+  } finally {
+    publishing.value = false
+  }
+}
+
+async function deleteDraft(notice) {
+  try {
+    await notificationApi.deleteNotice(notice.id)
+    toast.success('草稿已删除')
+    await loadAdminNotices()
+  } catch (e) {
+    toast.error(e?.message || '删除失败')
   }
 }
 
 onMounted(() => {
   loadPage(1)
   notificationStore.refresh()
+  loadAdminNotices()
 })
 </script>
 
@@ -212,16 +309,35 @@ onMounted(() => {
 
       <transition name="fade-up">
         <section v-if="showPublisher && isAdmin" class="publisher glass">
-          <h2 class="publisher-title">发布平台公告</h2>
-          <input v-model="publishForm.title" class="input" maxlength="100" placeholder="公告标题（最多 100 字）" />
+          <h2 class="publisher-title">{{ editingNoticeId ? '编辑公告草稿' : '发布平台公告' }}</h2>
+          <input v-model="publishForm.title" class="input" maxlength="64" placeholder="公告标题（2~64 字）" />
           <textarea
             v-model="publishForm.content"
             class="input publisher-content"
-            maxlength="500"
+            maxlength="2000"
             rows="4"
-            placeholder="公告内容（最多 500 字）"
+            placeholder="公告内容（最多 2000 字）"
           />
-          <div class="publisher-foot">
+          <div class="publisher-row">
+            <label class="publisher-expire">
+              类型
+              <select v-model="publishForm.noticeType" class="input expire-select">
+                <option value="system">公告</option>
+                <option value="activity">活动</option>
+                <option value="audit">审核</option>
+                <option value="vip">会员</option>
+                <option value="interact">互动</option>
+              </select>
+            </label>
+            <label class="publisher-expire">
+              推送对象
+              <select v-model="publishForm.targetGroup" class="input expire-select">
+                <option value="ALL">全体用户</option>
+                <option value="USER">普通用户</option>
+                <option value="CREATOR">音乐创作者</option>
+                <option value="SPECIFIED">指定用户</option>
+              </select>
+            </label>
             <label class="publisher-expire">
               有效期
               <select v-model.number="publishForm.expireDays" class="input expire-select">
@@ -232,9 +348,37 @@ onMounted(() => {
                 <option :value="30">30 天</option>
               </select>
             </label>
-            <button class="btn btn-primary btn-sm" :disabled="publishing" @click="publishAnnouncement">
-              {{ publishing ? '发布中…' : '发布' }}
-            </button>
+          </div>
+          <input
+            v-if="publishForm.targetGroup === 'SPECIFIED'"
+            v-model="publishForm.targetUserIds"
+            class="input"
+            placeholder="指定用户 ID，用逗号分隔（最多 500 人）"
+          />
+          <div class="publisher-foot">
+            <span class="publish-hint">草稿可再次编辑；发布后不可修改</span>
+            <div class="publish-actions">
+              <button class="btn btn-ghost btn-sm" @click="resetPublishForm(); showPublisher = false">取消</button>
+              <button class="btn btn-ghost btn-sm" :disabled="publishing" @click="saveNotice(false)">存草稿</button>
+              <button class="btn btn-primary btn-sm" :disabled="publishing" @click="saveNotice(true)">
+                {{ publishing ? '处理中…' : '发布' }}
+              </button>
+            </div>
+          </div>
+
+          <div v-if="adminNotices.length" class="draft-list">
+            <p class="draft-title">公告草稿（{{ adminNotices.length }}）</p>
+            <div v-for="notice in adminNotices" :key="notice.id" class="draft-item">
+              <div class="draft-main">
+                <strong>{{ notice.title }}</strong>
+                <span class="draft-meta">{{ groupText[notice.targetGroup] || notice.targetGroup }} · {{ notice.content }}</span>
+              </div>
+              <div class="draft-ops">
+                <button class="btn btn-ghost btn-xs" @click="editNotice(notice)">编辑</button>
+                <button class="btn btn-primary btn-xs" :disabled="publishing" @click="publishDraft(notice)">发布</button>
+                <button class="btn btn-ghost btn-xs danger" @click="deleteDraft(notice)">删除</button>
+              </div>
+            </div>
           </div>
         </section>
       </transition>
@@ -420,6 +564,69 @@ onMounted(() => {
 .expire-select {
   width: auto;
   padding: 6px 10px;
+}
+
+.publisher-row {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+
+.publish-hint {
+  font-size: 12px;
+  color: var(--text-faint);
+}
+
+.publish-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.draft-list {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.draft-title {
+  font-size: 12.5px;
+  color: var(--text-dim);
+}
+
+.draft-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--line);
+}
+
+.draft-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12.5px;
+}
+
+.draft-meta {
+  color: var(--text-faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.draft-ops {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
 }
 
 /* 分类 Tab */

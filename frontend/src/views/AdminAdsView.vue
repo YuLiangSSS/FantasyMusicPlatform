@@ -7,6 +7,7 @@ import AdminNav from '@/components/AdminNav.vue'
 import BaseModal from '@/components/BaseModal.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import { formatCount } from '@/utils/format'
 
 const toast = useToastStore()
 
@@ -24,9 +25,17 @@ const form = reactive({
   linkUrl: '',
   durationSeconds: 15,
   weight: 1,
-  status: 'ENABLED'
+  status: 'ENABLED',
+  adType: 'REWARD',
+  budgetCoin: 0,
+  startTime: '',
+  endTime: ''
 })
 const formError = ref('')
+
+const typeText = { REWARD: '激励视频', BANNER: 'Banner', SPLASH: '开屏' }
+/** LocalDateTime -> datetime-local 输入值 */
+const toLocalInput = (value) => (value ? String(value).slice(0, 16) : '')
 
 const removeTarget = ref(null)
 const removing = ref(false)
@@ -56,7 +65,11 @@ function openCreate() {
     linkUrl: '',
     durationSeconds: 15,
     weight: 1,
-    status: 'ENABLED'
+    status: 'ENABLED',
+    adType: 'REWARD',
+    budgetCoin: 0,
+    startTime: '',
+    endTime: ''
   })
   formError.value = ''
 }
@@ -72,7 +85,11 @@ function openEdit(row) {
     linkUrl: row.linkUrl || '',
     durationSeconds: row.durationSeconds ?? 15,
     weight: row.weight ?? 1,
-    status: row.status || 'ENABLED'
+    status: row.status || 'ENABLED',
+    adType: row.adType || 'REWARD',
+    budgetCoin: row.budgetCoin ?? 0,
+    startTime: toLocalInput(row.startTime),
+    endTime: toLocalInput(row.endTime)
   })
   formError.value = ''
 }
@@ -81,6 +98,10 @@ async function save() {
   formError.value = ''
   if (!form.title.trim()) {
     formError.value = '请填写广告标题'
+    return
+  }
+  if (form.endTime && form.startTime && form.endTime < form.startTime) {
+    formError.value = '投放结束时间不能早于开始时间'
     return
   }
   form.saving = true
@@ -92,7 +113,11 @@ async function save() {
       linkUrl: form.linkUrl.trim() || null,
       durationSeconds: Number(form.durationSeconds) || 15,
       weight: Number(form.weight) || 1,
-      status: form.status
+      status: form.status,
+      adType: form.adType,
+      budgetCoin: Number(form.budgetCoin) || 0,
+      startTime: form.startTime || null,
+      endTime: form.endTime || null
     }
     if (form.id) await adminAdApi.update(form.id, payload)
     else await adminAdApi.create(payload)
@@ -175,6 +200,9 @@ onMounted(load)
               <th class="sm-hide">广告主</th>
               <th class="num">时长</th>
               <th class="num sm-hide">权重</th>
+              <th class="sm-hide">类型</th>
+              <th class="num sm-hide">预算 / 观看</th>
+              <th class="sm-hide">投放期</th>
               <th>状态</th>
               <th class="ops">操作</th>
             </tr>
@@ -192,6 +220,12 @@ onMounted(load)
               <td class="sm-hide">{{ row.advertiser || '—' }}</td>
               <td class="num">{{ row.durationSeconds }}s</td>
               <td class="num sm-hide">{{ row.weight }}</td>
+              <td class="sm-hide">{{ typeText[row.adType] || '激励视频' }}</td>
+              <td class="num sm-hide">{{ row.budgetCoin ? formatCount(row.budgetCoin) : '不限' }} / {{ formatCount(row.viewCount || 0) }}</td>
+              <td class="sm-hide period-cell">
+                <span v-if="row.startTime || row.endTime">{{ toLocalInput(row.startTime) || '不限' }} ~ {{ toLocalInput(row.endTime) || '不限' }}</span>
+                <span v-else>不限</span>
+              </td>
               <td>
                 <span class="status" :class="{ muted: row.status === 'DISABLED' }">{{ statusText(row.status) }}</span>
               </td>
@@ -241,6 +275,26 @@ onMounted(load)
         <label class="field">
           <span class="field-label">权重（越大越容易被选中）</span>
           <input v-model="form.weight" class="input" type="number" min="1" step="1" />
+        </label>
+        <label class="field">
+          <span class="field-label">广告类型</span>
+          <select v-model="form.adType" class="input">
+            <option value="REWARD">激励视频</option>
+            <option value="BANNER">Banner</option>
+            <option value="SPLASH">开屏</option>
+          </select>
+        </label>
+        <label class="field">
+          <span class="field-label">投放预算（星币，0=不限）</span>
+          <input v-model="form.budgetCoin" class="input" type="number" min="0" step="100" />
+        </label>
+        <label class="field">
+          <span class="field-label">投放开始时间</span>
+          <input v-model="form.startTime" class="input" type="datetime-local" />
+        </label>
+        <label class="field">
+          <span class="field-label">投放结束时间</span>
+          <input v-model="form.endTime" class="input" type="datetime-local" />
         </label>
         <label class="field">
           <span class="field-label">状态</span>

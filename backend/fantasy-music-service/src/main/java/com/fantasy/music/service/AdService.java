@@ -51,10 +51,19 @@ public class AdService {
 
     // ---------------------------------------------------------------- 用户侧
 
-    /** 随机取一条启用中的广告（播放页展示用） */
+    /** 随机取一条启用中的广告（播放页展示用；过滤投放时间与预算） */
     public Map<String, Object> nextAd() {
+        LocalDateTime now = LocalDateTime.now();
         List<AdMaterial> ads = adMapper.selectList(new LambdaQueryWrapper<AdMaterial>()
                 .eq(AdMaterial::getStatus, "ENABLED"));
+        // 投放时间窗口过滤（为空表示不限）
+        ads = ads.stream()
+                .filter(ad -> ad.getStartTime() == null || !ad.getStartTime().isAfter(now))
+                .filter(ad -> ad.getEndTime() == null || !ad.getEndTime().isBefore(now))
+                // 预算耗尽停投：预算按每次观看 1 星币计，0 表示不限
+                .filter(ad -> ad.getBudgetCoin() == null || ad.getBudgetCoin() <= 0
+                        || viewCount(ad.getId()) < ad.getBudgetCoin())
+                .toList();
         if (ads.isEmpty()) {
             return null;
         }
@@ -159,7 +168,15 @@ public class AdService {
                         StringUtils.hasText(status) ? status.trim().toUpperCase(Locale.ROOT) : null)
                 .orderByDesc(AdMaterial::getId);
         Page<AdMaterial> p = adMapper.selectPage(new Page<>(Math.max(page, 1), Math.min(Math.max(size, 1), 50)), wrapper);
+        p.getRecords().forEach(ad -> ad.setViewCount(viewCount(ad.getId())));
         return PageResult.of(p.getRecords(), p.getTotal(), p.getCurrent(), p.getSize());
+    }
+
+    /** 某条广告累计观看次数（投放预算消耗口径） */
+    public long viewCount(Long adId) {
+        Long count = viewMapper.selectCount(new LambdaQueryWrapper<AdViewRecord>()
+                .eq(AdViewRecord::getAdId, adId));
+        return count == null ? 0 : count;
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -216,6 +233,19 @@ public class AdService {
         }
         ad.setStatus(status);
         ad.setWeight(request.getWeight() == null ? 1 : Math.max(1, request.getWeight()));
+        String type = StringUtils.hasText(request.getAdType())
+                ? request.getAdType().trim().toUpperCase(Locale.ROOT) : "REWARD";
+        if (!"REWARD".equals(type) && !"BANNER".equals(type) && !"SPLASH".equals(type)) {
+            throw new BizException("广告类型只能是 REWARD / BANNER / SPLASH");
+        }
+        ad.setAdType(type);
+        ad.setBudgetCoin(request.getBudgetCoin() == null ? 0L : Math.max(0L, request.getBudgetCoin()));
+        if (request.getStartTime() != null && request.getEndTime() != null
+                && request.getEndTime().isBefore(request.getStartTime())) {
+            throw new BizException("投放结束时间不能早于开始时间");
+        }
+        ad.setStartTime(request.getStartTime());
+        ad.setEndTime(request.getEndTime());
     }
 
     private AdMaterial requireAd(Long id) {

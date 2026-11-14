@@ -4,6 +4,8 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 
+import java.time.LocalDateTime;
+
 /** 广告素材新增 / 编辑（后台，SRS ADM-05） */
 @Data
 public class AdSaveRequest {
@@ -29,4 +31,14 @@ public class AdSaveRequest {
     private String status;
 
     private Integer weight;
+
+    /** 广告类型：REWARD / BANNER / SPLASH */
+    private String adType;
+
+    /** 投放预算（星币，按每次观看 1 星币计；0 表示不限） */
+    private Long budgetCoin;
+
+    /** 投放起止时间 */
+    private LocalDateTime startTime;
+    private LocalDateTime endTime;
 }
