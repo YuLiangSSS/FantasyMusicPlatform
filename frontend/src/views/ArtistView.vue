@@ -299,7 +299,7 @@ onMounted(load)
           <div class="section-head">
             <div>
               <h2 class="section-title">动态</h2>
-              <p class="section-sub">歌手发布的最新图文</p>
+              <p class="section-sub">歌手发布的最新图文 / 视频</p>
             </div>
           </div>
           <div class="moment-list">
@@ -309,7 +309,14 @@ onMounted(load)
                 <span class="faint">{{ (item.createTime || '').replace('T', ' ').slice(0, 16) }}</span>
               </header>
               <p class="moment-content">{{ item.content }}</p>
-              <div v-if="momentImages(item).length" class="moment-images">
+              <video
+                v-if="item.mediaType === 'VIDEO' && item.videoUrl"
+                :src="item.videoUrl"
+                class="moment-video"
+                controls
+                preload="metadata"
+              />
+              <div v-else-if="momentImages(item).length" class="moment-images">
                 <img v-for="(src, i) in momentImages(item)" :key="i" :src="src" :alt="`动态图片 ${i + 1}`" loading="lazy" />
               </div>
               <button v-if="item.songId" class="moment-song" @click="playLinkedSong(item)">
@@ -406,6 +413,15 @@ onMounted(load)
   line-height: 1.75;
   color: var(--text-dim);
   white-space: pre-wrap;
+}
+
+.moment-video {
+  width: 100%;
+  max-width: 520px;
+  max-height: 420px;
+  border-radius: 12px;
+  background: #000;
+  border: 1px solid var(--line);
 }
 
 .moment-images {

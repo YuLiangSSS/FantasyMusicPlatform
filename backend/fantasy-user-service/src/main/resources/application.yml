@@ -41,9 +41,9 @@ spring:
       timeout: 3s
   servlet:
     multipart:
-      # 图片（头像/封面）≤5MB；发布新歌支持上传常见音频格式，单文件上限 100MB
-      max-file-size: 100MB
-      max-request-size: 110MB
+      # 图片（头像/封面）≤5MB；音频单文件上限 100MB；动态视频上限 200MB
+      max-file-size: 200MB
+      max-request-size: 210MB
   jackson:
     date-format: yyyy-MM-dd HH:mm:ss
     time-zone: Asia/Shanghai

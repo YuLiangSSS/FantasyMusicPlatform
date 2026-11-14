@@ -56,6 +56,22 @@ public class MomentService {
         if (images.size() > MAX_IMAGES) {
             throw new BizException("最多上传 " + MAX_IMAGES + " 张图片");
         }
+        String mediaType = StringUtils.hasText(request.getMediaType())
+                ? request.getMediaType().trim().toUpperCase(java.util.Locale.ROOT) : "IMAGE";
+        if (!"IMAGE".equals(mediaType) && !"VIDEO".equals(mediaType)) {
+            throw new BizException("动态类型只能是图文（IMAGE）或视频（VIDEO）");
+        }
+        String videoUrl = StringUtils.hasText(request.getVideoUrl()) ? request.getVideoUrl().trim() : null;
+        if ("VIDEO".equals(mediaType)) {
+            if (!StringUtils.hasText(videoUrl)) {
+                throw new BizException("发布视频动态请先上传视频文件");
+            }
+            if (videoUrl.length() > 500) {
+                throw new BizException("视频地址过长");
+            }
+        } else {
+            videoUrl = null;
+        }
 
         checkSensitive(userId, content);
 
@@ -77,6 +93,8 @@ public class MomentService {
         moment.setSingerName(singer.getName());
         moment.setContent(content);
         moment.setImages(images.isEmpty() ? null : String.join(",", images));
+        moment.setMediaType(mediaType);
+        moment.setVideoUrl(videoUrl);
         moment.setSongId(request.getSongId());
         moment.setSongTitle(songTitle);
         moment.setStatus(STATUS_PUBLISHED);

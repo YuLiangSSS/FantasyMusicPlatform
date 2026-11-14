@@ -32,5 +32,13 @@ export const creatorApi = {
     return http.post('/user/uploads/audio', form, {
       headers: { 'Content-Type': 'multipart/form-data' }
     })
+  },
+  /** 上传动态视频（MP4 / WebM / MOV / M4V / OGV，≤ 200MB），返回 { url } */
+  uploadVideo: (file) => {
+    const form = new FormData()
+    form.append('file', file)
+    return http.post('/user/uploads/video', form, {
+      headers: { 'Content-Type': 'multipart/form-data' }
+    })
   }
 }

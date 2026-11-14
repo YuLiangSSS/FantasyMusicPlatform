@@ -28,11 +28,17 @@ public class Moment {
     /** 歌手名快照（列表直接展示，避免逐条回查） */
     private String singerName;
 
-    /** 正文：1~1000 字 */
+    /** 正文：1~500 字 */
     private String content;
 
     /** 图片地址，逗号分隔，最多 9 张 */
     private String images;
+
+    /** 媒体类型：IMAGE 图文 / VIDEO 视频（SRS CRE-05） */
+    private String mediaType;
+
+    /** 视频地址（mediaType=VIDEO 时必填） */
+    private String videoUrl;
 
     /** 关联歌曲（可选） */
     private Long songId;

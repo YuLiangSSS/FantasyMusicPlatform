@@ -304,7 +304,17 @@ const canWithdraw = computed(() => (incomeSummary.value?.withdrawable || 0) >= m
 const moments = ref([])
 const promotions = ref([])
 
-const momentForm = reactive({ open: false, saving: false, content: '', imagesText: '', songId: '', error: '' })
+const momentForm = reactive({
+  open: false,
+  saving: false,
+  content: '',
+  mediaType: 'IMAGE',
+  imagesText: '',
+  videoUrl: '',
+  uploadingVideo: false,
+  songId: '',
+  error: ''
+})
 const promoForm = reactive({ open: false, saving: false, title: '', songId: '', budgetCoin: 500, startDate: '', endDate: '', note: '', error: '' })
 
 /** 推广投放默认日期：今天 ~ 7 天后 */
@@ -339,7 +349,38 @@ function promotionStatusText(status) {
 }
 
 function openMoment() {
-  Object.assign(momentForm, { open: true, saving: false, content: '', imagesText: '', songId: '', error: '' })
+  Object.assign(momentForm, {
+    open: true,
+    saving: false,
+    content: '',
+    mediaType: 'IMAGE',
+    imagesText: '',
+    videoUrl: '',
+    uploadingVideo: false,
+    songId: '',
+    error: ''
+  })
+}
+
+async function pickMomentVideo(event) {
+  const file = event.target.files?.[0]
+  if (!file) return
+  if (file.size > 200 * 1024 * 1024) {
+    momentForm.error = '视频文件不能超过 200MB'
+    return
+  }
+  momentForm.uploadingVideo = true
+  momentForm.error = ''
+  try {
+    const data = await creatorApi.uploadVideo(file)
+    momentForm.videoUrl = data?.url || ''
+    toast.success('视频已上传')
+  } catch (e) {
+    momentForm.error = e.message || '视频上传失败'
+  } finally {
+    momentForm.uploadingVideo = false
+    event.target.value = ''
+  }
 }
 
 async function publishMoment() {
@@ -357,11 +398,17 @@ async function publishMoment() {
     momentForm.error = '最多 9 张图片'
     return
   }
+  if (momentForm.mediaType === 'VIDEO' && !momentForm.videoUrl) {
+    momentForm.error = '请先上传视频文件'
+    return
+  }
   momentForm.saving = true
   try {
     await momentApi.publish({
       content: momentForm.content.trim(),
       images,
+      mediaType: momentForm.mediaType,
+      videoUrl: momentForm.mediaType === 'VIDEO' ? momentForm.videoUrl : null,
       songId: momentForm.songId || null
     })
     toast.success('动态已发布，已同步到你的歌手主页')
@@ -1157,10 +1204,18 @@ onMounted(load)
           <article v-for="item in moments" :key="item.id" class="moment-item">
             <div class="moment-main">
               <p class="moment-content">{{ item.content }}</p>
-              <div v-if="momentImages(item).length" class="moment-images">
+              <video
+                v-if="item.mediaType === 'VIDEO' && item.videoUrl"
+                :src="item.videoUrl"
+                class="moment-video"
+                controls
+                preload="metadata"
+              />
+              <div v-else-if="momentImages(item).length" class="moment-images">
                 <img v-for="(src, i) in momentImages(item)" :key="i" :src="src" :alt="`动态图片 ${i + 1}`" />
               </div>
               <p class="faint moment-meta">
+                <span v-if="item.mediaType === 'VIDEO'" class="moment-tag">视频</span>
                 {{ (item.createTime || '').replace('T', ' ').slice(0, 16) }}
                 <span v-if="item.songTitle"> · 关联《{{ item.songTitle }}》</span>
               </p>
@@ -1452,8 +1507,40 @@ onMounted(load)
           <span class="level-hint">{{ momentForm.content.length }} / 500</span>
         </div>
         <div class="field full">
+          <label class="field-label">动态类型</label>
+          <div class="media-switch">
+            <button
+              type="button"
+              class="media-option"
+              :class="{ active: momentForm.mediaType === 'IMAGE' }"
+              @click="momentForm.mediaType = 'IMAGE'"
+            >
+              图文
+            </button>
+            <button
+              type="button"
+              class="media-option"
+              :class="{ active: momentForm.mediaType === 'VIDEO' }"
+              @click="momentForm.mediaType = 'VIDEO'"
+            >
+              视频
+            </button>
+          </div>
+        </div>
+        <div v-if="momentForm.mediaType === 'IMAGE'" class="field full">
           <label class="field-label">图片地址（每行一张，最多 9 张）</label>
           <textarea v-model="momentForm.imagesText" class="input textarea" rows="3" placeholder="/covers/c01.svg" />
+        </div>
+        <div v-else class="field full">
+          <label class="field-label">视频文件（MP4 / WebM / MOV，≤ 200MB）</label>
+          <div class="video-upload">
+            <label class="btn btn-ghost btn-sm video-pick">
+              {{ momentForm.uploadingVideo ? '上传中…' : momentForm.videoUrl ? '重新选择视频' : '选择视频' }}
+              <input type="file" accept="video/mp4,video/webm,video/quicktime,video/x-m4v,video/ogg" hidden @change="pickMomentVideo" />
+            </label>
+            <span v-if="momentForm.videoUrl" class="faint video-name">已上传：{{ momentForm.videoUrl.split('/').pop() }}</span>
+          </div>
+          <video v-if="momentForm.videoUrl" :src="momentForm.videoUrl" class="moment-video preview" controls preload="metadata" />
         </div>
         <div class="field full">
           <label class="field-label">关联歌曲（选填）</label>
@@ -1628,6 +1715,67 @@ onMounted(load)
 
 .moment-meta {
   font-size: 11.5px;
+}
+
+.moment-video {
+  width: 100%;
+  max-width: 420px;
+  max-height: 360px;
+  border-radius: 12px;
+  background: #000;
+  border: 1px solid var(--line);
+}
+
+.moment-video.preview {
+  max-width: 100%;
+  margin-top: 8px;
+}
+
+.moment-tag {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 1px 7px;
+  border-radius: 99px;
+  font-size: 10.5px;
+  color: #a7f3d0;
+  background: rgba(16, 185, 129, 0.14);
+}
+
+.media-switch {
+  display: flex;
+  gap: 8px;
+}
+
+.media-option {
+  padding: 6px 16px;
+  border-radius: 99px;
+  font-size: 12.5px;
+  color: var(--text-dim);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--line);
+}
+
+.media-option.active {
+  color: #0a0c16;
+  font-weight: 700;
+  border-color: transparent;
+  background: var(--accent-gradient);
+}
+
+.video-upload {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.video-pick {
+  cursor: pointer;
+}
+
+.video-name {
+  font-size: 11.5px;
+  word-break: break-all;
 }
 
 /* 收益与提现（SRS SET-02 / SET-03） */

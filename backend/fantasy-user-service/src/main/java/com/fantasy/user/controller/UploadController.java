@@ -39,4 +39,11 @@ public class UploadController {
         String url = mediaUploadService.uploadAudio(UserContext.requireUserId(), file);
         return Result.success("音频上传成功", Map.of("url", url));
     }
+
+    /** 上传动态视频（SRS CRE-05）：MP4 / WebM / MOV / M4V / OGV，最大 200MB */
+    @PostMapping("/video")
+    public Result<Map<String, String>> uploadVideo(@RequestParam("file") MultipartFile file) {
+        String url = mediaUploadService.uploadVideo(UserContext.requireUserId(), file);
+        return Result.success("视频上传成功", Map.of("url", url));
+    }
 }

@@ -303,7 +303,7 @@ CREATE TABLE `rec_recommend_record` (
   KEY `idx_user_time` (`user_id`,`create_time`),
   KEY `idx_song_time` (`song_id`,`create_time`),
   KEY `idx_batch` (`batch_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=1251 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='推荐曝光/点击记录（SVC-10）';
+) ENGINE=InnoDB AUTO_INCREMENT=1259 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='推荐曝光/点击记录（SVC-10）';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -643,8 +643,10 @@ CREATE TABLE `t_moment` (
   `user_id` bigint unsigned NOT NULL COMMENT '发布人（歌手账号）',
   `singer_id` bigint unsigned NOT NULL COMMENT '所属歌手',
   `singer_name` varchar(80) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '歌手名快照',
-  `content` varchar(1000) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '正文（1~1000 字）',
+  `content` varchar(500) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '正文（1~500 字）',
   `images` varchar(2000) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '图片地址，逗号分隔，最多 9 张',
+  `media_type` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'IMAGE' COMMENT '媒体类型：IMAGE 图文 / VIDEO 视频',
+  `video_url` varchar(500) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '视频地址（媒体类型为 VIDEO 时必填）',
   `song_id` bigint unsigned DEFAULT NULL COMMENT '关联歌曲',
   `song_title` varchar(120) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '关联歌曲名快照',
   `status` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'PUBLISHED' COMMENT 'PUBLISHED/DELETED',
@@ -654,7 +656,7 @@ CREATE TABLE `t_moment` (
   KEY `idx_singer_time` (`singer_id`,`create_time`),
   KEY `idx_user_time` (`user_id`,`create_time`),
   KEY `idx_status_time` (`status`,`create_time`)
-) ENGINE=InnoDB AUTO_INCREMENT=26 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='歌手动态';
+) ENGINE=InnoDB AUTO_INCREMENT=28 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='歌手动态';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -969,7 +971,7 @@ CREATE TABLE `t_share_rule` (
   `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_rule_type` (`rule_type`)
-) ENGINE=InnoDB AUTO_INCREMENT=9 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='收益分成规则';
+) ENGINE=InnoDB AUTO_INCREMENT=13 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='收益分成规则';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -1397,4 +1399,4 @@ CREATE TABLE `t_withdraw_apply` (
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 
--- Dump completed on 2026-11-14  7:53:47
+-- Dump completed on 2026-11-14  7:57:40

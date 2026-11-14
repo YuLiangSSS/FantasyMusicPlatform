@@ -36,6 +36,9 @@ public class MediaUploadService {
     /** 单个音频/视频文件上限（无损格式如 WAV / FLAC 体积较大，留足空间） */
     private static final long MAX_AUDIO_SIZE = 100L * 1024 * 1024;
 
+    /** 动态视频上限 200MB（手机拍摄的短视频常见 50~150MB） */
+    private static final long MAX_VIDEO_SIZE = 200L * 1024 * 1024;
+
     /** 允许的图片用途：只用来决定落盘子目录，避免前端随意拼路径 */
     private static final Set<String> ALLOWED_KINDS = Set.of("avatar", "cover", "chat");
 
@@ -51,6 +54,9 @@ public class MediaUploadService {
     private static final Set<String> AUDIO_EXTRA_CONTENT_TYPES = Set.of(
             "video/mp4", "video/webm", "application/ogg", "application/ogg; codecs=opus",
             "application/octet-stream", "binary/octet-stream", "");
+
+    /** 动态视频允许的扩展名 */
+    private static final Set<String> VIDEO_EXTENSIONS = Set.of("mp4", "webm", "mov", "m4v", "ogv");
 
     @Value("${fantasy.upload.dir:./uploads}")
     private String uploadDir;
@@ -127,6 +133,37 @@ public class MediaUploadService {
         return url;
     }
 
+    /**
+     * 保存动态视频（SRS CRE-05），返回可直接写进动态的 videoUrl。
+     * 支持 MP4 / WebM / MOV / M4V / OGV，单个文件不超过 200MB。
+     */
+    public String uploadVideo(Long userId, MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            throw new BizException("请选择要上传的视频文件");
+        }
+        if (file.getSize() > MAX_VIDEO_SIZE) {
+            throw new BizException("视频文件不能超过 200MB");
+        }
+        String ext = videoExtension(file);
+        if (ext == null) {
+            throw new BizException("仅支持常见视频格式（MP4 / WebM / MOV / M4V / OGV）");
+        }
+
+        Path baseDir = Paths.get(uploadDir).toAbsolutePath().normalize();
+        Path targetDir = baseDir.resolve("creator").resolve("moment");
+        String filename = UUID.randomUUID().toString().replace("-", "") + "." + ext;
+        try {
+            Files.createDirectories(targetDir);
+            file.transferTo(targetDir.resolve(filename).toFile());
+        } catch (IOException e) {
+            log.error("[动态视频上传失败] userId={}", userId, e);
+            throw new BizException("视频保存失败，请稍后再试");
+        }
+        String url = urlPrefix + "/creator/moment/" + filename;
+        log.info("[动态视频上传] userId={} size={}KB url={}", userId, file.getSize() / 1024, url);
+        return url;
+    }
+
     private String allowedExtension(String contentType) {
         if (contentType == null) {
             return null;
@@ -159,6 +196,27 @@ public class MediaUploadService {
             return ext;
         }
         if (!AUDIO_EXTRA_CONTENT_TYPES.contains(normalized)) {
+            return null;
+        }
+        return ext;
+    }
+
+    /** 视频校验：扩展名 + Content-Type（部分浏览器给 application/octet-stream） */
+    private String videoExtension(MultipartFile file) {
+        String original = file.getOriginalFilename();
+        if (!StringUtils.hasText(original) || !original.contains(".")) {
+            return null;
+        }
+        String ext = original.substring(original.lastIndexOf('.') + 1).trim().toLowerCase(Locale.ROOT);
+        if (!VIDEO_EXTENSIONS.contains(ext)) {
+            return null;
+        }
+        String contentType = file.getContentType();
+        String normalized = contentType == null ? "" : contentType.trim().toLowerCase(Locale.ROOT);
+        if (normalized.startsWith("video/")) {
+            return ext;
+        }
+        if (!Set.of("application/octet-stream", "binary/octet-stream", "").contains(normalized)) {
             return null;
         }
         return ext;
