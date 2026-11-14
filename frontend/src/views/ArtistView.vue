@@ -15,20 +15,29 @@ import { useUserStore } from '@/stores/user'
 const route = useRoute()
 const userStore = useUserStore()
 
-/** 打赏歌手（SRS SET-01） */
+/** 打赏歌手（SRS SET-01：礼物目录 + 数量，歌手 50% 分成） */
 const tipOpen = ref(false)
-const tipPresets = [10, 50, 100, 520]
-const tipCoins = ref(50)
-const tipCustom = ref('')
+const gifts = ref([])
+const selectedGiftId = ref(null)
+const giftQty = ref(1)
 const tipRemark = ref('')
 const tipping = ref(false)
 const tipSummary = ref({ totalCoins: 0, count: 0 })
 
-const tipAmount = computed(() => {
-  const custom = Number(tipCustom.value)
-  if (custom > 0) return Math.floor(custom)
-  return tipCoins.value
-})
+const selectedGift = computed(() => gifts.value.find((g) => g.id === selectedGiftId.value) || null)
+const tipAmount = computed(() => (selectedGift.value ? selectedGift.value.priceCoin * giftQty.value : 0))
+
+async function loadGifts() {
+  if (gifts.value.length) return
+  try {
+    gifts.value = (await musicApi.gifts()) || []
+    if (!selectedGiftId.value && gifts.value.length) {
+      selectedGiftId.value = gifts.value[0].id
+    }
+  } catch {
+    gifts.value = []
+  }
+}
 
 async function loadTipSummary() {
   try {
@@ -38,31 +47,36 @@ async function loadTipSummary() {
   }
 }
 
-function openTip() {
+async function openTip() {
   if (!userStore.isLoggedIn) {
     toast.info('登录后即可打赏歌手')
     return
   }
-  tipCoins.value = 50
-  tipCustom.value = ''
+  await loadGifts()
+  giftQty.value = 1
   tipRemark.value = ''
   tipOpen.value = true
 }
 
 async function submitTip() {
   if (!artist.value) return
-  if (!tipAmount.value || tipAmount.value <= 0) {
-    toast.info('请选择或填写打赏金额')
+  if (!selectedGift.value) {
+    toast.info('请选择要赠送的礼物')
+    return
+  }
+  if (!giftQty.value || giftQty.value < 1 || giftQty.value > 99) {
+    toast.info('礼物数量只能是 1~99')
     return
   }
   tipping.value = true
   try {
     const data = await musicApi.tip({
       singerId: artist.value.id,
-      coins: tipAmount.value,
+      giftId: selectedGift.value.id,
+      quantity: Number(giftQty.value),
       remark: tipRemark.value.trim() || null
     })
-    toast.success(`打赏成功，感谢支持 ${artist.value.name}${data?.balance != null ? '，余额 ' + data.balance + ' 星币' : ''}`)
+    toast.success(`已赠送 ${selectedGift.value.name} ×${giftQty.value}，感谢支持 ${artist.value.name}${data?.balance != null ? '，余额 ' + data.balance + ' 星币' : ''}`)
     tipOpen.value = false
     await loadTipSummary()
   } catch (e) {
@@ -311,26 +325,29 @@ onMounted(load)
     <BaseModal
       v-model="tipOpen"
       :title="`打赏 ${artist?.name || ''}`"
-      subtitle="用星币支持喜欢的音乐人，打赏会全额计入歌手收益"
-      width="520px"
+      subtitle="选择礼物支持喜欢的音乐人（每份礼物按标价扣星币，歌手获得 50% 分成）"
+      width="560px"
     >
       <div class="tip-form">
-        <p class="tip-label">选择金额（星币）</p>
-        <div class="tip-presets">
+        <p class="tip-label">选择礼物</p>
+        <div v-if="gifts.length" class="gift-grid">
           <button
-            v-for="item in tipPresets"
-            :key="item"
+            v-for="gift in gifts"
+            :key="gift.id"
             type="button"
-            class="tip-chip"
-            :class="{ active: !tipCustom && tipCoins === item }"
-            @click="tipCoins = item; tipCustom = ''"
+            class="gift-item"
+            :class="{ active: selectedGiftId === gift.id }"
+            @click="selectedGiftId = gift.id"
           >
-            {{ item }}
+            <span class="gift-icon">{{ gift.icon || '🎁' }}</span>
+            <strong>{{ gift.name }}</strong>
+            <em>{{ gift.priceCoin }} 星币</em>
           </button>
         </div>
+        <p v-else class="tip-empty">礼物目录加载失败，请稍后重试</p>
         <label class="tip-custom">
-          <span class="tip-label">自定义金额</span>
-          <input v-model="tipCustom" class="input" type="number" min="1" step="1" placeholder="例如：88" />
+          <span class="tip-label">数量（1~99）</span>
+          <input v-model.number="giftQty" class="input gift-qty" type="number" min="1" max="99" step="1" />
         </label>
         <p class="tip-label">留言（选填）</p>
         <textarea
@@ -341,12 +358,13 @@ onMounted(load)
           placeholder="说点什么支持一下"
         />
         <p class="tip-total">
-          本次打赏 <strong>{{ tipAmount || 0 }}</strong> 星币
+          本次打赏 <strong>{{ tipAmount }}</strong> 星币
+          <span v-if="selectedGift" class="faint">（{{ selectedGift.name }} ×{{ giftQty }}）</span>
         </p>
       </div>
       <template #footer>
         <button class="btn btn-ghost btn-sm" @click="tipOpen = false">取消</button>
-        <button class="btn btn-primary btn-sm" :disabled="tipping" @click="submitTip">
+        <button class="btn btn-primary btn-sm" :disabled="tipping || !selectedGift" @click="submitTip">
           {{ tipping ? '打赏中…' : '确认打赏' }}
         </button>
       </template>
@@ -433,6 +451,60 @@ onMounted(load)
 .tip-label {
   font-size: 12.5px;
   color: var(--text-dim);
+}
+
+.gift-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 8px;
+}
+
+.gift-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 6px;
+  border-radius: 12px;
+  color: var(--text-dim);
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.03);
+  transition: border-color 0.2s, background 0.2s, transform 0.2s;
+}
+
+.gift-item:hover {
+  border-color: rgba(167, 139, 250, 0.4);
+  transform: translateY(-1px);
+}
+
+.gift-item.active {
+  color: var(--text);
+  border-color: rgba(167, 139, 250, 0.75);
+  background: rgba(167, 139, 250, 0.14);
+}
+
+.gift-icon {
+  font-size: 24px;
+  line-height: 1;
+}
+
+.gift-item strong {
+  font-size: 12.5px;
+}
+
+.gift-item em {
+  font-style: normal;
+  font-size: 11px;
+  color: var(--text-faint);
+}
+
+.gift-qty {
+  width: 120px;
+}
+
+.tip-empty {
+  font-size: 12.5px;
+  color: var(--text-faint);
 }
 
 .tip-presets {

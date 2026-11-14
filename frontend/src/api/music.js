@@ -24,6 +24,8 @@ export const musicApi = {
   /** 打赏歌手（SRS SET-01） */
   tip: (data) => http.post('/music/tips', data),
   tipSummary: (singerId) => http.get('/music/tips/summary', { params: { singerId } }),
+  /** 打赏礼物目录（SRS SET-01） */
+  gifts: () => http.get('/music/gifts'),
   /** 看广告免费听（SRS VIP-05） */
   nextAd: () => http.get('/music/ads/next'),
   unlockByAd: (data) => http.post('/music/ads/unlock', data),

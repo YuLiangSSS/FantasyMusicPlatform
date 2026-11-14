@@ -41,6 +41,7 @@ public class TipService {
     private final SingerInfoMapper singerMapper;
     private final UserClient userClient;
     private final IncomeService incomeService;
+    private final GiftService giftService;
 
     /** 打赏：返回 { tipId, singerId, coins, balance } */
     @Transactional(rollbackFor = Exception.class)
@@ -55,9 +56,25 @@ public class TipService {
         if (userId.equals(singer.getUserId())) {
             throw new BizException("不能给自己打赏");
         }
-        long coins = request.getCoins() == null ? 0 : request.getCoins();
+        // 礼物打赏（SRS SET-01）：按「礼物单价 × 数量」计算，单次上限 100000 星币
+        com.fantasy.music.entity.Gift gift = null;
+        int quantity = 1;
+        long coins;
+        if (request.getGiftId() != null) {
+            gift = giftService.requireEnabled(request.getGiftId());
+            quantity = request.getQuantity() == null ? 1 : request.getQuantity();
+            if (quantity < 1 || quantity > 99) {
+                throw new BizException("礼物数量只能是 1~99");
+            }
+            coins = gift.getPriceCoin() * quantity;
+        } else {
+            coins = request.getCoins() == null ? 0 : request.getCoins();
+        }
         if (coins <= 0) {
             throw new BizException("打赏金额必须大于 0");
+        }
+        if (coins > 100000) {
+            throw new BizException("单次打赏最多 100000 星币");
         }
 
         String tradeNo = "TIP" + LocalDateTime.now().format(TIME_FMT)
@@ -79,10 +96,17 @@ public class TipService {
         tip.setSingerId(singer.getId());
         tip.setSongId(request.getSongId());
         tip.setCoins(coins);
+        if (gift != null) {
+            tip.setGiftId(gift.getId());
+            tip.setGiftName(gift.getName());
+            tip.setQuantity(quantity);
+        } else {
+            tip.setQuantity(1);
+        }
         tip.setRemark(StringUtils.hasText(request.getRemark()) ? request.getRemark().trim() : null);
         tip.setTradeNo(tradeNo);
         tipMapper.insert(tip);
-        // 打赏全额计入歌手收益账单（待结算），结算后才可提现
+        // 打赏收入按 50% 分成计入歌手收益账单（SRS SET-03），结算后才可提现
         incomeService.recordTip(singer.getId(), coins, tradeNo);
         log.info("[打赏] 用户 {} 打赏歌手 {}（id={}）{} 星币，流水={}",
                 userId, singer.getName(), singer.getId(), coins, tradeNo);
@@ -92,6 +116,11 @@ public class TipService {
         result.put("singerId", singer.getId());
         result.put("singerName", singer.getName());
         result.put("coins", coins);
+        if (gift != null) {
+            result.put("giftId", gift.getId());
+            result.put("giftName", gift.getName());
+            result.put("quantity", quantity);
+        }
         result.put("balance", data.get("balance"));
         return result;
     }

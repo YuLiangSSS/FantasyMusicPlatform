@@ -29,8 +29,13 @@ public class Tip {
     /** 关联歌曲（可选，从歌曲页打赏时带上） */
     private Long songId;
 
-    /** 打赏星币数 */
+    /** 打赏星币数（礼物单价 × 数量） */
     private Long coins;
+
+    /** 礼物ID / 名称快照 / 数量（SRS SET-01 礼物目录） */
+    private Long giftId;
+    private String giftName;
+    private Integer quantity;
 
     /** 留言 */
     private String remark;

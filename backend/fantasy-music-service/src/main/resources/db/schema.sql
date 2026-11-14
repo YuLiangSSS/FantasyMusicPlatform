@@ -184,6 +184,31 @@ CREATE TABLE IF NOT EXISTS `t_song_purchase`
   DEFAULT CHARSET = utf8mb4
   COLLATE = utf8mb4_unicode_ci COMMENT ='收费单曲购买记录';
 
+-- 打赏礼物目录（SRS SET-01）
+CREATE TABLE IF NOT EXISTS `t_gift`
+(
+    `id`          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `name`        VARCHAR(64)     NOT NULL COMMENT '礼物名称',
+    `icon`        VARCHAR(32)              DEFAULT NULL COMMENT '礼物图标（emoji 或图片地址）',
+    `price_coin`  BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '单价（星币）',
+    `description` VARCHAR(200)             DEFAULT NULL COMMENT '礼物说明',
+    `status`      VARCHAR(16)     NOT NULL DEFAULT 'ENABLED' COMMENT 'ENABLED/DISABLED',
+    `sort_no`     INT             NOT NULL DEFAULT 0 COMMENT '排序号（越小越靠前）',
+    `create_time` DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    KEY `idx_status_sort` (`status`, `sort_no`)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_unicode_ci COMMENT ='打赏礼物目录';
+
+INSERT INTO `t_gift` (`id`, `name`, `icon`, `price_coin`, `description`, `status`, `sort_no`)
+VALUES (1, '星光', '🌟', 10, '一点点心意，点亮创作', 'ENABLED', 1),
+       (2, '音符', '🎵', 50, '为旋律加一个音符', 'ENABLED', 2),
+       (3, '麦克风', '🎤', 100, '把舞台交给 TA', 'ENABLED', 3),
+       (4, '皇冠', '👑', 520, '加冕今日最佳', 'ENABLED', 4),
+       (5, '火箭', '🚀', 1314, '送 TA 一首歌冲上云霄', 'ENABLED', 5)
+ON DUPLICATE KEY UPDATE `name` = VALUES(`name`), `price_coin` = VALUES(`price_coin`), `icon` = VALUES(`icon`);
+
 -- 打赏歌手（SRS SET-01）
 CREATE TABLE IF NOT EXISTS `t_tip`
 (
@@ -192,6 +217,9 @@ CREATE TABLE IF NOT EXISTS `t_tip`
     `singer_id`    BIGINT UNSIGNED NOT NULL COMMENT '被打赏歌手ID（cre_singer_info.id）',
     `song_id`      BIGINT UNSIGNED          DEFAULT NULL COMMENT '关联歌曲ID（可选）',
     `coins`        BIGINT UNSIGNED NOT NULL COMMENT '打赏星币数',
+    `gift_id`      BIGINT UNSIGNED          DEFAULT NULL COMMENT '礼物ID（SRS SET-01 礼物目录）',
+    `gift_name`    VARCHAR(64)              DEFAULT NULL COMMENT '礼物名称快照',
+    `quantity`     INT             NOT NULL DEFAULT 1 COMMENT '礼物数量 1~99',
     `remark`       VARCHAR(200)             DEFAULT NULL COMMENT '留言',
     `trade_no`     VARCHAR(40)              DEFAULT NULL COMMENT '钱包流水号（t_wallet_tx.biz_no）',
     `create_time`  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,

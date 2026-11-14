@@ -31,4 +31,9 @@ public interface UserClient {
     /** 内部入账（推广委托驳回退款）：返回 { earned: true, balance } */
     @PostMapping("/wallet/internal/earn")
     Result<Map<String, Object>> earn(@RequestBody Map<String, Object> body);
+
+    /** 内部查询默认/指定收款账户（提现校验）：无绑定返回 null */
+    @GetMapping("/admin/internal/payout-account")
+    Result<Map<String, Object>> payoutAccount(@RequestParam("userId") Long userId,
+                                              @RequestParam(value = "accountId", required = false) Long accountId);
 }

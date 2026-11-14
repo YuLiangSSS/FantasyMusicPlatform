@@ -4,6 +4,7 @@ import { creatorApi } from '@/api/creator'
 import { musicApi } from '@/api/music'
 import { aiApi } from '@/api/ai'
 import { incomeApi } from '@/api/income'
+import { walletApi } from '@/api/wallet'
 import { momentApi, promotionApi } from '@/api/moments'
 import { useToastStore } from '@/stores/toast'
 import { useUserStore } from '@/stores/user'
@@ -277,8 +278,9 @@ const incomeList = ref([])
 const withdrawals = ref([])
 const withdrawOpen = ref(false)
 const withdrawCoins = ref(1000)
-const withdrawChannel = ref('ALIPAY')
-const withdrawAccount = ref('')
+const withdrawAccounts = ref([])
+const withdrawAccountId = ref(null)
+const withdrawAccountsLoading = ref(false)
 const withdrawing = ref(false)
 
 /** 最小提现档位（1000 星币），可提现不足时禁用提现按钮 */
@@ -433,20 +435,34 @@ async function loadIncome() {
   }
 }
 
-function openWithdraw() {
+async function openWithdraw() {
   withdrawCoins.value = (incomeSummary.value?.tiers?.[0]?.coins) || 1000
-  withdrawChannel.value = 'ALIPAY'
-  withdrawAccount.value = ''
+  withdrawAccounts.value = []
+  withdrawAccountId.value = null
   withdrawOpen.value = true
+  withdrawAccountsLoading.value = true
+  try {
+    withdrawAccounts.value = (await walletApi.payoutAccounts()) || []
+    if (withdrawAccounts.value.length) {
+      withdrawAccountId.value = withdrawAccounts.value[0].id
+    }
+  } catch {
+    withdrawAccounts.value = []
+  } finally {
+    withdrawAccountsLoading.value = false
+  }
 }
 
 async function submitWithdraw() {
+  if (!withdrawAccountId.value) {
+    toast.info('请先在个人中心绑定收款账户')
+    return
+  }
   withdrawing.value = true
   try {
     await incomeApi.withdraw({
       coins: withdrawCoins.value,
-      channel: withdrawChannel.value,
-      account: withdrawAccount.value.trim() || null
+      accountId: withdrawAccountId.value
     })
     toast.success('提现申请已提交，等待平台打款')
     withdrawOpen.value = false
@@ -456,6 +472,10 @@ async function submitWithdraw() {
   } finally {
     withdrawing.value = false
   }
+}
+
+function payoutChannelText(channel) {
+  return { ALIPAY: '支付宝', WECHAT: '微信', BANK: '银行卡' }[channel] || channel || '收款账户'
 }
 
 function incomeStatusText(status) {
@@ -1463,18 +1483,21 @@ onMounted(load)
             <span>星币 ≈ {{ moneyText(tier.amountYuan) }}</span>
           </button>
         </div>
-        <label class="field">
-          <span class="field-label">收款渠道</span>
-          <select v-model="withdrawChannel" class="input">
-            <option value="ALIPAY">支付宝</option>
-            <option value="WXPAY">微信</option>
-            <option value="BANK">银行卡</option>
-          </select>
-        </label>
-        <label class="field">
-          <span class="field-label">收款账户（选填）</span>
-          <input v-model="withdrawAccount" class="input" maxlength="120" placeholder="例如：支付宝账号 / 卡号" />
-        </label>
+        <p v-if="withdrawAccountsLoading" class="withdraw-hint">正在加载收款账户…</p>
+        <template v-else-if="withdrawAccounts.length">
+          <label class="field">
+            <span class="field-label">收款账户（已绑定）</span>
+            <select v-model.number="withdrawAccountId" class="input">
+              <option v-for="account in withdrawAccounts" :key="account.id" :value="account.id">
+                {{ payoutChannelText(account.channel) }} · {{ account.maskedAccountNo }}（{{ account.accountName }}）
+              </option>
+            </select>
+          </label>
+        </template>
+        <div v-else class="payout-missing">
+          <p>还没有绑定收款账户，请先到个人中心绑定支付宝 / 微信 / 银行卡。</p>
+          <router-link class="btn btn-ghost btn-sm" to="/profile">去绑定</router-link>
+        </div>
         <p class="withdraw-hint">
           当前可提现 <strong>{{ formatCount(incomeSummary?.withdrawable) }}</strong> 星币，本次申请
           <strong>{{ formatCount(withdrawCoins) }}</strong> 星币
@@ -1482,7 +1505,7 @@ onMounted(load)
       </div>
       <template #footer>
         <button class="btn btn-ghost btn-sm" @click="withdrawOpen = false">取消</button>
-        <button class="btn btn-primary btn-sm" :disabled="withdrawing" @click="submitWithdraw">
+        <button class="btn btn-primary btn-sm" :disabled="withdrawing || !withdrawAccountId" @click="submitWithdraw">
           {{ withdrawing ? '提交中…' : '提交申请' }}
         </button>
       </template>
@@ -1660,6 +1683,19 @@ onMounted(load)
 
 .withdraw-hint strong {
   color: #f5d76e;
+}
+
+.payout-missing {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px dashed rgba(248, 113, 113, 0.35);
+  background: rgba(248, 113, 113, 0.06);
+  font-size: 12.5px;
+  color: var(--text-dim);
 }
 
 @media (max-width: 960px) {

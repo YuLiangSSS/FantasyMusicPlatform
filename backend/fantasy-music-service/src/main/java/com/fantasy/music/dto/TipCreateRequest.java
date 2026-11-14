@@ -17,8 +17,15 @@ public class TipCreateRequest {
     /** 关联歌曲（可选） */
     private Long songId;
 
-    /** 打赏星币数：1 ~ 100000 */
-    @NotNull(message = "请填写打赏金额")
+    /** 礼物ID（SRS SET-01）；传了礼物时金额按「单价 × 数量」计算 */
+    private Long giftId;
+
+    /** 礼物数量 1~99 */
+    @Min(value = 1, message = "礼物数量至少 1 个")
+    @Max(value = 99, message = "单次最多赠送 99 个礼物")
+    private Integer quantity;
+
+    /** 打赏星币数：1 ~ 100000；使用礼物时可不传 */
     @Min(value = 1, message = "打赏金额至少 1 星币")
     @Max(value = 100000, message = "单次打赏最多 100000 星币")
     private Long coins;

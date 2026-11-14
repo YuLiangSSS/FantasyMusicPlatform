@@ -4,6 +4,7 @@ import com.fantasy.common.exception.BizException;
 import com.fantasy.common.result.PageResult;
 import com.fantasy.common.result.Result;
 import com.fantasy.common.security.UserContext;
+import com.fantasy.music.client.UserClient;
 import com.fantasy.music.dto.WithdrawApplyRequest;
 import com.fantasy.music.entity.SingerInfo;
 import com.fantasy.music.entity.SingerIncome;
@@ -33,6 +34,7 @@ public class CreatorIncomeController {
 
     private final CreatorService creatorService;
     private final IncomeService incomeService;
+    private final UserClient userClient;
 
     /** 收益汇总：{ total, pending, settled, withdrawn, withdrawable, tiers } */
     @GetMapping("/income/summary")
@@ -48,13 +50,24 @@ public class CreatorIncomeController {
         return Result.success(incomeService.list(requireSinger(), month, page, size));
     }
 
-    /** 申请提现（三档：1000 / 5000 / 10000 星币） */
+    /** 申请提现（三档：1000 / 5000 / 10000 星币；必须使用已绑定的收款账户） */
     @PostMapping("/withdraw")
     public Result<WithdrawApply> withdraw(@Valid @RequestBody WithdrawApplyRequest request) {
         Long userId = UserContext.requireUserId();
+        Map<String, Object> account;
+        try {
+            Result<Map<String, Object>> resp = userClient.payoutAccount(userId, request.getAccountId());
+            account = resp == null ? null : resp.getData();
+        } catch (Exception e) {
+            throw new BizException("收款账户校验失败，请稍后重试");
+        }
+        if (account == null) {
+            throw new BizException("请先在个人中心绑定收款账户后再申请提现");
+        }
+        String channel = account.get("channel") == null ? null : String.valueOf(account.get("channel"));
+        String accountNo = account.get("accountNo") == null ? null : String.valueOf(account.get("accountNo"));
         return Result.success("提现申请已提交，等待平台打款",
-                incomeService.applyWithdraw(requireSinger(), userId, request.getCoins(),
-                        request.getChannel(), request.getAccount()));
+                incomeService.applyWithdraw(requireSinger(), userId, request.getCoins(), channel, accountNo));
     }
 
     /** 我的提现记录 */

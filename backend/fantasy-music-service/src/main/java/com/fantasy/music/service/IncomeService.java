@@ -41,7 +41,9 @@ import java.util.concurrent.ThreadLocalRandom;
 public class IncomeService {
 
     /** 收费单曲分成比例：歌手 70%，平台 30% */
-    public static final double PURCHASE_SHARE_RATE = 0.7;
+    public static final double PURCHASE_SHARE_RATE = 0.5;
+    /** 打赏分成比例（SRS SET-03：歌手 50%，平台 50%） */
+    public static final double TIP_SHARE_RATE = 0.5;
 
     /** 提现档位：星币 → 人民币（元） */
     private static final Map<Long, Long> WITHDRAW_TIERS = Map.of(
@@ -62,9 +64,12 @@ public class IncomeService {
 
     // ---------------------------------------------------------------- 入账
 
-    /** 打赏入账（bizNo 幂等：同一流水号只入账一次） */
+    /** 打赏入账（bizNo 幂等：同一流水号只入账一次；歌手 50% 分成） */
     public void recordTip(Long singerId, Long coins, String bizNo) {
-        record(singerId, "TIP", coins, bizNo);
+        if (coins == null || coins <= 0) {
+            return;
+        }
+        record(singerId, "TIP", (long) Math.floor(coins * TIP_SHARE_RATE), bizNo);
     }
 
     /** 收费单曲分成入账：按 {@link #PURCHASE_SHARE_RATE} 折算，向下取整 */

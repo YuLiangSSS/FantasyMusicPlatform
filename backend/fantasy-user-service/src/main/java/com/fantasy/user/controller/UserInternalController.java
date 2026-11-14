@@ -6,7 +6,9 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fantasy.user.dto.BanRequest;
 import com.fantasy.user.dto.VipStatusVO;
 import com.fantasy.user.entity.User;
+import com.fantasy.user.entity.UserThirdAccount;
 import com.fantasy.user.mapper.UserMapper;
+import com.fantasy.user.mapper.UserThirdAccountMapper;
 import com.fantasy.user.service.AppealService;
 import com.fantasy.user.service.UserSettingsService;
 import com.fantasy.user.service.WalletService;
@@ -40,6 +42,7 @@ public class UserInternalController {
     private final VipService vipService;
     private final UserSettingsService userSettingsService;
     private final UserMapper userMapper;
+    private final UserThirdAccountMapper thirdAccountMapper;
     private final WalletService walletService;
     private final UserService userService;
     private final AppealService appealService;
@@ -98,6 +101,40 @@ public class UserInternalController {
         request.setReason(StringUtils.hasText(reason) ? reason : "举报处置：违规内容");
         appealService.ban(userId, request);
         return Result.success("用户已冻结", null);
+    }
+
+    /** 内部查询默认/指定收款账户（提现校验，SRS SET-02）：无绑定返回 null */
+    @GetMapping("/admin/internal/payout-account")
+    public Result<Map<String, Object>> payoutAccount(
+            @RequestHeader(value = CommonConstants.HEADER_INTERNAL_KEY, required = false) String key,
+            @RequestParam Long userId,
+            @RequestParam(required = false) Long accountId) {
+        if (!StringUtils.hasText(key) || !internalKey.equals(key)) {
+            return Result.error(403, "内部接口禁止访问");
+        }
+        UserThirdAccount account;
+        if (accountId != null) {
+            account = thirdAccountMapper.selectById(accountId);
+            if (account == null || !userId.equals(account.getUserId())) {
+                return Result.error(404, "收款账户不存在");
+            }
+        } else {
+            account = thirdAccountMapper.selectOne(new LambdaQueryWrapper<UserThirdAccount>()
+                    .eq(UserThirdAccount::getUserId, userId)
+                    .orderByDesc(UserThirdAccount::getIsDefault)
+                    .orderByAsc(UserThirdAccount::getId)
+                    .last("limit 1"));
+        }
+        if (account == null) {
+            return Result.success(null);
+        }
+        Map<String, Object> data = new java.util.LinkedHashMap<>();
+        data.put("id", account.getId());
+        data.put("channel", account.getChannel());
+        data.put("accountName", account.getAccountName());
+        data.put("accountNo", account.getAccountNo());
+        data.put("bankName", account.getBankName());
+        return Result.success(data);
     }
 
     /** 按通知偏好过滤用户ID（SVC-11 消息发送前查偏好）：body { userIds: [], pref } */
