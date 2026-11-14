@@ -66,6 +66,12 @@ public class SocialController {
         return Result.success(socialService.relation(UserContext.requireUserId(), targetId));
     }
 
+    /** 他人主页信息：关注数 / 粉丝数 / 好友数 + 与我的关系（评论区点昵称查看主页） */
+    @GetMapping("/stats/{targetId}")
+    public Result<Map<String, Object>> profileStats(@PathVariable Long targetId) {
+        return Result.success(socialService.profileStats(UserContext.requireUserId(), targetId));
+    }
+
     @PostMapping("/follow/{targetId}")
     public Result<Map<String, Object>> follow(@PathVariable Long targetId) {
         return Result.success("已关注", socialService.follow(UserContext.requireUserId(), targetId));

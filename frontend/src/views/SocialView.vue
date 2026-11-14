@@ -1,10 +1,12 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { socialApi } from '@/api/social'
+import { userApi } from '@/api/user'
 import { useToastStore } from '@/stores/toast'
 import AppIcon from '@/components/AppIcon.vue'
 
+const route = useRoute()
 const router = useRouter()
 const toast = useToastStore()
 
@@ -138,6 +140,22 @@ async function openChat(item) {
   await loadMessages()
 }
 
+/** 从用户主页弹窗的「私信」进来：按 userId 直接打开会话 */
+async function openChatByUserId(rawId) {
+  const id = Number(rawId)
+  if (!Number.isFinite(id) || id <= 0) return
+  try {
+    const user = await userApi.profile(id)
+    await openChat({
+      userId: id,
+      nickname: user?.nickname || user?.username || `星友${id}`,
+      avatar: user?.avatarUrl || ''
+    })
+  } catch (e) {
+    toast.error(e.message || '打开私信失败')
+  }
+}
+
 async function loadMessages() {
   if (!chatPeer.value) return
   try {
@@ -171,7 +189,15 @@ function closeChat() {
   chatError.value = ''
 }
 
-onMounted(loadAll)
+onMounted(async () => {
+  await loadAll()
+  // 从用户主页弹窗「私信」跳转过来：?peer=<userId>
+  const peer = route.query.peer
+  if (peer) {
+    await openChatByUserId(peer)
+    router.replace({ name: 'social', query: {} })
+  }
+})
 </script>
 
 <template>

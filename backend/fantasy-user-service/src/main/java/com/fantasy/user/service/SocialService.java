@@ -90,6 +90,25 @@ public class SocialService {
         return data;
     }
 
+    /**
+     * 他人主页公开社交信息：关注数 / 粉丝数 / 好友数 + 我与他的关系。
+     *
+     * <p>评论区点昵称查看主页时使用：不包含手机号、邮箱等隐私字段。</p>
+     */
+    public Map<String, Object> profileStats(Long viewerId, Long targetId) {
+        if (targetId == null || userMapper.selectById(targetId) == null) {
+            throw new BizException(CODE_NOT_FOUND, "用户不存在");
+        }
+        Map<String, Object> data = relation(viewerId, targetId);
+        data.put("self", targetId.equals(viewerId));
+        data.put("followingCount", followMapper.selectCount(new LambdaQueryWrapper<UserFollow>()
+                .eq(UserFollow::getUserId, targetId)));
+        data.put("followerCount", followMapper.selectCount(new LambdaQueryWrapper<UserFollow>()
+                .eq(UserFollow::getTargetId, targetId)));
+        data.put("friendCount", followMapper.countFriends(targetId));
+        return data;
+    }
+
     public List<Map<String, Object>> following(Long userId) {
         return listUsers(userId, true);
     }

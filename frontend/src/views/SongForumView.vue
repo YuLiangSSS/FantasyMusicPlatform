@@ -14,6 +14,7 @@ import EmptyState from '@/components/EmptyState.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import ReportDialog from '@/components/ReportDialog.vue'
 import AdUnlockDialog from '@/components/AdUnlockDialog.vue'
+import UserProfileDialog from '@/components/UserProfileDialog.vue'
 
 const route = useRoute()
 const player = usePlayerStore()
@@ -63,6 +64,17 @@ const userCache = reactive(new Map())
 const deleteOpen = ref(false)
 const deleteTarget = ref(null)
 const deleting = ref(false)
+
+/** 用户主页弹窗：点评论人昵称 / 头像查看 TA 的主页信息 */
+const profileOpen = ref(false)
+const profileUserId = ref(null)
+
+function openUserProfile(userId) {
+  const id = Number(userId)
+  if (!Number.isFinite(id) || id <= 0) return
+  profileUserId.value = id
+  profileOpen.value = true
+}
 
 /** 举报（歌曲 / 评论）：SRS SOC-05 */
 const reportOpen = ref(false)
@@ -644,16 +656,30 @@ onMounted(loadAll)
 
           <template v-else-if="comments.length">
             <article v-for="comment in comments" :key="comment.id" class="comment-item">
-              <UserAvatar
-                :src="avatarOf(comment.userId)"
-                :name="displayName(comment.userId)"
-                :size="40"
-                ring
-                :vip-type="vipTypeOf(comment.userId)"
-              />
+              <button
+                class="comment-avatar"
+                type="button"
+                title="查看 TA 的主页"
+                @click="openUserProfile(comment.userId)"
+              >
+                <UserAvatar
+                  :src="avatarOf(comment.userId)"
+                  :name="displayName(comment.userId)"
+                  :size="40"
+                  ring
+                  :vip-type="vipTypeOf(comment.userId)"
+                />
+              </button>
               <div class="comment-body">
                 <header class="comment-meta">
-                  <span class="comment-name">{{ displayName(comment.userId) }}</span>
+                  <button
+                    class="comment-name"
+                    type="button"
+                    title="查看 TA 的主页"
+                    @click="openUserProfile(comment.userId)"
+                  >
+                    {{ displayName(comment.userId) }}
+                  </button>
                   <span v-if="comment.mine" class="mine-tag">我</span>
                   <span class="comment-time" :title="fullTime(comment.createTime)">
                     {{ relativeTime(comment.createTime) }}
@@ -713,18 +739,38 @@ onMounted(loadAll)
                 <!-- 楼中楼 -->
                 <div v-if="comment.replies && comment.replies.length" class="replies">
                   <div v-for="reply in comment.replies" :key="reply.id" class="reply-item">
-                    <UserAvatar
-                      :src="avatarOf(reply.userId)"
-                      :name="displayName(reply.userId)"
-                      :size="28"
-                      :vip-type="vipTypeOf(reply.userId)"
-                    />
+                    <button
+                      class="comment-avatar"
+                      type="button"
+                      title="查看 TA 的主页"
+                      @click="openUserProfile(reply.userId)"
+                    >
+                      <UserAvatar
+                        :src="avatarOf(reply.userId)"
+                        :name="displayName(reply.userId)"
+                        :size="28"
+                        :vip-type="vipTypeOf(reply.userId)"
+                      />
+                    </button>
                     <div class="reply-body">
                       <header class="comment-meta">
-                        <span class="comment-name">{{ displayName(reply.userId) }}</span>
-                        <span v-if="reply.replyToUserId" class="reply-target">
+                        <button
+                          class="comment-name"
+                          type="button"
+                          title="查看 TA 的主页"
+                          @click="openUserProfile(reply.userId)"
+                        >
+                          {{ displayName(reply.userId) }}
+                        </button>
+                        <button
+                          v-if="reply.replyToUserId"
+                          class="reply-target"
+                          type="button"
+                          title="查看 TA 的主页"
+                          @click="openUserProfile(reply.replyToUserId)"
+                        >
                           回复 @{{ displayName(reply.replyToUserId) }}
-                        </span>
+                        </button>
                         <span v-if="reply.mine" class="mine-tag">我</span>
                         <span class="comment-time" :title="fullTime(reply.createTime)">
                           {{ relativeTime(reply.createTime) }}
@@ -821,6 +867,9 @@ onMounted(loadAll)
       :song-title="song?.title || ''"
       @unlocked="adUnlocked = true"
     />
+
+    <!-- 评论区点昵称 / 头像：用户主页信息 -->
+    <UserProfileDialog v-model="profileOpen" :user-id="profileUserId" />
   </div>
 </template>
 
@@ -1242,6 +1291,41 @@ onMounted(loadAll)
   font-size: 13px;
   font-weight: 600;
   color: #dfe5fb;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  transition: color 0.2s;
+}
+
+/* 昵称 / 头像可点击：查看 TA 的主页 */
+button.comment-name,
+button.reply-target,
+.comment-avatar {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  text-align: left;
+  border-radius: 6px;
+}
+
+button.comment-name:hover,
+button.reply-target:hover {
+  color: var(--cyan);
+  text-decoration: underline;
+}
+
+button.comment-name:focus-visible,
+button.reply-target:focus-visible,
+.comment-avatar:focus-visible {
+  outline: 2px solid rgba(125, 211, 252, 0.6);
+  outline-offset: 2px;
+}
+
+.comment-avatar {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-self: flex-start;
+  border-radius: 50%;
 }
 
 .mine-tag {
