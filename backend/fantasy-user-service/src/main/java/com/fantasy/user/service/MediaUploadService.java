@@ -39,8 +39,19 @@ public class MediaUploadService {
     /** 动态视频上限 200MB（手机拍摄的短视频常见 50~150MB） */
     private static final long MAX_VIDEO_SIZE = 200L * 1024 * 1024;
 
-    /** 允许的图片用途：只用来决定落盘子目录，避免前端随意拼路径 */
-    private static final Set<String> ALLOWED_KINDS = Set.of("avatar", "cover", "chat");
+    /**
+     * 允许的图片用途：kind → 落盘子目录。
+     * creator/* 给创作者中心用，admin/* 给后台运营用；新增图片字段时在这里登记，
+     * 前端只允许从本机选文件上传，不再手填图片地址。
+     */
+    private static final java.util.Map<String, String> IMAGE_KIND_DIRS = java.util.Map.of(
+            "avatar", "creator/avatar",
+            "cover", "creator/cover",
+            "chat", "creator/chat",
+            "moment", "creator/moment",
+            "admin-avatar", "admin/avatar",
+            "admin-cover", "admin/cover",
+            "admin-ad", "admin/ad");
 
     /**
      * 允许上传的音频扩展名：覆盖主流格式（含容器格式），
@@ -72,7 +83,8 @@ public class MediaUploadService {
      */
     public String uploadImage(Long userId, MultipartFile file, String kind) {
         String scene = StringUtils.hasText(kind) ? kind.trim().toLowerCase(Locale.ROOT) : "avatar";
-        if (!ALLOWED_KINDS.contains(scene)) {
+        String dir = IMAGE_KIND_DIRS.get(scene);
+        if (dir == null) {
             throw new BizException("不支持的图片用途");
         }
         if (file == null || file.isEmpty()) {
@@ -87,17 +99,17 @@ public class MediaUploadService {
         }
 
         Path baseDir = Paths.get(uploadDir).toAbsolutePath().normalize();
-        Path targetDir = baseDir.resolve("creator").resolve(scene);
+        Path targetDir = baseDir.resolve(dir);
         String filename = UUID.randomUUID().toString().replace("-", "") + "." + ext;
         try {
             Files.createDirectories(targetDir);
             file.transferTo(targetDir.resolve(filename).toFile());
         } catch (IOException e) {
-            log.error("[创作者图片上传失败] userId={} kind={}", userId, scene, e);
+            log.error("[图片上传失败] userId={} kind={}", userId, scene, e);
             throw new BizException("图片保存失败，请稍后再试");
         }
-        String url = urlPrefix + "/creator/" + scene + "/" + filename;
-        log.info("[创作者图片上传] userId={} kind={} url={}", userId, scene, url);
+        String url = urlPrefix + "/" + dir + "/" + filename;
+        log.info("[图片上传] userId={} kind={} url={}", userId, scene, url);
         return url;
     }
 

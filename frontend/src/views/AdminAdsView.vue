@@ -7,6 +7,7 @@ import AdminNav from '@/components/AdminNav.vue'
 import BaseModal from '@/components/BaseModal.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import ImageUploadInput from '@/components/ImageUploadInput.vue'
 import { formatCount } from '@/utils/format'
 
 const toast = useToastStore()
@@ -264,10 +265,10 @@ onMounted(load)
           <span class="field-label">观看时长（秒，最少 15）</span>
           <input v-model="form.durationSeconds" class="input" type="number" min="15" step="1" />
         </label>
-        <label class="field full">
-          <span class="field-label">素材图地址</span>
-          <input v-model="form.coverUrl" class="input" maxlength="255" placeholder="/covers/c01.svg 或 https://…" />
-        </label>
+        <div class="field full">
+          <span class="field-label">素材图</span>
+          <ImageUploadInput v-model="form.coverUrl" kind="admin-ad" hint="从本机选择广告素材图，jpg / png / webp / gif，≤ 5MB" />
+        </div>
         <label class="field full">
           <span class="field-label">点击跳转地址</span>
           <input v-model="form.linkUrl" class="input" maxlength="255" placeholder="https://…（选填）" />

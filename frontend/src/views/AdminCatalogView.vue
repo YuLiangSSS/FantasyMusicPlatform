@@ -7,6 +7,7 @@ import AdminNav from '@/components/AdminNav.vue'
 import BaseModal from '@/components/BaseModal.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import ImageUploadInput from '@/components/ImageUploadInput.vue'
 
 const toast = useToastStore()
 
@@ -601,10 +602,10 @@ onMounted(async () => {
           <span class="field-label">专辑内序号</span>
           <input v-model="form.trackNo" class="input" type="number" min="1" />
         </label>
-        <label class="field">
-          <span class="field-label">封面地址</span>
-          <input v-model="form.coverUrl" class="input" placeholder="/covers/c01.svg" />
-        </label>
+        <div class="field">
+          <span class="field-label">封面</span>
+          <ImageUploadInput v-model="form.coverUrl" kind="admin-cover" hint="从本机选择歌曲封面，≤ 5MB" />
+        </div>
         <label class="field">
           <span class="field-label">音频地址</span>
           <input v-model="form.audioUrl" class="input" placeholder="/audio/preview-1.mp3" />

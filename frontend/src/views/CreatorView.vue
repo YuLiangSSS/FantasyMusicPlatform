@@ -328,7 +328,8 @@ const momentForm = reactive({
   saving: false,
   content: '',
   mediaType: 'IMAGE',
-  imagesText: '',
+  images: [],
+  uploadingImages: false,
   videoUrl: '',
   uploadingVideo: false,
   songId: '',
@@ -373,12 +374,48 @@ function openMoment() {
     saving: false,
     content: '',
     mediaType: 'IMAGE',
-    imagesText: '',
+    images: [],
+    uploadingImages: false,
     videoUrl: '',
     uploadingVideo: false,
     songId: '',
     error: ''
   })
+}
+
+/** 动态配图：本机多选上传（最多 9 张，单张 ≤5MB），上传完成把 URL 追加到 images */
+async function pickMomentImages(event) {
+  const files = Array.from(event.target.files || [])
+  event.target.value = ''
+  if (!files.length) return
+  if (momentForm.images.length + files.length > 9) {
+    momentForm.error = '最多 9 张图片'
+    return
+  }
+  momentForm.error = ''
+  momentForm.uploadingImages = true
+  try {
+    for (const file of files) {
+      if (!file.type.startsWith('image/')) {
+        toast.error(`${file.name} 不是图片文件`)
+        continue
+      }
+      if (file.size > 5 * 1024 * 1024) {
+        toast.error(`${file.name} 超过 5MB`)
+        continue
+      }
+      const data = await creatorApi.uploadImage(file, 'moment')
+      if (data?.url) momentForm.images.push(data.url)
+    }
+  } catch (e) {
+    momentForm.error = e.message || '图片上传失败，请稍后再试'
+  } finally {
+    momentForm.uploadingImages = false
+  }
+}
+
+function removeMomentImage(index) {
+  momentForm.images.splice(index, 1)
 }
 
 async function pickMomentVideo(event) {
@@ -412,7 +449,11 @@ async function publishMoment() {
     momentForm.error = '正文最多 500 字'
     return
   }
-  const images = momentForm.imagesText.split('\n').map((s) => s.trim()).filter(Boolean)
+  const images = momentForm.images.slice(0, 9)
+  if (momentForm.uploadingImages) {
+    momentForm.error = '图片还在上传中，请稍候'
+    return
+  }
   if (images.length > 9) {
     momentForm.error = '最多 9 张图片'
     return
@@ -1563,8 +1604,25 @@ onMounted(load)
           </div>
         </div>
         <div v-if="momentForm.mediaType === 'IMAGE'" class="field full">
-          <label class="field-label">图片地址（每行一张，最多 9 张）</label>
-          <textarea v-model="momentForm.imagesText" class="input textarea" rows="3" placeholder="/covers/c01.svg" />
+          <label class="field-label">图片（最多 9 张，从本机选择，单张 ≤5MB）</label>
+          <div class="moment-upload-grid">
+            <div v-for="(src, i) in momentForm.images" :key="src" class="moment-upload-item">
+              <img :src="src" :alt="`动态图片 ${i + 1}`" />
+              <button type="button" class="moment-upload-remove" title="移除" @click="removeMomentImage(i)">×</button>
+            </div>
+            <label v-if="momentForm.images.length < 9" class="moment-upload-add" :class="{ 'is-busy': momentForm.uploadingImages }">
+              {{ momentForm.uploadingImages ? '上传中…' : '+ 添加图片' }}
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/gif"
+                multiple
+                hidden
+                :disabled="momentForm.uploadingImages"
+                @change="pickMomentImages"
+              />
+            </label>
+          </div>
+          <span class="upload-hint">上传后的图片会随动态保存，前台歌手主页按九宫格展示</span>
         </div>
         <div v-else class="field full">
           <label class="field-label">视频文件（MP4 / WebM / MOV，≤ 200MB）</label>
@@ -1764,6 +1822,66 @@ onMounted(load)
 .moment-video.preview {
   max-width: 100%;
   margin-top: 8px;
+}
+
+.moment-upload-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.moment-upload-item {
+  position: relative;
+  width: 84px;
+  height: 84px;
+}
+
+.moment-upload-item img {
+  width: 100%;
+  height: 100%;
+  border-radius: 10px;
+  object-fit: cover;
+  border: 1px solid var(--line);
+}
+
+.moment-upload-remove {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(10, 12, 22, 0.9);
+  color: #f9a8b4;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.moment-upload-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 84px;
+  height: 84px;
+  border-radius: 10px;
+  border: 1px dashed var(--line-soft);
+  color: var(--text-dim);
+  font-size: 12px;
+  text-align: center;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.moment-upload-add:hover {
+  color: var(--text);
+  border-color: var(--accent);
+}
+
+.moment-upload-add.is-busy {
+  opacity: 0.6;
+  cursor: wait;
 }
 
 .moment-tag {

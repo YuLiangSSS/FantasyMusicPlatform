@@ -7,6 +7,7 @@ import AppIcon from '@/components/AppIcon.vue'
 import BaseModal from '@/components/BaseModal.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import ImageUploadInput from '@/components/ImageUploadInput.vue'
 
 const toast = useToastStore()
 
@@ -256,12 +257,12 @@ onMounted(load)
           </select>
         </div>
         <div class="field">
-          <label class="field-label">头像 URL</label>
-          <input v-model="form.avatarUrl" class="input" placeholder="/avatars/a1.svg 或 https://…" />
+          <label class="field-label">头像</label>
+          <ImageUploadInput v-model="form.avatarUrl" kind="admin-avatar" hint="从本机选择歌手头像，≤ 5MB" />
         </div>
         <div class="field">
-          <label class="field-label">封面 URL</label>
-          <input v-model="form.coverUrl" class="input" placeholder="/covers/c01.svg 或 https://…" />
+          <label class="field-label">封面</label>
+          <ImageUploadInput v-model="form.coverUrl" kind="admin-cover" hint="从本机选择歌手主页封面，≤ 5MB" />
         </div>
         <div class="field">
           <label class="field-label">拼音（搜索用）</label>
