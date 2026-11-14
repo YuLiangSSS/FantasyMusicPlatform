@@ -47,6 +47,17 @@ public class ListenRoom implements Serializable {
     /** 房间人数上限（房主可调，2~12） */
     private Integer memberLimit;
 
+    /** 绑定的歌单（SRS REC-01）：NULL 表示单曲模式 */
+    private Long playlistId;
+
+    private String playlistTitle;
+
+    /** 歌单歌曲ID，逗号分隔，按播放顺序 */
+    private String playlistSongIds;
+
+    /** 当前播放到第几首（从 0 开始） */
+    private Integer playlistIndex;
+
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime createTime;
 

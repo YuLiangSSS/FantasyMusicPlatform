@@ -42,6 +42,12 @@ spring:
           uri: lb://fantasy-library-service
           predicates:
             - Path=/api/library/**
+        # 一起听 WebSocket（SRS REC-01）：/ws/listen-room
+        - id: fantasy-user-ws
+          uri: ws://127.0.0.1:8081
+          predicates:
+            - Path=/ws/**
+
         - id: fantasy-ai-service
           uri: lb://fantasy-ai-service
           predicates:

@@ -76,6 +76,7 @@ public class ListenRoomService {
     private final ListenRoomMapper roomMapper;
     private final ListenRoomMemberMapper memberMapper;
     private final ListenRoomEventMapper eventMapper;
+    private final com.fantasy.user.ws.ListenRoomWsHandler wsHandler;
     private final UserMapper userMapper;
     private final UserFollowMapper followMapper;
     private final NotificationInternalGateway notificationGateway;
@@ -129,6 +130,7 @@ public class ListenRoomService {
         memberMapper.insert(ownerMember);
         insertEvent(room.getId(), userId, ListenRoomEvent.ACTION_JOIN, displayName(userId) + " 创建了房间");
         log.info("[一起听歌] 创建/重开房间 id={} roomNo={} owner={}", room.getId(), room.getRoomNo(), userId);
+        pushRefresh(room.getRoomNo(), "state");
         return state(userId, room.getRoomNo(), null);
     }
 
@@ -154,6 +156,7 @@ public class ListenRoomService {
         ListenRoom room = requireOwner(userId, roomNo);
         room.setTitle(trim(rawTitle, 40));
         roomMapper.updateById(room);
+        pushRefresh(room.getRoomNo(), "state");
         return state(userId, room.getRoomNo(), null);
     }
 
@@ -172,6 +175,7 @@ public class ListenRoomService {
             memberMapper.deleteById(member.getId());
             return null;
         }
+        pushRefresh(room.getRoomNo(), "state");
         return state(userId, room.getRoomNo(), null);
     }
 
@@ -185,7 +189,8 @@ public class ListenRoomService {
         ListenRoomMember exists = findMember(room.getId(), userId);
         if (exists != null) {
             touch(exists);
-            return state(userId, room.getRoomNo(), null);
+            pushRefresh(room.getRoomNo(), "state");
+        return state(userId, room.getRoomNo(), null);
         }
         leaveOtherRooms(userId, room.getId());
         long count = memberMapper.selectCount(new LambdaQueryWrapper<ListenRoomMember>()
@@ -204,6 +209,7 @@ public class ListenRoomService {
         // 「好友进来的时候有提示」：写一条 JOIN 事件，房间内其他人轮询到就会弹提示
         insertEvent(room.getId(), userId, ListenRoomEvent.ACTION_JOIN, displayName(userId) + " 加入了房间");
         log.info("[一起听歌] {} 加入房间 roomNo={}", userId, room.getRoomNo());
+        pushRefresh(room.getRoomNo(), "state");
         return state(userId, room.getRoomNo(), null);
     }
 
@@ -284,6 +290,7 @@ public class ListenRoomService {
         insertEvent(room.getId(), userId, ListenRoomEvent.ACTION_TRANSFER,
                 displayName(userId) + " 把房主转让给了 " + displayName(targetId));
         log.info("[一起听歌] 转让房主 roomNo={} {} -> {}", room.getRoomNo(), userId, targetId);
+        pushRefresh(room.getRoomNo(), "state");
         return state(userId, room.getRoomNo(), null);
     }
 
@@ -301,6 +308,7 @@ public class ListenRoomService {
         }
         room.setMemberLimit(memberLimit);
         roomMapper.updateById(room);
+        pushRefresh(room.getRoomNo(), "state");
         return state(userId, room.getRoomNo(), null);
     }
 
@@ -337,6 +345,99 @@ public class ListenRoomService {
         return closed;
     }
 
+    /** 绑定歌单（房主）：songIds 由前端从歌单详情带入，服务端只做顺序与状态维护 */
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> bindPlaylist(Long userId, String roomNo, Long playlistId, String title, List<Long> songIds) {
+        ListenRoom room = requireOwner(userId, roomNo);
+        if (songIds == null || songIds.isEmpty()) {
+            throw new BizException(CODE_NOT_FOUND, "歌单里还没有歌曲");
+        }
+        List<Long> clean = songIds.stream().filter(java.util.Objects::nonNull).distinct().toList();
+        if (clean.isEmpty()) {
+            throw new BizException(CODE_NOT_FOUND, "歌单里还没有歌曲");
+        }
+        room.setPlaylistId(playlistId);
+        room.setPlaylistTitle(trim(title, 40));
+        room.setPlaylistSongIds(clean.stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(",")));
+        room.setPlaylistIndex(0);
+        room.setSongId(clean.get(0));
+        room.setPlaying(1);
+        room.setPositionSec(0);
+        room.setStateTime(LocalDateTime.now());
+        roomMapper.updateById(room);
+        insertEvent(room.getId(), userId, ListenRoomEvent.ACTION_SONG,
+                displayName(userId) + " 绑定了歌单《" + trim(title, 20) + "》，从第 1 首开始");
+        pushRefresh(room.getRoomNo(), "playlist");
+        return state(userId, room.getRoomNo(), null);
+    }
+
+    /** 歌单下一首（房主或歌单模式自动切歌时调用） */
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> nextPlaylistSong(Long userId, String roomNo) {
+        ListenRoom room = requireOwner(userId, roomNo);
+        List<Long> ids = parsePlaylistIds(room.getPlaylistSongIds());
+        if (ids.isEmpty()) {
+            throw new BizException(CODE_NOT_FOUND, "当前房间没有绑定歌单");
+        }
+        int index = (room.getPlaylistIndex() == null ? 0 : room.getPlaylistIndex());
+        int next = (index + 1) % ids.size();
+        room.setPlaylistIndex(next);
+        room.setSongId(ids.get(next));
+        room.setPlaying(1);
+        room.setPositionSec(0);
+        room.setStateTime(LocalDateTime.now());
+        roomMapper.updateById(room);
+        insertEvent(room.getId(), userId, ListenRoomEvent.ACTION_SONG,
+                displayName(userId) + " 切到歌单第 " + (next + 1) + " 首");
+        pushRefresh(room.getRoomNo(), "playlist-next");
+        return state(userId, room.getRoomNo(), null);
+    }
+
+    /** 解除歌单绑定，回到单曲模式 */
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> unbindPlaylist(Long userId, String roomNo) {
+        ListenRoom room = requireOwner(userId, roomNo);
+        room.setPlaylistId(null);
+        room.setPlaylistTitle(null);
+        room.setPlaylistSongIds(null);
+        room.setPlaylistIndex(0);
+        room.setStateTime(LocalDateTime.now());
+        roomMapper.updateById(room);
+        insertEvent(room.getId(), userId, ListenRoomEvent.ACTION_SONG, displayName(userId) + " 取消了歌单播放");
+        pushRefresh(room.getRoomNo(), "playlist-off");
+        return state(userId, room.getRoomNo(), null);
+    }
+
+    private int playlistSize(ListenRoom room) {
+        return parsePlaylistIds(room.getPlaylistSongIds()).size();
+    }
+
+    private List<Long> parsePlaylistIds(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return List.of();
+        }
+        List<Long> ids = new java.util.ArrayList<>();
+        for (String part : raw.split(",")) {
+            try {
+                ids.add(Long.parseLong(part.trim()));
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        return ids;
+    }
+    /** 状态变化通知房间内所有 WebSocket 连接（前端收到后刷新一次状态；WS 不可用时仍靠轮询） */
+    private void pushRefresh(String roomNo, String reason) {
+        try {
+            wsHandler.broadcast(roomNo, java.util.Map.of("type", "refresh", "roomNo", roomNo, "reason", reason));
+        } catch (Exception e) {
+            log.debug("[一起听WS] 广播失败 roomNo={}：{}", roomNo, e.getMessage());
+        }
+    }
+    /** WebSocket 握手用：校验房间存在（不存在直接拒绝连接） */
+    public ListenRoom requireRoomForWs(String roomNo) {
+        return requireRoom(roomNo);
+    }
+
     /** 房主关闭房间 */
     @Transactional(rollbackFor = Exception.class)
     public void close(Long userId, String roomNo) {
@@ -371,6 +472,7 @@ public class ListenRoomService {
         String name = displayName(userId);
         insertEvent(room.getId(), userId, ListenRoomEvent.ACTION_SONG,
                 StringUtils.hasText(songTitle) ? name + " 切到了《" + trim(songTitle, 30) + "》" : name + " 换了一首歌");
+        pushRefresh(room.getRoomNo(), "state");
         return state(userId, room.getRoomNo(), null);
     }
 
@@ -418,6 +520,10 @@ public class ListenRoomService {
         data.put("isOwner", room.getOwnerId().equals(userId));
         data.put("memberLimit", roomLimit(room));
         data.put("members", members(room));
+        data.put("playlistId", room.getPlaylistId());
+        data.put("playlistTitle", room.getPlaylistTitle());
+        data.put("playlistSize", playlistSize(room));
+        data.put("playlistIndex", room.getPlaylistIndex() == null ? 0 : room.getPlaylistIndex());
         data.put("events", events(room.getId(), sinceEventId));
         return data;
     }

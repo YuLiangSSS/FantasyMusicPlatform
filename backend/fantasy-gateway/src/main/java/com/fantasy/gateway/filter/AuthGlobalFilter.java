@@ -208,6 +208,11 @@ public class AuthGlobalFilter implements GlobalFilter, Ordered {
         if (path.startsWith("/api/auth/")) {
             return true;
         }
+        // 一起听 WebSocket（SRS REC-01）：浏览器握手带不了 Authorization 头，
+        // token 由 user-service 在握手阶段校验，网关这里直接放行
+        if (path.startsWith("/ws/")) {
+            return true;
+        }
         if (path.startsWith("/api/music/")) {
             // 歌手累计打赏、以及「取一条广告」是公开信息（未登录也能看到），
             // 必须在下面的「需登录」前缀之前放行

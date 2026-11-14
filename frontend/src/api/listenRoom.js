@@ -15,6 +15,9 @@ export const listenRoomApi = {
   /** 房主改房间名（房间号不变） */
   rename: (roomNo, title) => http.post(`/user/listen-room/${roomNo}/title`, { title }),
   join: (roomNo) => http.post(`/user/listen-room/${roomNo}/join`),
+  bindPlaylist: (roomNo, playlistId, title, songIds) => http.post(`/user/listen-room/${roomNo}/playlist`, { playlistId, title, songIds }),
+  nextPlaylistSong: (roomNo) => http.post(`/user/listen-room/${roomNo}/playlist/next`),
+  unbindPlaylist: (roomNo) => http.delete(`/user/listen-room/${roomNo}/playlist`),
   state: (roomNo, sinceEventId) =>
     http.get(`/user/listen-room/${roomNo}/state`, { params: sinceEventId ? { sinceEventId } : {} }),
   leave: (roomNo) => http.delete(`/user/listen-room/${roomNo}/members`),

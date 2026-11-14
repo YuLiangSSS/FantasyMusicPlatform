@@ -12,6 +12,9 @@ const DRIFT_TOLERANCE = 3
 
 let stateTimer = null
 let syncTimer = null
+/** WebSocket 连接（SRS REC-01）：连上后轮询降频，断开自动回到 2.5s */
+let ws = null
+let wsHeartbeat = null
 
 /**
  * 一起听歌房间会话（全局单例）。
@@ -172,12 +175,96 @@ export const useTogetherStore = defineStore('together', {
 
     /* ---------------------------------------------------------- 轮询 */
 
-    startPolling() {
-      this.stopPolling()
-      stateTimer = setInterval(() => this.refresh(), STATE_INTERVAL)
+    /* ---------------------------------------------------------- 歌单（REC-01） */
+
+    /** 房主绑定歌单：songIds 由页面从歌单详情带入 */
+    async bindPlaylist(playlistId, title, songIds) {
+      const data = await listenRoomApi.bindPlaylist(this.room.roomNo, playlistId, title, songIds)
+      if (data) await this.applyState(data, { reset: true })
+    },
+
+    async unbindPlaylist() {
+      const data = await listenRoomApi.unbindPlaylist(this.room.roomNo)
+      if (data) await this.applyState(data, { reset: true })
+    },
+
+    async nextPlaylistSong() {
+      const data = await listenRoomApi.nextPlaylistSong(this.room.roomNo)
+      if (data) await this.applyState(data, { reset: true })
+    },
+
+    /** 歌播完：房主且绑定歌单时切下一首；返回 true 表示已接管 */
+    handlePlaybackEnded() {
+      if (!this.room?.playlistId) return false
+      if (!this.room?.isOwner) return false
+      this.nextPlaylistSong().catch(() => {})
+      return true
+    },
+    /* ---------------------------------------------------------- WebSocket（REC-01） */
+
+    /** 建立房间 WebSocket；失败静默，继续用轮询兜底 */
+    connectWs() {
+      this.disconnectWs()
+      if (!this.room?.roomNo || typeof window === 'undefined') return
+      const token = localStorage.getItem('fantasy_token') || localStorage.getItem('token') || ''
+      const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
+      const url = proto + '//' + window.location.host + '/ws/listen-room?roomNo='
+        + encodeURIComponent(this.room.roomNo) + '&token=' + encodeURIComponent(token)
+      try {
+        ws = new WebSocket(url)
+      } catch {
+        ws = null
+        return
+      }
+      ws.onopen = () => {
+        // 连上后轮询降频到 8 秒，仍保留兜底
+        this.startPolling(8000)
+        wsHeartbeat = setInterval(() => {
+          if (ws && ws.readyState === WebSocket.OPEN) ws.send('ping')
+        }, 25000)
+      }
+      ws.onmessage = (event) => {
+        try {
+          const data = JSON.parse(event.data || '{}')
+          if (data.type === 'refresh') this.refresh()
+        } catch {
+          /* 忽略非 JSON 帧 */
+        }
+      }
+      ws.onclose = () => {
+        this.disconnectWs(false)
+        // WS 断开后回到正常轮询
+        if (this.room?.roomNo) this.startPolling()
+      }
+      ws.onerror = () => {}
+    },
+
+    disconnectWs(reconnectTimer = true) {
+      if (wsHeartbeat) {
+        clearInterval(wsHeartbeat)
+        wsHeartbeat = null
+      }
+      if (ws) {
+        const socket = ws
+        ws = null
+        try {
+          socket.close()
+        } catch {
+          /* 已关闭 */
+        }
+      }
+      if (reconnectTimer) {
+        // 调用方主动断开时同时停掉降频轮询，由 reset 统一收尾
+        this.stopPolling()
+      }
+    },
+    startPolling(interval = STATE_INTERVAL) {
+      if (stateTimer) { clearInterval(stateTimer); stateTimer = null }
+      stateTimer = setInterval(() => this.refresh(), interval)
     },
 
     stopPolling() {
+      if (ws) this.disconnectWs(false)
       if (stateTimer) {
         clearInterval(stateTimer)
         stateTimer = null

@@ -84,6 +84,24 @@ public class ListenRoomController {
     }
 
     /** 房间状态（成员每 2.5 秒轮询；sinceEventId 用于只取新事件） */
+    /** 绑定歌单（SRS REC-01）：前端传歌单ID、名称与有序歌曲ID */
+    @PostMapping("/{roomNo}/playlist")
+    public Result<Map<String, Object>> bindPlaylist(@PathVariable String roomNo, @RequestBody PlaylistRequest request) {
+        return Result.success(listenRoomService.bindPlaylist(
+                UserContext.requireUserId(), roomNo, request.getPlaylistId(), request.getTitle(), request.getSongIds()));
+    }
+
+    /** 歌单下一首 */
+    @PostMapping("/{roomNo}/playlist/next")
+    public Result<Map<String, Object>> nextPlaylistSong(@PathVariable String roomNo) {
+        return Result.success(listenRoomService.nextPlaylistSong(UserContext.requireUserId(), roomNo));
+    }
+
+    /** 解除歌单绑定 */
+    @DeleteMapping("/{roomNo}/playlist")
+    public Result<Map<String, Object>> unbindPlaylist(@PathVariable String roomNo) {
+        return Result.success(listenRoomService.unbindPlaylist(UserContext.requireUserId(), roomNo));
+    }
     @GetMapping("/{roomNo}/state")
     public Result<Map<String, Object>> state(@PathVariable String roomNo,
                                             @RequestParam(required = false) Long sinceEventId) {
@@ -166,6 +184,14 @@ public class ListenRoomController {
     @Data
     public static class DanmakuRequest {
         private String text;
+    }
+
+    /** 绑定歌单请求体（SRS REC-01） */
+    @Data
+    public static class PlaylistRequest {
+        private Long playlistId;
+        private String title;
+        private java.util.List<Long> songIds;
     }
 
     @Data

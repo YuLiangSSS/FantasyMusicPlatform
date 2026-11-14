@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { listenRoomApi } from '@/api/listenRoom'
 import { socialApi } from '@/api/social'
@@ -8,6 +8,7 @@ import { usePlayerStore } from '@/stores/player'
 import { useTogetherStore } from '@/stores/together'
 import { activeLyricIndex } from '@/utils/lrc'
 import { useToastStore } from '@/stores/toast'
+import { libraryApi } from '@/api/library'
 import AppIcon from '@/components/AppIcon.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
 
@@ -334,17 +335,69 @@ function togglePlay() {
   player.toggle()
 }
 
+
+/* ---------------- 绑定歌单（SRS REC-01） ---------------- */
+const myPlaylists = ref([])
+const pickedPlaylistId = ref('')
+const playlistBusy = ref(false)
+
+async function loadMyPlaylists() {
+  try {
+    myPlaylists.value = (await libraryApi.playlists()) || []
+  } catch {
+    myPlaylists.value = []
+  }
+}
+
+async function bindPlaylist() {
+  if (!pickedPlaylistId.value || playlistBusy.value) return
+  playlistBusy.value = true
+  try {
+    const detail = await libraryApi.playlistDetail(pickedPlaylistId.value)
+    const songs = (await libraryApi.playlistSongs(pickedPlaylistId.value)) || []
+    const songIds = songs.map((s) => s.id || s.songId).filter(Boolean)
+    if (!songIds.length) {
+      toast.error('这个歌单还没有歌曲')
+      return
+    }
+    await together.bindPlaylist(Number(pickedPlaylistId.value), detail?.name || '一起听歌单', songIds)
+    toast.success('歌单已绑定，房主端播完会自动切下一首')
+  } catch (e) {
+    toast.error(e.message || '绑定歌单失败')
+  } finally {
+    playlistBusy.value = false
+  }
+}
+
+async function unbindPlaylist() {
+  if (playlistBusy.value) return
+  playlistBusy.value = true
+  try {
+    await together.unbindPlaylist()
+    toast.success('已取消歌单播放')
+  } catch (e) {
+    toast.error(e.message || '取消失败')
+  } finally {
+    playlistBusy.value = false
+  }
+}
 onMounted(async () => {
   await together.loadCurrent()
   await loadMine()
   await loadFriends()
   await loadRooms()
+  await loadMyPlaylists()
+  // 歌播完自动切歌单下一首（仅房主生效）
+  globalThis.__togetherHandleEnded = () => together.handlePlaybackEnded()
   const inviteNo = route.query.room
   if (inviteNo && !room.value) {
     await joinRoom(inviteNo)
   }
 })
 
+onUnmounted(() => {
+  globalThis.__togetherHandleEnded = null
+})
 </script>
 
 <template>
@@ -559,6 +612,30 @@ onMounted(async () => {
                 {{ danmakuBusy ? '发送中…' : '发送弹幕' }}
               </button>
             </form>
+          </section>
+
+          <!-- 绑定歌单（SRS REC-01） -->
+          <section v-if="isOwner" class="tg-playlist">
+            <span class="tg-playlist-label">
+              <AppIcon name="queue" :size="15" />
+              歌单：{{ room.playlistTitle || '未绑定' }}
+              <em v-if="room.playlistSize">{{ (room.playlistIndex || 0) + 1 }} / {{ room.playlistSize }}</em>
+            </span>
+            <template v-if="!room.playlistId">
+              <select v-model="pickedPlaylistId" class="tg-limit-select">
+                <option value="">选择我的歌单</option>
+                <option v-for="p in myPlaylists" :key="p.id" :value="p.id">{{ p.name }}</option>
+              </select>
+              <button class="btn btn-ghost btn-sm" :disabled="playlistBusy || !pickedPlaylistId" @click="bindPlaylist">
+                绑定歌单
+              </button>
+            </template>
+            <template v-else>
+              <button class="btn btn-ghost btn-sm" :disabled="playlistBusy" @click="together.nextPlaylistSong()">
+                下一首
+              </button>
+              <button class="btn btn-ghost btn-sm" :disabled="playlistBusy" @click="unbindPlaylist">取消歌单</button>
+            </template>
           </section>
 
           <div class="tg-people">
@@ -812,4 +889,18 @@ onMounted(async () => {
   background: rgba(255, 255, 255, 0.06); color: inherit; font-size: 12px; font-family: inherit;
 }
 .tg-mini.danger { border-color: rgba(247, 150, 120, 0.6); color: #f79678; }
-</style>
+
+.tg-playlist {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 12px 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px dashed rgba(255, 255, 255, 0.14);
+  font-size: 13px;
+}
+.tg-playlist-label { display: inline-flex; align-items: center; gap: 6px; }
+.tg-playlist-label em { font-style: normal; opacity: 0.6; }</style>

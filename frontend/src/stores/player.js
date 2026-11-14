@@ -441,6 +441,10 @@ export const usePlayerStore = defineStore('player', {
     },
 
     handleEnded() {
+      // 一起听房间绑定歌单时（SRS REC-01）：房主的歌播完自动切歌单下一首
+      if (globalThis.__togetherHandleEnded && globalThis.__togetherHandleEnded()) {
+        return
+      }
       if (this.playMode === 'single') {
         this.ensureAudio().play().catch(() => {})
         return
