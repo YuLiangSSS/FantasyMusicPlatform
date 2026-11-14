@@ -187,6 +187,7 @@ powershell -ExecutionPolicy Bypass -File frontend\android\build-apk.ps1 -NoOpen
 - 后端统一返回 `Result<T>`，业务错误用 `ErrorCode` / `BizException`；中文提示保持与现有风格一致。
 - 新增接口注意网关白名单与 JWT 鉴权；需要用户身份的接口从 `UserContext` 取 userId。
 - 前端保持 Vue 3 Composition API、现有 `stores/`、`api/`、`components/` 结构；新页面要兼顾桌面和手机端。
+- **图片一律本地上传**：所有图片字段（头像、封面、动态配图、广告素材、歌曲/专辑封面等）都从本机选文件，走 `POST /api/user/uploads/image?kind=...`，不要给用户暴露手填图片 URL 的输入框；新增图片用途时在 `MediaUploadService.IMAGE_KIND_DIRS` 登记 `kind → 目录`，前端优先复用 `components/ImageUploadInput.vue` 与 `api/upload.js`。
 - 数据库访问使用 MyBatis-Plus；Redis key 统一走 `RedisKeys`，不要散落硬编码。
 - PowerShell 脚本含中文时必须保存为 **UTF-8 with BOM**，并用 `System.Management.Automation.Language.Parser` 做语法检查；不要使用 `$home` 这类保留变量。
 - 测试不要给真实手机号/邮箱发短信/邮件；使用测试白名单：
