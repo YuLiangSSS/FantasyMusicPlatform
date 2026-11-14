@@ -36,6 +36,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.StringUtils;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -162,6 +163,9 @@ public class CatalogAdminService {
     @Transactional(rollbackFor = Exception.class)
     public MusicSong update(Long id, SongSaveRequest request) {
         MusicSong song = requireSong(id);
+        if (isFrozen(song)) {
+            throw new BizException("歌曲已冻结，请先解冻后再编辑");
+        }
         String fromReview = song.getReviewStatus();
         String fromPublish = song.getPublishStatus();
         boolean wasPublished = PUBLISH_PUBLISHED.equals(fromPublish);
@@ -294,6 +298,9 @@ public class CatalogAdminService {
     @Transactional(rollbackFor = Exception.class)
     public MusicSong publish(Long id) {
         MusicSong song = requireSong(id);
+        if (isFrozen(song)) {
+            throw new BizException("歌曲已冻结，不能发布，请先解冻");
+        }
         if (!REVIEW_APPROVED.equals(song.getReviewStatus())) {
             throw BizException.of(ErrorCode.SONG_NOT_APPROVED);
         }
@@ -330,6 +337,61 @@ public class CatalogAdminService {
         audit(id, "UNPUBLISH", song.getReviewStatus(), song.getReviewStatus(), PUBLISH_PUBLISHED, PUBLISH_UNPUBLISHED,
                 StringUtils.hasText(remark) ? remark : "下架");
         return song;
+    }
+
+    /** 冻结歌曲（SRS ADM-02）：从曲库与检索移除，冻结记录写入审核流水；冻结后不可编辑/发布 */
+    @Transactional(rollbackFor = Exception.class)
+    public MusicSong freeze(Long id, String reason) {
+        MusicSong song = requireSong(id);
+        if (isFrozen(song)) {
+            throw new BizException("该歌曲已处于冻结状态");
+        }
+        String remark = StringUtils.hasText(reason) ? reason.trim() : "违规内容";
+        if (remark.length() > 200) {
+            remark = remark.substring(0, 200);
+        }
+        MusicSong update = new MusicSong();
+        update.setId(id);
+        update.setFreezeStatus(1);
+        update.setFreezeReason(remark);
+        update.setFreezeTime(LocalDateTime.now());
+        update.setFreezeBy(UserContext.getUserId());
+        songMapper.updateById(update);
+        MusicSong frozen = songMapper.selectById(id);
+        String genre = frozen.getGenre();
+        runAfterCommit(() -> indexService.removeSong(id, genre));
+        audit(id, "FREEZE", frozen.getReviewStatus(), frozen.getReviewStatus(),
+                frozen.getPublishStatus(), frozen.getPublishStatus(), "冻结歌曲：" + remark);
+        log.info("[曲库后台] 冻结歌曲 id={} title={} 原因={}", id, frozen.getTitle(), remark);
+        return frozen;
+    }
+
+    /** 解冻歌曲（SRS ADM-02）：恢复后若仍为已发布状态，重新写入曲库读模型 */
+    @Transactional(rollbackFor = Exception.class)
+    public MusicSong unfreeze(Long id) {
+        MusicSong song = requireSong(id);
+        if (!isFrozen(song)) {
+            throw new BizException("该歌曲未被冻结");
+        }
+        MusicSong update = new MusicSong();
+        update.setId(id);
+        update.setFreezeStatus(0);
+        update.setFreezeReason(null);
+        update.setFreezeTime(null);
+        update.setFreezeBy(null);
+        songMapper.updateById(update);
+        MusicSong restored = songMapper.selectById(id);
+        if (PUBLISH_PUBLISHED.equals(restored.getPublishStatus())) {
+            runAfterCommit(() -> indexService.syncSong(restored));
+        }
+        audit(id, "UNFREEZE", restored.getReviewStatus(), restored.getReviewStatus(),
+                restored.getPublishStatus(), restored.getPublishStatus(), "解冻歌曲");
+        log.info("[曲库后台] 解冻歌曲 id={} title={}", id, restored.getTitle());
+        return restored;
+    }
+
+    private boolean isFrozen(MusicSong song) {
+        return song.getFreezeStatus() != null && song.getFreezeStatus() == 1;
     }
 
     public List<MusicSongAudit> audits(Long songId) {
@@ -627,7 +689,10 @@ public class CatalogAdminService {
         int synced = 0;
         int removed = 0;
         for (MusicSong song : songs) {
-            if (PUBLISH_PUBLISHED.equals(song.getPublishStatus())) {
+            if (isFrozen(song)) {
+                indexService.removeSong(song.getId(), song.getGenre());
+                removed++;
+            } else if (PUBLISH_PUBLISHED.equals(song.getPublishStatus())) {
                 indexService.syncSong(song);
                 synced++;
             } else {

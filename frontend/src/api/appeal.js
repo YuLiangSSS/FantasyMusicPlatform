@@ -33,7 +33,9 @@ export const appealApi = {
   /** 封禁用户 { userId, days, reason } */
   ban: (data) => http.post('/user/admin/ban', data),
   /** 解封用户 */
-  unban: (userId) => http.post(`/user/admin/${userId}/unban`)
+  unban: (userId) => http.post(`/user/admin/${userId}/unban`),
+  /** 某用户的封禁/解封记录 */
+  banRecords: (userId) => http.get(`/user/admin/${userId}/ban-records`)
 }
 
 export default appealApi

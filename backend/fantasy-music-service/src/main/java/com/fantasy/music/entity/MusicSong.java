@@ -53,6 +53,11 @@ public class MusicSong {
     private String reviewStatus;
     /** DRAFT / PUBLISHED / UNPUBLISHED */
     private String publishStatus;
+    /** 冻结状态：0 正常 / 1 已冻结（冻结后从曲库与检索中移除，不可播放） */
+    private Integer freezeStatus;
+    private String freezeReason;
+    private LocalDateTime freezeTime;
+    private Long freezeBy;
     private String auditRemark;
     private Long createBy;
     private Long updateBy;

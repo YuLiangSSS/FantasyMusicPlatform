@@ -84,6 +84,13 @@ public class AdminAppealController {
         return Result.success("用户已解封", null);
     }
 
+    /** 某用户的封禁 / 解封记录（SRS ADM-03） */
+    @GetMapping("/admin/{id}/ban-records")
+    public Result<java.util.List<com.fantasy.user.entity.UserBanRecord>> banRecords(@PathVariable Long id) {
+        requireAdmin();
+        return Result.success(appealService.banRecords(id));
+    }
+
     private void requireAdmin() {
         if (!UserContext.isAdmin()) {
             throw new BizException(ErrorCode.FORBIDDEN);

@@ -10,6 +10,9 @@ const toast = useToastStore()
 const loading = ref(true)
 const data = ref(null)
 const refreshing = ref(false)
+/** 趋势区间：7 / 30 / 90 天（SRS ADM-01） */
+const rangeDays = ref(7)
+const ranges = [7, 30, 90]
 
 const today = computed(() => data.value?.today || {})
 const totals = computed(() => data.value?.totals || {})
@@ -27,12 +30,64 @@ const money = (value) => `¥${Number(value || 0).toFixed(2)}`
 async function load() {
   loading.value = true
   try {
-    data.value = await http.get('/user/admin/dashboard')
+    data.value = await http.get('/user/admin/dashboard', { params: { days: rangeDays.value } })
   } catch (e) {
     toast.error(e.message || '看板加载失败')
   } finally {
     loading.value = false
   }
+}
+
+function setRange(days) {
+  if (rangeDays.value === days) return
+  rangeDays.value = days
+  load()
+}
+
+/** 导出 CSV（今日指标 + 累计指标 + 趋势明细） */
+function exportCsv() {
+  const lines = []
+  const push = (...cols) => lines.push(cols.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(','))
+  push('幻乐音乐平台 · 经营看板', `导出时间 ${new Date().toLocaleString('zh-CN')}`)
+  push('范围', `近 ${rangeDays.value} 天`)
+  push('')
+  push('今日指标', '数值')
+  push('日期', today.value.date || '')
+  push('今日收入', money(today.value.revenueAmount))
+  push('充值金额', money(today.value.rechargeAmount))
+  push('会员收入', money(today.value.vipAmount))
+  push('新增用户', today.value.newUsers || 0)
+  push('活跃用户', today.value.activeUsers || 0)
+  push('播放次数', today.value.playCount || 0)
+  push('收费单曲成交', today.value.purchaseCount || 0)
+  push('打赏星币', today.value.tipCoins || 0)
+  push('')
+  push('累计指标', '数值')
+  push('用户总数', totals.value.totalUsers || 0)
+  push('VIP 用户', totals.value.activeVipUsers || 0)
+  push('累计播放', totals.value.totalPlays || 0)
+  push('累计充值', money(totals.value.totalRechargeAmount))
+  push('累计会员收入', money(totals.value.totalVipAmount))
+  push('累计打赏星币', totals.value.totalTipCoins || 0)
+  push('累计单曲成交', totals.value.totalPurchaseCount || 0)
+  push('已发布歌曲', totals.value.publishedSongs || 0)
+  push('歌手数', totals.value.totalSingers || 0)
+  push('')
+  push('日期', '新增用户', '活跃用户', '播放次数', '充值金额', '会员收入', '打赏星币', '单曲成交')
+  trend.value.forEach((day) => {
+    push(day.date, day.newUsers || 0, day.activeUsers || 0, day.playCount || 0,
+      day.rechargeAmount || 0, day.vipAmount || 0, day.tipCoins || 0, day.purchaseCount || 0)
+  })
+  const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `幻乐经营看板-${rangeDays.value}天-${new Date().toISOString().slice(0, 10)}.csv`
+  document.body.appendChild(link)
+  link.click()
+  document.body.removeChild(link)
+  URL.revokeObjectURL(url)
+  toast.success('CSV 已导出')
 }
 
 async function refreshSnapshot() {
@@ -57,12 +112,29 @@ onMounted(load)
       <div>
         <p class="eyebrow">ADMIN · 经营看板</p>
         <h1>平台数据看板</h1>
-        <p class="sub">今日经营指标、近 7 天趋势、内容与工单待办、热门歌曲；每次打开自动刷新今日快照。</p>
+        <p class="sub">今日经营指标、近 {{ rangeDays }} 天趋势、内容与工单待办、热门歌曲；每次打开自动刷新今日快照。</p>
       </div>
-      <button class="btn btn-ghost btn-sm" :disabled="refreshing" @click="refreshSnapshot">
-        <AppIcon name="refresh" :size="14" />
-        {{ refreshing ? '刷新中…' : '刷新今日快照' }}
-      </button>
+      <div class="head-actions">
+        <div class="range-chips">
+          <button
+            v-for="day in ranges"
+            :key="day"
+            class="range-chip"
+            :class="{ active: rangeDays === day }"
+            @click="setRange(day)"
+          >
+            近 {{ day }} 天
+          </button>
+        </div>
+        <button class="btn btn-ghost btn-sm" @click="exportCsv">
+          <AppIcon name="download" :size="14" />
+          导出 CSV
+        </button>
+        <button class="btn btn-ghost btn-sm" :disabled="refreshing" @click="refreshSnapshot">
+          <AppIcon name="refresh" :size="14" />
+          {{ refreshing ? '刷新中…' : '刷新今日快照' }}
+        </button>
+      </div>
     </header>
 
     <AdminNav />
@@ -112,7 +184,7 @@ onMounted(load)
       <!-- 7 日趋势 -->
       <section class="panel glass">
         <header class="panel-head">
-          <h2>近 7 天播放趋势</h2>
+          <h2>近 {{ rangeDays }} 天播放趋势</h2>
           <span class="faint">每日快照</span>
         </header>
         <div class="trend-bars">
@@ -209,6 +281,41 @@ onMounted(load)
   font-size: 13px;
   line-height: 1.7;
   color: var(--text-dim);
+}
+
+.head-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.range-chips {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 99px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.range-chip {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 99px;
+  font-size: 12px;
+  color: var(--text-dim);
+  transition: color 0.2s, background 0.2s;
+}
+
+.range-chip:hover {
+  color: var(--text);
+}
+
+.range-chip.active {
+  color: #080a14;
+  font-weight: 700;
+  background: linear-gradient(115deg, #a5e5ff, #d8caff);
 }
 
 .placeholder {

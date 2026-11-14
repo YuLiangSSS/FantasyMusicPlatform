@@ -32,6 +32,23 @@ const banning = ref(false)
 const unbanDialog = reactive({ open: false, user: null })
 const unbanning = ref(false)
 
+/** 封禁 / 解封记录（SRS ADM-03） */
+const recordsModal = reactive({ open: false, user: null, loading: false, list: [] })
+
+async function openRecords(user) {
+  recordsModal.user = user
+  recordsModal.open = true
+  recordsModal.loading = true
+  recordsModal.list = []
+  try {
+    recordsModal.list = (await appealApi.banRecords(user.id)) || []
+  } catch (e) {
+    toast.error(e?.message || '记录加载失败')
+  } finally {
+    recordsModal.loading = false
+  }
+}
+
 const hasMore = computed(() => pager.page < pager.pages)
 
 function statusText(s) {
@@ -213,6 +230,9 @@ onMounted(() => loadPage(1))
               >
                 <AppIcon name="check" :size="14" /> 解封
               </button>
+              <button class="btn btn-ghost btn-sm" @click="openRecords(user)">
+                <AppIcon name="clock" :size="14" /> 记录
+              </button>
             </div>
           </article>
         </template>
@@ -245,7 +265,7 @@ onMounted(() => loadPage(1))
             <option :value="30">30 天</option>
             <option :value="0">永久封禁</option>
           </select>
-          <label class="field-label">封禁原因 <span class="count-hint">（将展示在对方的申诉页，最多 200 字）</span></label>
+          <label class="field-label">封禁原因 <span class="count-hint">（将展示在对方的申诉页，10~200 字）</span></label>
           <textarea
             v-model="banModal.reason"
             class="input modal-textarea"
@@ -272,6 +292,32 @@ onMounted(() => loadPage(1))
       :loading="unbanning"
       @confirm="confirmUnban"
     />
+
+    <!-- 封禁 / 解封记录 -->
+    <transition name="fade">
+      <div v-if="recordsModal.open" class="modal-mask" @click.self="recordsModal.open = false">
+        <div class="modal glass records-modal">
+          <h3 class="modal-title">
+            冻结记录
+            <span v-if="recordsModal.user" class="modal-user">「{{ recordsModal.user.nickname || recordsModal.user.username }}」</span>
+          </h3>
+          <p v-if="recordsModal.loading" class="records-empty">加载中…</p>
+          <p v-else-if="!recordsModal.list.length" class="records-empty">还没有封禁 / 解封记录</p>
+          <ul v-else class="records-list">
+            <li v-for="item in recordsModal.list" :key="item.id" class="records-item">
+              <span class="records-action" :class="{ unban: item.action === 'UNBAN' }">
+                {{ item.action === 'UNBAN' ? '解封' : (item.days ? `封禁 ${item.days} 天` : '永久封禁') }}
+              </span>
+              <span class="records-reason">{{ item.reason || '—' }}</span>
+              <span class="records-time">{{ (item.createTime || '').replace('T', ' ').slice(0, 16) }}</span>
+            </li>
+          </ul>
+          <div class="modal-actions">
+            <button class="btn btn-ghost btn-sm" @click="recordsModal.open = false">关闭</button>
+          </div>
+        </div>
+      </div>
+    </transition>
   </div>
 </template>
 
@@ -515,6 +561,66 @@ onMounted(() => loadPage(1))
 
 .modal-user {
   color: var(--pink);
+}
+
+.records-modal {
+  max-width: 560px;
+}
+
+.records-empty {
+  color: var(--text-faint);
+  font-size: 13px;
+  padding: 12px 0;
+}
+
+.records-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.records-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--line);
+  font-size: 12.5px;
+}
+
+.records-action {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border-radius: 99px;
+  color: #fca5a5;
+  background: rgba(248, 113, 113, 0.12);
+  border: 1px solid rgba(248, 113, 113, 0.3);
+}
+
+.records-action.unban {
+  color: #86efac;
+  background: rgba(134, 239, 172, 0.1);
+  border-color: rgba(134, 239, 172, 0.3);
+}
+
+.records-reason {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.records-time {
+  flex-shrink: 0;
+  color: var(--text-faint);
+  font-size: 11.5px;
 }
 
 .field-label {

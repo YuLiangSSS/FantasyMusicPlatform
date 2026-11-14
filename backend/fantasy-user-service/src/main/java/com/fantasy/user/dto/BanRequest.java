@@ -20,6 +20,6 @@ public class BanRequest {
     private Integer days;
 
     @NotBlank(message = "封禁原因不能为空")
-    @Size(max = 200, message = "封禁原因最多 200 字")
+    @Size(min = 10, max = 200, message = "封禁原因需填写 10~200 字")
     private String reason;
 }

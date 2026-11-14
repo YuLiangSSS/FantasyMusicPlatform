@@ -9,6 +9,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Map;
@@ -26,9 +27,9 @@ public class AdminDashboardController {
     private final DashboardService dashboardService;
 
     @GetMapping
-    public Result<Map<String, Object>> overview() {
+    public Result<Map<String, Object>> overview(@RequestParam(defaultValue = "7") int days) {
         requireAdmin();
-        return Result.success(dashboardService.overview());
+        return Result.success(dashboardService.overview(days));
     }
 
     /** 手动刷新今日快照 */

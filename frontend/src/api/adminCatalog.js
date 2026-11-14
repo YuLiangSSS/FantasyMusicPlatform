@@ -15,6 +15,8 @@ export const adminCatalogApi = {
   reject: (id, remark) => http.post(`/music/admin/songs/${id}/reject`, { remark }),
   publish: (id) => http.post(`/music/admin/songs/${id}/publish`),
   unpublish: (id, remark) => http.post(`/music/admin/songs/${id}/unpublish`, { remark }),
+  freeze: (id, reason) => http.post(`/music/admin/songs/${id}/freeze`, { remark: reason }),
+  unfreeze: (id) => http.post(`/music/admin/songs/${id}/unfreeze`),
   audits: (id) => http.get(`/music/admin/songs/${id}/audits`),
   allAudits: (params) => http.get('/music/admin/audits', { params }),
   /** 歌曲 AI 自动审核记录（提交审核时生成） */

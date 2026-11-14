@@ -23,6 +23,9 @@ const albums = ref([])
 const busyId = ref(null)
 const rejectTarget = ref(null)
 const rejectReason = ref('')
+/* 冻结歌曲（SRS ADM-02） */
+const freezeTarget = ref(null)
+const freezeReason = ref('')
 const confirmDelete = ref(null)
 
 const editOpen = ref(false)
@@ -232,10 +235,38 @@ async function act(row, action) {
     if (action === 'approve') await adminCatalogApi.approve(row.id, '审核通过')
     if (action === 'publish') await adminCatalogApi.publish(row.id)
     if (action === 'unpublish') await adminCatalogApi.unpublish(row.id, '后台下架')
-    toast.success('操作成功')
+    if (action === 'unfreeze') {
+      await adminCatalogApi.unfreeze(row.id)
+      toast.success('歌曲已解冻')
+    }
     await load()
   } catch (e) {
     toast.error(e.message || '操作失败')
+  } finally {
+    busyId.value = null
+  }
+}
+
+/** 打开冻结弹窗 */
+function openFreeze(row) {
+  freezeTarget.value = row
+  freezeReason.value = ''
+}
+
+/** 确认冻结：填原因并记录到审核流水 */
+async function doFreeze() {
+  if (!freezeReason.value.trim()) {
+    toast.info('请填写冻结原因')
+    return
+  }
+  busyId.value = freezeTarget.value.id
+  try {
+    await adminCatalogApi.freeze(freezeTarget.value.id, freezeReason.value.trim())
+    toast.success('歌曲已冻结')
+    freezeTarget.value = null
+    await load()
+  } catch (e) {
+    toast.error(e.message || '冻结失败')
   } finally {
     busyId.value = null
   }
@@ -466,7 +497,10 @@ onMounted(async () => {
                 <span v-else class="faint small">未审核</span>
               </td>
               <td><span class="badge" :class="'r-' + row.reviewStatus">{{ reviewText[row.reviewStatus] || row.reviewStatus }}</span></td>
-              <td><span class="badge" :class="'p-' + row.publishStatus">{{ publishText[row.publishStatus] || row.publishStatus }}</span></td>
+              <td>
+                <span class="badge" :class="'p-' + row.publishStatus">{{ publishText[row.publishStatus] || row.publishStatus }}</span>
+                <span v-if="row.freezeStatus === 1" class="badge frozen" :title="row.freezeReason || ''">冻结</span>
+              </td>
               <td class="ops">
                 <button class="mini" @click="openEdit(row)">编辑</button>
                 <button v-if="row.reviewStatus === 'DRAFT' || row.reviewStatus === 'REJECTED'" class="mini" :disabled="busyId === row.id" @click="act(row, 'submit')">提交审核</button>
@@ -474,6 +508,8 @@ onMounted(async () => {
                 <button v-if="row.reviewStatus === 'PENDING'" class="mini danger" @click="openReject(row)">驳回</button>
                 <button v-if="row.reviewStatus === 'APPROVED' && row.publishStatus !== 'PUBLISHED'" class="mini" :disabled="busyId === row.id" @click="act(row, 'publish')">发布</button>
                 <button v-if="row.publishStatus === 'PUBLISHED'" class="mini" :disabled="busyId === row.id" @click="act(row, 'unpublish')">下架</button>
+                <button v-if="row.freezeStatus !== 1" class="mini danger" :disabled="busyId === row.id" @click="openFreeze(row)">冻结</button>
+                <button v-else class="mini" :disabled="busyId === row.id" @click="act(row, 'unfreeze')">解冻</button>
                 <button class="mini" @click="openAudits(row)">记录</button>
                 <button class="mini danger" @click="confirmDelete = row">删除</button>
               </td>
@@ -689,6 +725,18 @@ onMounted(async () => {
       </template>
     </BaseModal>
 
+    <BaseModal :model-value="Boolean(freezeTarget)" title="冻结歌曲" width="440px" @update:model-value="freezeTarget = null">
+      <label class="field">
+        <span class="field-label">冻结原因 *</span>
+        <textarea v-model="freezeReason" class="input" rows="3" maxlength="200" placeholder="例如：版权存疑、内容违规" />
+      </label>
+      <p class="faint small">冻结后歌曲会立即从曲库、搜索与播放中移除，并写入审核流水；可随时解冻。</p>
+      <template #footer>
+        <button class="btn btn-ghost btn-sm" @click="freezeTarget = null">取消</button>
+        <button class="btn btn-ghost btn-sm" :disabled="busyId === freezeTarget?.id" @click="doFreeze">确认冻结</button>
+      </template>
+    </BaseModal>
+
     <ConfirmDialog
       :model-value="Boolean(confirmDelete)"
       title="删除歌曲"
@@ -839,6 +887,13 @@ onMounted(async () => {
   background: rgba(255, 255, 255, 0.06);
   border: 1px solid var(--line);
   white-space: nowrap;
+}
+
+.badge.frozen {
+  margin-left: 4px;
+  color: #fca5a5;
+  border-color: rgba(248, 113, 113, 0.4);
+  background: rgba(248, 113, 113, 0.12);
 }
 
 .r-DRAFT,

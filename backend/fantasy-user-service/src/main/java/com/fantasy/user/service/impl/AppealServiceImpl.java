@@ -9,6 +9,7 @@ import com.fantasy.common.exception.BizException;
 import com.fantasy.common.model.NotificationInternalRequest;
 import com.fantasy.common.result.ErrorCode;
 import com.fantasy.common.result.PageResult;
+import com.fantasy.common.security.UserContext;
 import com.fantasy.user.client.NotificationInternalGateway;
 import com.fantasy.user.dto.AppealCreateRequest;
 import com.fantasy.user.dto.AppealHandleRequest;
@@ -17,7 +18,9 @@ import com.fantasy.user.dto.BanInfoVO;
 import com.fantasy.user.dto.BanRequest;
 import com.fantasy.user.entity.Appeal;
 import com.fantasy.user.entity.User;
+import com.fantasy.user.entity.UserBanRecord;
 import com.fantasy.user.mapper.AppealMapper;
+import com.fantasy.user.mapper.UserBanRecordMapper;
 import com.fantasy.user.mapper.UserMapper;
 import com.fantasy.user.service.AppealService;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -69,6 +72,7 @@ public class AppealServiceImpl implements AppealService {
 
     private final AppealMapper appealMapper;
     private final UserMapper userMapper;
+    private final UserBanRecordMapper banRecordMapper;
     private final StringRedisTemplate redisTemplate;
     private final NotificationInternalGateway notificationGateway;
     private final ObjectMapper objectMapper;
@@ -322,6 +326,10 @@ public class AppealServiceImpl implements AppealService {
         if (user == null) {
             throw BizException.of(ErrorCode.USER_NOT_FOUND);
         }
+        // SRS ADM-03：管理员账号不可被其他管理员冻结
+        if (CommonConstants.ROLE_ADMIN.equals(user.getRole())) {
+            throw new BizException("不能封禁管理员账号");
+        }
         boolean permanent = request.getDays() == null || request.getDays() <= 0;
         LocalDateTime banEnd = null;
         int days = 0;
@@ -361,6 +369,10 @@ public class AppealServiceImpl implements AppealService {
                 redisTemplate.expire(RedisKeys.banInfo(userId), ttlSec, TimeUnit.SECONDS);
             }
         }
+        recordBan(userId, "BAN", days,
+                request.getReason() == null ? null : request.getReason().trim());
+        log.info("[封禁] 管理员 {} 封禁用户 {}（{}），原因：{}", UserContext.getUserId(), userId,
+                permanent ? "永久" : days + " 天", request.getReason());
     }
 
     @Override
@@ -382,6 +394,34 @@ public class AppealServiceImpl implements AppealService {
         userMapper.updateById(update);
         redisTemplate.opsForZSet().remove(RedisKeys.BANNED_USERS, String.valueOf(userId));
         redisTemplate.delete(RedisKeys.banInfo(userId));
+        recordBan(userId, "UNBAN", 0, "手动解封");
+    }
+
+    @Override
+    public List<UserBanRecord> banRecords(Long userId) {
+        if (userId == null) {
+            return List.of();
+        }
+        return banRecordMapper.selectList(new LambdaQueryWrapper<UserBanRecord>()
+                .eq(UserBanRecord::getUserId, userId)
+                .orderByDesc(UserBanRecord::getId)
+                .last("limit 50"));
+    }
+
+    /** 写入冻结 / 解冻记录（SRS ADM-03） */
+    private void recordBan(Long userId, String action, int days, String reason) {
+        try {
+            UserBanRecord record = new UserBanRecord();
+            record.setUserId(userId);
+            record.setAdminId(UserContext.getUserId());
+            record.setAction(action);
+            record.setDays(days);
+            record.setReason(reason == null ? null : (reason.length() > 200 ? reason.substring(0, 200) : reason));
+            banRecordMapper.insert(record);
+        } catch (Exception e) {
+            // 记录失败不影响封禁主流程
+            log.warn("[封禁记录] 写入失败 userId={} action={}：{}", userId, action, e.getMessage());
+        }
     }
 
     /** 管理员ID列表（带 5 分钟缓存） */

@@ -92,6 +92,22 @@ CREATE TABLE IF NOT EXISTS `t_appeal`
   DEFAULT CHARSET = utf8mb4
   COLLATE = utf8mb4_unicode_ci COMMENT ='封禁申诉表';
 
+-- 用户冻结 / 解冻记录（SRS ADM-03）：每次封禁、解封都写一条，供后台查询历史与留痕
+CREATE TABLE IF NOT EXISTS `t_user_ban_record`
+(
+    `id`          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `user_id`     BIGINT UNSIGNED NOT NULL COMMENT '被操作用户',
+    `admin_id`    BIGINT UNSIGNED          DEFAULT NULL COMMENT '操作管理员',
+    `action`      VARCHAR(16)     NOT NULL COMMENT 'BAN / UNBAN',
+    `days`        INT             NOT NULL DEFAULT 0 COMMENT '封禁天数（0=永久；解封为 0）',
+    `reason`      VARCHAR(200)             DEFAULT NULL COMMENT '封禁原因 / 解封备注',
+    `create_time` DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    KEY `idx_user_time` (`user_id`, `create_time`)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_unicode_ci COMMENT ='用户冻结解冻记录';
+
 -- 说明：不再在建库脚本里插入演示管理员 admin/admin123456。
 -- 默认管理员属于「公开口令」，生产部署一启动就存在等于留后门；
 -- 本地/演示环境由 DevAccountBootstrap 在非 prod 启动时补建（账号 admin / 密码 admin123456），

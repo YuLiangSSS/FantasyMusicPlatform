@@ -39,4 +39,7 @@ public interface AppealService {
 
     /** 解封用户（清空封禁状态、移除 Redis 封禁缓存） */
     void unban(Long userId);
+
+    /** 某用户的封禁 / 解封记录（后台查询历史，按时间倒序） */
+    java.util.List<com.fantasy.user.entity.UserBanRecord> banRecords(Long userId);
 }

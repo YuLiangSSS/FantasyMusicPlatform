@@ -119,6 +119,20 @@ public class MusicAdminController {
         return Result.success("已下架", catalogAdminService.unpublish(id, remarkOf(request)));
     }
 
+    /** 冻结歌曲（SRS ADM-02）：从曲库与检索中移除，冻结记录写入审核流水 */
+    @PostMapping("/songs/{id}/freeze")
+    public Result<MusicSong> freeze(@PathVariable Long id, @RequestBody(required = false) ReviewRequest request) {
+        requireAdmin();
+        return Result.success("歌曲已冻结", catalogAdminService.freeze(id, remarkOf(request)));
+    }
+
+    /** 解冻歌曲（SRS ADM-02）：已发布作品解冻后重新写入曲库读模型 */
+    @PostMapping("/songs/{id}/unfreeze")
+    public Result<MusicSong> unfreeze(@PathVariable Long id) {
+        requireAdmin();
+        return Result.success("歌曲已解冻", catalogAdminService.unfreeze(id));
+    }
+
     @GetMapping("/songs/{id}/audits")
     public Result<List<MusicSongAudit>> audits(@PathVariable Long id) {
         requireAdmin();

@@ -31,9 +31,10 @@ public class DashboardService {
 
     private final DashboardMapper dashboardMapper;
 
-    /** 看板数据：{ today, totals, trend, pending, topSongs } */
+    /** 看板数据：{ today, totals, trend, pending, topSongs }；days 支持 7/30/90 */
     @Transactional(rollbackFor = Exception.class)
-    public Map<String, Object> overview() {
+    public Map<String, Object> overview(int days) {
+        int range = normalizeDays(days);
         String today = LocalDate.now().toString();
         SystemTile todayStat = build(today);
         upsertToday(today, todayStat);
@@ -41,10 +42,18 @@ public class DashboardService {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("today", toMap(todayStat));
         result.put("totals", totals());
-        result.put("trend", trend());
+        result.put("rangeDays", range);
+        result.put("trend", trend(range));
         result.put("pending", pending());
         result.put("topSongs", dashboardMapper.topSongs(7, 5));
         return result;
+    }
+
+    private int normalizeDays(int days) {
+        if (days == 30 || days == 90) {
+            return days;
+        }
+        return TREND_DAYS;
     }
 
     /** 手动刷新今日快照（后台按钮） */
@@ -92,9 +101,9 @@ public class DashboardService {
         }
     }
 
-    private List<Map<String, Object>> trend() {
+    private List<Map<String, Object>> trend(int days) {
         LocalDate today = LocalDate.now();
-        LocalDate from = today.minusDays(TREND_DAYS - 1L);
+        LocalDate from = today.minusDays(days - 1L);
         List<StatDaily> rows = dashboardMapper.selectList(new LambdaQueryWrapper<StatDaily>()
                 .ge(StatDaily::getStatDate, from)
                 .orderByAsc(StatDaily::getStatDate));
@@ -102,7 +111,7 @@ public class DashboardService {
         rows.forEach(r -> byDate.put(r.getStatDate().toString(), r));
 
         List<Map<String, Object>> result = new ArrayList<>();
-        for (int i = 0; i < TREND_DAYS; i++) {
+        for (int i = 0; i < days; i++) {
             String date = from.plusDays(i).toString();
             StatDaily row = byDate.get(date);
             Map<String, Object> point = new LinkedHashMap<>();
