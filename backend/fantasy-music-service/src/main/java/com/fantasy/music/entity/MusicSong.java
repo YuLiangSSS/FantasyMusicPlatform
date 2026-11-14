@@ -31,6 +31,8 @@ public class MusicSong {
     private Long categoryId;
     /** 曲风名（与 Redis 的 genre 索引一致） */
     private String genre;
+    /** 语种（SRS CRE-02）：国语/粤语/英语/日语/韩语/纯音乐等 */
+    private String language;
     private String coverUrl;
     private String audioUrl;
     private Integer duration;

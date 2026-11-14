@@ -207,5 +207,7 @@ bash /root/apply-migrations.sh /opt/fantasy/migrations             # 执行 + �
 | `20261122-srs-2-11-ads.sql` | SRS ADM-05 广告投放：`t_ad_material` 增加 `ad_type`（REWARD/BANNER/SPLASH）、`budget_coin`（投放预算）、`start_time` / `end_time`（投放周期）。ALTER 不幂等，请用 `scripts\apply-migrations.ps1` 执行 | SRS ADM-05 广告发布 |
 | `20261123-srs-2-11-notice.sql` | SRS ADM-04 信息推送：新增 `t_notice`（标题 / 内容 / 类型 / 目标群体 / 指定用户 / 状态 / 有效期 / 送达人数），支持草稿、编辑、发布。纯新增表，可重复执行 | SRS ADM-04 信息推送发布 |
 | `20261124-srs-2-10-gifts.sql` | SRS SET-01 打赏：新增 `t_gift` 礼物目录（星光 / 音符 / 麦克风 / 皇冠 / 火箭，可后台维护）与种子数据；`t_tip` 增加 `gift_id` / `gift_name` / `quantity`。ALTER 不幂等，请用 `scripts\apply-migrations.ps1` 执行 | SRS SET-01 打赏歌手 |
+| `20261125-srs-2-9-language.sql` | SRS CRE-02 作品属性：`music_song` 增加 `language`（语种：中文 / 英文 / 日文 / 韩文 / 其他），随作品保存与查询返回。ALTER 不幂等，请用 `scripts\apply-migrations.ps1` 执行 | SRS 2.9 创作者中心（作品语种） |
+| `20261126-srs-2-12-notice-recall.sql` | SRS ADM-04 公告撤回：`t_notification` 增加 `notice_id`（关联 `t_notice`），公告撤回时按 `notice_id` 将该公告已投递的消息标记为「已撤回」。ALTER 不幂等，请用 `scripts\apply-migrations.ps1` 执行 | SRS 2.12 消息中心 / ADM-04 信息推送 |
 
 执行完再更新中央建库脚本：`scripts\export-db.ps1 -SchemaOnly`（本机 DB 要先同步执行同一份迁移）。

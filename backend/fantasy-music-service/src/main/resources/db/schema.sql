@@ -85,6 +85,7 @@ CREATE TABLE IF NOT EXISTS `music_song`
     `album_name`     VARCHAR(120)             DEFAULT NULL COMMENT '专辑名（冗余）',
     `category_id`    BIGINT UNSIGNED          DEFAULT NULL COMMENT '曲风分类ID（music_category.id）',
     `genre`          VARCHAR(40)              DEFAULT NULL COMMENT '曲风名（与 Redis 索引一致）',
+    `language`       VARCHAR(20)              DEFAULT NULL COMMENT '语种（SRS CRE-02）',
     `cover_url`      VARCHAR(255)             DEFAULT NULL COMMENT '封面',
     `audio_url`      VARCHAR(255)             DEFAULT NULL COMMENT '音频地址',
     `duration`       INT             NOT NULL DEFAULT 0 COMMENT '时长（秒）',

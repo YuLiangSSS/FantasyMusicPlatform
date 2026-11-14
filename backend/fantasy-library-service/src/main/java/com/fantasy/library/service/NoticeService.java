@@ -40,6 +40,7 @@ public class NoticeService {
     private static final int MAX_PAGE_SIZE = 50;
     private static final String STATUS_DRAFT = "DRAFT";
     private static final String STATUS_PUBLISHED = "PUBLISHED";
+    private static final String STATUS_REVOKED = "REVOKED";
 
     private final NoticeMapper noticeMapper;
     private final NotificationMapper notificationMapper;
@@ -111,6 +112,7 @@ public class NoticeService {
             notification.setCategory("system");
             notification.setTitle(notice.getTitle());
             notification.setContent(notice.getContent());
+            notification.setNoticeId(notice.getId());
             notification.setIsRead(false);
             notification.setExpireTime(expireTime);
             notificationMapper.insert(notification);
@@ -133,6 +135,25 @@ public class NoticeService {
             throw new BizException("已发布的公告不可删除");
         }
         noticeMapper.deleteById(id);
+    }
+
+    /** 撤回已发布公告（SRS MSG-01）：收件箱中的公告消息逻辑删除，公告置为 REVOKED */
+    @Transactional(rollbackFor = Exception.class)
+    public int revoke(Long adminId, Long id) {
+        Notice notice = requireNotice(id);
+        if (!STATUS_PUBLISHED.equals(notice.getStatus())) {
+            throw new BizException("只有已发布的公告可以撤回");
+        }
+        int removed = notificationMapper.update(null, new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<Notification>()
+                .eq(Notification::getNoticeId, notice.getId())
+                .eq(Notification::getIsDeleted, false)
+                .set(Notification::getIsDeleted, true));
+        Notice update = new Notice();
+        update.setId(notice.getId());
+        update.setStatus(STATUS_REVOKED);
+        noticeMapper.updateById(update);
+        log.info("[公告] 管理员 {} 撤回公告 {}「{}」，下架收件 {} 条", adminId, notice.getId(), notice.getTitle(), removed);
+        return removed;
     }
 
     // ---------------------------------------------------------------- 私有

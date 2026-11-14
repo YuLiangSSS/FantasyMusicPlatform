@@ -24,6 +24,8 @@ public class SongVO implements Serializable {
     /** 时长：秒 */
     private Integer duration;
     private String genre;
+    /** 语种（SRS CRE-02） */
+    private String language;
     private List<String> tags = new ArrayList<>();
     /** 发行日期 yyyy-MM-dd */
     private String releaseDate;

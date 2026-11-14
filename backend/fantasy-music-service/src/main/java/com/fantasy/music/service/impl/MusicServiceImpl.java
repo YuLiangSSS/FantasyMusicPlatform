@@ -283,7 +283,7 @@ public class MusicServiceImpl implements MusicService {
 
     @Override
     public long recordPlay(Long id, Long userId) {
-        song(id);
+        SongVO song = song(id);
         // 播放量防刷（SRS BR-15）：同一用户同一首歌 5 分钟内重复上报只计一次
         if (userId != null && !acquirePlayDedup(userId, id)) {
             Long cached = repository.playCount(id);
@@ -293,8 +293,24 @@ public class MusicServiceImpl implements MusicService {
             trackPlayRate(userId);
         }
         repository.incrementPlay(id);
+        // 创作者看板每日播放趋势（SRS CRE-01）：只统计去重后的有效播放
+        trackCreatorDailyPlay(song.getArtistId());
         Long count = repository.playCount(id);
         return count == null ? 0 : count;
+    }
+
+    /** 按歌手 + 日期累加播放次数，保留 120 天供看板 7/30/90 天趋势读取 */
+    private void trackCreatorDailyPlay(Long singerId) {
+        if (singerId == null) {
+            return;
+        }
+        try {
+            String key = RedisKeys.creatorPlayDay(singerId, java.time.LocalDate.now().toString());
+            redis.opsForValue().increment(key);
+            redis.expire(key, java.time.Duration.ofDays(120));
+        } catch (Exception e) {
+            log.warn("[创作者看板] 每日播放计数失败 singerId={}：{}", singerId, e.getMessage());
+        }
     }
 
     /** 5 分钟内的重复上报不计数；返回 true 表示本次应计数 */

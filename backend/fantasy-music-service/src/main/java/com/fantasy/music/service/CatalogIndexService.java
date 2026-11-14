@@ -62,6 +62,7 @@ public class CatalogIndexService {
         vo.setAudioUrl(song.getAudioUrl());
         vo.setDuration(song.getDuration() == null ? 0 : song.getDuration());
         vo.setGenre(song.getGenre());
+        vo.setLanguage(song.getLanguage());
         vo.setTags(new ArrayList<>(tagsOf(id)));
         vo.setReleaseDate(song.getReleaseDate() == null ? null : song.getReleaseDate().toString());
         vo.setPlayCount(song.getPlayCount() == null ? 0L : song.getPlayCount());

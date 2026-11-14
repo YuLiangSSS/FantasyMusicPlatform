@@ -24,6 +24,7 @@ export const notificationApi = {
   createNotice: (data) => http.post('/library/notifications/admin/notices', data),
   updateNotice: (id, data) => http.put(`/library/notifications/admin/notices/${id}`, data),
   publishNotice: (id) => http.post(`/library/notifications/admin/notices/${id}/publish`),
+  revokeNotice: (id) => http.post(`/library/notifications/admin/notices/${id}/revoke`),
   deleteNotice: (id) => http.delete(`/library/notifications/admin/notices/${id}`)
 }
 

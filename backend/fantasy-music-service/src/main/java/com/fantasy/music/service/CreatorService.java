@@ -1,6 +1,7 @@
 package com.fantasy.music.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.fantasy.common.constant.RedisKeys;
 import com.fantasy.common.exception.BizException;
 import com.fantasy.common.model.NotificationInternalRequest;
 import com.fantasy.common.result.ErrorCode;
@@ -61,6 +62,7 @@ public class CreatorService {
     private final SongAiAuditService songAiAuditService;
     private final NotificationClient notificationClient;
     private final AudioFileValidator audioFileValidator;
+    private final org.springframework.data.redis.core.StringRedisTemplate redis;
 
     /** 当前登录用户对应的歌手资料；不是歌手返回 null */
     public SingerInfo mySinger(Long userId) {
@@ -77,8 +79,9 @@ public class CreatorService {
         return singer;
     }
 
-    /** 数据看板（CRE-01）：歌曲数 / 总播放 / 总收藏 / 播放排行，未开通时返回 enrolled=false */
-    public Map<String, Object> dashboard(Long userId) {
+    /** 数据看板（CRE-01）：歌曲数 / 总播放 / 总收藏 / 播放排行 / 近 N 天播放趋势，未开通时返回 enrolled=false */
+    public Map<String, Object> dashboard(Long userId, int days) {
+        int range = days == 30 || days == 90 ? days : 7;
         Map<String, Object> result = new LinkedHashMap<>();
         SingerInfo singer = mySinger(userId);
         if (singer == null) {
@@ -122,6 +125,8 @@ public class CreatorService {
         income.put("note", "打赏与收费单曲分成已计入收益账单；收益按月结算，结算完成后可提现（档位 1000/5000/10000 星币）");
 
         result.put("enrolled", true);
+        result.put("rangeDays", range);
+        result.put("trend", playTrend(singer.getId(), range));
         result.put("profile", singer);
         result.put("stats", stats);
         result.put("songRank", rank);
@@ -327,6 +332,29 @@ public class CreatorService {
     }
 
     // ---------------------------------------------------------------- 私有方法
+
+    /** 近 N 天播放趋势（SRS CRE-01）：读取按歌手 + 日期累加的有效播放计数 */
+    private List<Map<String, Object>> playTrend(Long singerId, int days) {
+        List<Map<String, Object>> trend = new ArrayList<>();
+        java.time.LocalDate today = java.time.LocalDate.now();
+        for (int i = days - 1; i >= 0; i--) {
+            java.time.LocalDate date = today.minusDays(i);
+            long plays = 0;
+            try {
+                String raw = redis.opsForValue().get(RedisKeys.creatorPlayDay(singerId, date.toString()));
+                if (raw != null && !raw.isBlank()) {
+                    plays = Long.parseLong(raw.trim());
+                }
+            } catch (Exception e) {
+                log.warn("[创作者看板] 读取 {} 播放趋势失败：{}", date, e.getMessage());
+            }
+            Map<String, Object> point = new LinkedHashMap<>();
+            point.put("date", date.toString());
+            point.put("plays", plays);
+            trend.add(point);
+        }
+        return trend;
+    }
 
     private List<MusicSong> songsOf(Long singerId) {
         return songMapper.selectList(new LambdaQueryWrapper<MusicSong>()

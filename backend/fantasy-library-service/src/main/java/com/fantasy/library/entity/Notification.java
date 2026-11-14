@@ -48,6 +48,9 @@ public class Notification {
     /** 关联业务ID（评论ID等） */
     private Long bizId;
 
+    /** 关联公告ID（t_notice.id，用于公告撤回时批量下架） */
+    private Long noticeId;
+
     /** 关联歌曲ID（前端跳转 /song/{id}） */
     private Long songId;
 

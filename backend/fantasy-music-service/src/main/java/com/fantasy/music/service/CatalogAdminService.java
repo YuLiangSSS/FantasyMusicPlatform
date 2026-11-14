@@ -776,6 +776,7 @@ public class CatalogAdminService {
         song.setTitle(request.getTitle().trim());
         song.setSubtitle(request.getSubtitle());
         song.setArtistId(request.getArtistId());
+        song.setLanguage(StringUtils.hasText(request.getLanguage()) ? request.getLanguage().trim() : null);
         song.setAlbumId(request.getAlbumId());
         song.setCoverUrl(request.getCoverUrl());
         song.setAudioUrl(request.getAudioUrl());

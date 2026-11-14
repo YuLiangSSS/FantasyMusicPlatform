@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -34,10 +35,10 @@ public class CreatorController {
 
     private final CreatorService creatorService;
 
-    /** 数据看板：未开通音乐人身份时返回 { enrolled: false } */
+    /** 数据看板：未开通音乐人身份时返回 { enrolled: false }；days=7/30/90 */
     @GetMapping("/dashboard")
-    public Result<Map<String, Object>> dashboard() {
-        return Result.success(creatorService.dashboard(UserContext.requireUserId()));
+    public Result<Map<String, Object>> dashboard(@RequestParam(defaultValue = "7") int days) {
+        return Result.success(creatorService.dashboard(UserContext.requireUserId(), days));
     }
 
     /** 我的歌曲（含审核 / 发布状态） */

@@ -5,7 +5,7 @@ import http from './http'
  * 歌手就是平台用户，后端按登录态定位「我的」歌手资料，不需要传 singerId。
  */
 export const creatorApi = {
-  dashboard: () => http.get('/music/creator/dashboard'),
+  dashboard: (days = 7) => http.get('/music/creator/dashboard', { params: { days } }),
   songs: () => http.get('/music/creator/songs'),
   apply: (data) => http.post('/music/creator/apply', data),
   updateProfile: (data) => http.put('/music/creator/profile', data),

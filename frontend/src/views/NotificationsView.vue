@@ -174,7 +174,7 @@ async function loadAdminNotices() {
   if (!isAdmin.value) return
   noticesLoading.value = true
   try {
-    const data = await notificationApi.adminNotices({ status: 'DRAFT', page: 1, size: 50 })
+    const data = await notificationApi.adminNotices({ page: 1, size: 50 })
     adminNotices.value = data?.records || []
   } catch {
     adminNotices.value = []
@@ -259,6 +259,16 @@ async function publishDraft(notice) {
     toast.error(e?.message || '发布失败')
   } finally {
     publishing.value = false
+  }
+}
+
+async function revokeNotice(notice) {
+  try {
+    const data = await notificationApi.revokeNotice(notice.id)
+    toast.success(`公告已撤回，下架 ${data?.removed ?? 0} 条收件`)
+    await Promise.all([loadAdminNotices(), loadPage(1), notificationStore.refresh()])
+  } catch (e) {
+    toast.error(e?.message || '撤回失败')
   }
 }
 
@@ -367,16 +377,27 @@ onMounted(() => {
           </div>
 
           <div v-if="adminNotices.length" class="draft-list">
-            <p class="draft-title">公告草稿（{{ adminNotices.length }}）</p>
+            <p class="draft-title">公告管理（{{ adminNotices.length }}）</p>
             <div v-for="notice in adminNotices" :key="notice.id" class="draft-item">
               <div class="draft-main">
-                <strong>{{ notice.title }}</strong>
+                <strong>
+                  {{ notice.title }}
+                  <span class="notice-status" :class="notice.status.toLowerCase()">
+                    {{ notice.status === 'DRAFT' ? '草稿' : notice.status === 'PUBLISHED' ? '已发布' : '已撤回' }}
+                  </span>
+                </strong>
                 <span class="draft-meta">{{ groupText[notice.targetGroup] || notice.targetGroup }} · {{ notice.content }}</span>
               </div>
               <div class="draft-ops">
-                <button class="btn btn-ghost btn-xs" @click="editNotice(notice)">编辑</button>
-                <button class="btn btn-primary btn-xs" :disabled="publishing" @click="publishDraft(notice)">发布</button>
-                <button class="btn btn-ghost btn-xs danger" @click="deleteDraft(notice)">删除</button>
+                <template v-if="notice.status === 'DRAFT'">
+                  <button class="btn btn-ghost btn-xs" @click="editNotice(notice)">编辑</button>
+                  <button class="btn btn-primary btn-xs" :disabled="publishing" @click="publishDraft(notice)">发布</button>
+                  <button class="btn btn-ghost btn-xs danger" @click="deleteDraft(notice)">删除</button>
+                </template>
+                <button v-else-if="notice.status === 'PUBLISHED'" class="btn btn-ghost btn-xs danger" @click="revokeNotice(notice)">
+                  撤回
+                </button>
+                <span v-else class="faint">已撤回</span>
               </div>
             </div>
           </div>
@@ -627,6 +648,26 @@ onMounted(() => {
   display: flex;
   gap: 6px;
   flex-shrink: 0;
+}
+
+.notice-status {
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 99px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-dim);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.notice-status.published {
+  color: #86efac;
+  background: rgba(134, 239, 172, 0.12);
+}
+
+.notice-status.revoked {
+  color: var(--text-faint);
+  background: rgba(255, 255, 255, 0.04);
 }
 
 /* 分类 Tab */

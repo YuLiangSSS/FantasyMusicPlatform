@@ -26,6 +26,12 @@ const profile = computed(() => dashboard.value?.profile || null)
 const stats = computed(() => dashboard.value?.stats || {})
 const rank = computed(() => dashboard.value?.songRank || [])
 
+/** 看板趋势区间：7/30/90 天（SRS CRE-01） */
+const dashboardDays = ref(7)
+const dashboardRanges = [7, 30, 90]
+const trend = computed(() => dashboard.value?.trend || [])
+const trendMax = computed(() => Math.max(1, ...trend.value.map((d) => Number(d.plays) || 0)))
+
 /** 开通 / 编辑资料表单 */
 const profileForm = reactive({
   open: false,
@@ -84,6 +90,7 @@ const songForm = reactive({
   saving: false,
   title: '',
   genre: '',
+  language: '',
   duration: 120,
   audioUrl: '',
   coverUrl: '',
@@ -260,7 +267,7 @@ const SONG_LEVELS = [
 async function load() {
   loading.value = true
   try {
-    dashboard.value = await creatorApi.dashboard()
+    dashboard.value = await creatorApi.dashboard(dashboardDays.value)
     if (dashboard.value?.enrolled) {
       songs.value = (await creatorApi.songs()) || []
       await Promise.all([loadIncome(), loadContent()])
@@ -270,6 +277,12 @@ async function load() {
   } finally {
     loading.value = false
   }
+}
+
+function setDashboardRange(days) {
+  if (dashboardDays.value === days) return
+  dashboardDays.value = days
+  load()
 }
 
 /** 收益与提现（SRS SET-02 / SET-03） */
@@ -553,6 +566,7 @@ async function saveProfile() {
 function openPublish() {
   songForm.title = ''
   songForm.genre = profile.value?.genre || ''
+  songForm.language = ''
   songForm.duration = 120
   songForm.audioUrl = ''
   songForm.coverUrl = profile.value?.coverUrl || ''
@@ -587,6 +601,7 @@ async function createSong() {
     await creatorApi.createSong({
       title: songForm.title.trim(),
       genre: songForm.genre.trim() || null,
+      language: songForm.language || null,
       duration: Number(songForm.duration) || 0,
       audioUrl: songForm.audioUrl.trim() || null,
       coverUrl: songForm.coverUrl.trim() || null,
@@ -704,6 +719,7 @@ async function saveSongLyric() {
     await creatorApi.updateSong(song.id, {
       title: song.title,
       genre: song.genre,
+      language: song.language || null,
       duration: song.duration,
       audioUrl: song.audioUrl,
       coverUrl: song.coverUrl,
@@ -862,6 +878,31 @@ onMounted(load)
         <div class="stat-card glass income-card">
           <em>打赏收入（星币）</em>
           <strong>{{ formatCount(dashboard?.income?.tipTotal) }}</strong>
+        </div>
+      </section>
+
+      <!-- 播放趋势（SRS CRE-01：7/30/90 天） -->
+      <section class="panel glass trend-panel">
+        <header class="panel-head">
+          <h2>近 {{ dashboardDays }} 天播放趋势</h2>
+          <div class="range-chips">
+            <button
+              v-for="day in dashboardRanges"
+              :key="day"
+              class="range-chip"
+              :class="{ active: dashboardDays === day }"
+              @click="setDashboardRange(day)"
+            >
+              近 {{ day }} 天
+            </button>
+          </div>
+        </header>
+        <div class="creator-trend">
+          <div v-for="point in trend" :key="point.date" class="creator-trend-item">
+            <span class="trend-value">{{ point.plays || '' }}</span>
+            <div class="trend-bar" :style="{ height: Math.max(6, Math.round(((point.plays || 0) / trendMax) * 100)) + '%' }" />
+            <span class="trend-date">{{ point.date.slice(5) }}</span>
+          </div>
         </div>
       </section>
 
@@ -1247,6 +1288,18 @@ onMounted(load)
         <div class="field">
           <label class="field-label">曲风</label>
           <input v-model="songForm.genre" class="input" maxlength="40" placeholder="例如：电子" />
+        </div>
+        <div class="field">
+          <label class="field-label">语种</label>
+          <select v-model="songForm.language" class="input">
+            <option value="">未设置</option>
+            <option value="国语">国语</option>
+            <option value="粤语">粤语</option>
+            <option value="英语">英语</option>
+            <option value="日语">日语</option>
+            <option value="韩语">韩语</option>
+            <option value="纯音乐">纯音乐</option>
+          </select>
         </div>
         <div class="field">
           <label class="field-label">时长（秒）</label>
@@ -1906,6 +1959,73 @@ onMounted(load)
 
 .panel-head h2 {
   font-size: 16px;
+}
+
+.range-chips {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 99px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.range-chip {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 99px;
+  font-size: 12px;
+  color: var(--text-dim);
+  transition: color 0.2s, background 0.2s;
+}
+
+.range-chip:hover {
+  color: var(--text);
+}
+
+.range-chip.active {
+  color: #080a14;
+  font-weight: 700;
+  background: linear-gradient(115deg, #a5e5ff, #d8caff);
+}
+
+.creator-trend {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 140px;
+  padding: 8px 4px 0;
+  overflow-x: auto;
+}
+
+.creator-trend-item {
+  flex: 1;
+  min-width: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  height: 100%;
+}
+
+.trend-bar {
+  width: 100%;
+  max-width: 22px;
+  border-radius: 4px 4px 0 0;
+  background: linear-gradient(180deg, #a5e5ff, #a78bfa);
+  min-height: 4px;
+}
+
+.trend-value {
+  font-size: 9px;
+  color: var(--text-faint);
+}
+
+.trend-date {
+  font-size: 9px;
+  color: var(--text-faint);
+  white-space: nowrap;
 }
 
 .table {

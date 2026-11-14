@@ -141,6 +141,14 @@ public final class RedisKeys {
         return PREFIX + "music:play:rate:" + userId;
     }
 
+    /**
+     * 创作者看板每日播放计数（SRS CRE-01）：按歌手 + 日期累加，用于 7/30/90 天趋势。
+     * <p>只统计通过防刷去重的有效播放，保留 120 天。</p>
+     */
+    public static String creatorPlayDay(Long singerId, String date) {
+        return PREFIX + "music:creator:plays:" + singerId + ":" + date;
+    }
+
     /** 异常频次用户集合（score=最近一次触发时间戳），供后台/风控排查 */
     public static final String RISK_USERS = PREFIX + "music:risk:users";
 

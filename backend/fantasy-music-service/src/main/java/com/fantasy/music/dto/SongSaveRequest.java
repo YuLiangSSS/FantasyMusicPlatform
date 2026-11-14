@@ -20,6 +20,8 @@ public class SongSaveRequest {
     private Long categoryId;
     /** 曲风名；为空且传了 categoryId 时自动取分类名 */
     private String genre;
+    /** 语种（SRS CRE-02） */
+    private String language;
     private String coverUrl;
     private String audioUrl;
     private Integer duration;

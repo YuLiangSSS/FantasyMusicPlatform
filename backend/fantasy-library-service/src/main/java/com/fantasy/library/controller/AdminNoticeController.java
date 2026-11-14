@@ -72,6 +72,14 @@ public class AdminNoticeController {
         return Result.success("草稿已删除", null);
     }
 
+    /** 撤回已发布公告（SRS MSG-01）：收件箱不再展示 */
+    @PostMapping("/{id}/revoke")
+    public Result<Map<String, Object>> revoke(@PathVariable Long id) {
+        requireAdmin();
+        int removed = noticeService.revoke(UserContext.requireUserId(), id);
+        return Result.success("公告已撤回", Map.of("removed", removed));
+    }
+
     private void requireAdmin() {
         if (!UserContext.isAdmin()) {
             throw new BizException(ErrorCode.FORBIDDEN);

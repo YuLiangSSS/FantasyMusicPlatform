@@ -153,6 +153,7 @@ CREATE TABLE IF NOT EXISTS `t_notification`
     `title`         VARCHAR(100)             DEFAULT NULL COMMENT '消息标题（公告标题等）',
     `content`       VARCHAR(500)             DEFAULT NULL COMMENT '消息内容（被回复/被点赞的评论原文快照）',
     `biz_id`        BIGINT UNSIGNED          DEFAULT NULL COMMENT '关联业务ID（评论ID等）',
+    `notice_id`     BIGINT UNSIGNED          DEFAULT NULL COMMENT '关联公告ID（t_notice.id，公告撤回）',
     `song_id`       BIGINT UNSIGNED          DEFAULT NULL COMMENT '关联歌曲ID（用于跳转歌曲页面）',
     `is_read`       TINYINT(1)      NOT NULL DEFAULT 0 COMMENT '是否已读',
     `is_deleted`    TINYINT(1)      NOT NULL DEFAULT 0 COMMENT '是否已删除（逻辑删除）',
@@ -162,7 +163,8 @@ CREATE TABLE IF NOT EXISTS `t_notification`
     PRIMARY KEY (`id`),
     KEY `idx_receiver_cat_time` (`receiver_id`, `category`, `create_time`),
     KEY `idx_receiver_read` (`receiver_id`, `is_read`),
-    KEY `idx_type_biz` (`type`, `biz_id`)
+    KEY `idx_type_biz` (`type`, `biz_id`),
+    KEY `idx_notice` (`notice_id`)
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4
   COLLATE = utf8mb4_unicode_ci COMMENT ='站内消息通知';
