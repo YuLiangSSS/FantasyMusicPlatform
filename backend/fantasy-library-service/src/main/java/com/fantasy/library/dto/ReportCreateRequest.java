@@ -23,5 +23,6 @@ public class ReportCreateRequest {
     private String reason;
 
     @Size(max = 500, message = "补充说明最多 500 字")
+    /** 说明至少 10 字（SRS SOC-05），由 service 统一校验 */
     private String detail;
 }

@@ -50,7 +50,9 @@ public class ReportServiceImpl implements ReportService {
     private static final String TYPE_SONG = "SONG";
     private static final String TYPE_COMMENT = "COMMENT";
     private static final String TYPE_USER = "USER";
-    private static final Set<String> TARGET_TYPES = Set.of(TYPE_SONG, TYPE_COMMENT, TYPE_USER);
+    private static final String TYPE_MOMENT = "MOMENT";
+    private static final String TYPE_MESSAGE = "MESSAGE";
+    private static final Set<String> TARGET_TYPES = Set.of(TYPE_SONG, TYPE_COMMENT, TYPE_USER, TYPE_MOMENT, TYPE_MESSAGE);
 
     private static final String STATUS_PENDING = "PENDING";
     private static final String STATUS_ACCEPTED = "ACCEPTED";
@@ -84,24 +86,34 @@ public class ReportServiceImpl implements ReportService {
         String targetType = normalizeType(request.getTargetType());
         String reason = normalizeReason(request.getReason());
 
+        // 举报说明（SRS SOC-05）：10-500 字，便于运营核实
+        String detail = StringUtils.hasText(request.getDetail()) ? request.getDetail().trim() : "";
+        if (detail.length() < 10) {
+            throw new BizException("请填写至少 10 字的举报说明（发生了什么、涉及哪段内容）");
+        }
+        if (detail.length() > 500) {
+            throw new BizException("举报说明最多 500 字");
+        }
+
+        // 24 小时内同一用户对同一对象只允许举报一次（SRS SOC-05 去重）
+        Long recent = reportMapper.selectCount(new LambdaQueryWrapper<Report>()
+                .eq(Report::getReporterId, userId)
+                .eq(Report::getTargetType, targetType)
+                .eq(Report::getTargetId, request.getTargetId())
+                .ge(Report::getCreateTime, LocalDateTime.now().minusHours(24)));
+        if (recent != null && recent > 0) {
+            throw new BizException("你在 24 小时内已举报过该内容，请等待平台处理");
+        }
+
         Report report = new Report();
         report.setReporterId(userId);
         report.setReporterName(StringUtils.hasText(username) ? username : ("用户" + userId));
         report.setTargetType(targetType);
         report.setTargetId(request.getTargetId());
         report.setReason(reason);
-        report.setDetail(StringUtils.hasText(request.getDetail()) ? request.getDetail().trim() : null);
+        report.setDetail(detail);
         report.setStatus(STATUS_PENDING);
         fillTargetSnapshot(report, userId);
-
-        Long duplicated = reportMapper.selectCount(new LambdaQueryWrapper<Report>()
-                .eq(Report::getReporterId, userId)
-                .eq(Report::getTargetType, targetType)
-                .eq(Report::getTargetId, request.getTargetId())
-                .eq(Report::getStatus, STATUS_PENDING));
-        if (duplicated != null && duplicated > 0) {
-            throw new BizException("你已经举报过该内容，请等待平台处理");
-        }
 
         reportMapper.insert(report);
         log.info("[举报] 用户 {} 举报 {} {}（{}, {}）", userId, targetType, request.getTargetId(),
@@ -206,6 +218,8 @@ public class ReportServiceImpl implements ReportService {
                 report.setTargetUserId(report.getTargetId());
                 report.setTargetTitle("用户 " + report.getTargetId());
             }
+            case TYPE_MOMENT -> report.setTargetTitle("动态 " + report.getTargetId());
+            case TYPE_MESSAGE -> report.setTargetTitle("私信 " + report.getTargetId());
             default -> throw new BizException("不支持的举报对象类型");
         }
     }

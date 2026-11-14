@@ -47,6 +47,11 @@ async function submit() {
     error.value = '请选择举报原因'
     return
   }
+  // SRS SOC-05：说明 10-500 字，太短运营无法核实
+  if (detail.value.trim().length < 10) {
+    error.value = '请填写至少 10 字的举报说明'
+    return
+  }
   submitting.value = true
   error.value = ''
   try {
@@ -54,7 +59,7 @@ async function submit() {
       targetType: props.targetType,
       targetId: Number(props.targetId),
       reason: reason.value,
-      detail: detail.value.trim() || null
+      detail: detail.value.trim()
     })
     toast.success('举报已提交，平台会尽快处理')
     emit('submitted')
@@ -90,15 +95,15 @@ async function submit() {
         </button>
       </div>
 
-      <p class="report-label">补充说明（选填）</p>
+      <p class="report-label">举报说明（必填，至少 10 字）</p>
       <textarea
         v-model="detail"
         class="input report-detail"
         rows="4"
         maxlength="500"
-        placeholder="描述具体问题，便于平台核实，例如侵权链接、违规内容位置等"
+        placeholder="请写清发生了什么、涉及哪段内容（至少 10 字），便于平台核实"
       />
-      <p class="report-hint">{{ detail.length }} / 500</p>
+      <p class="report-hint" :class="{ bad: detail.trim().length > 0 && detail.trim().length < 10 }">{{ detail.trim().length }} / 500（至少 10 字）</p>
       <p v-if="error" class="report-error">{{ error }}</p>
     </div>
 
