@@ -39,6 +39,8 @@ public class SongVO implements Serializable {
     private Integer songLevel = 0;
     /** 收费单曲价格（星币，songLevel=3 时有效） */
     private Long priceCoin = 0L;
+    /** 每首歌的试听时长（秒，默认 30） */
+    private Integer freeTrialSeconds = 30;
     /** 会员以上（0/1 之外）——为兼容旧前端保留，等价于 songLevel ∈ {1,2} */
     private Boolean vipOnly = false;
 }

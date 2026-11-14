@@ -86,7 +86,8 @@ public class NotificationServiceImpl implements NotificationService {
         long pageSize = Math.max(1, Math.min(size, MAX_PAGE_SIZE));
 
         LambdaQueryWrapper<Notification> wrapper = new LambdaQueryWrapper<Notification>()
-                .eq(Notification::getReceiverId, userId);
+                .eq(Notification::getReceiverId, userId)
+                .eq(Notification::getIsDeleted, false);
         if (StringUtils.hasText(category)) {
             wrapper.eq(Notification::getCategory, category);
         } else {
@@ -105,7 +106,8 @@ public class NotificationServiceImpl implements NotificationService {
     @Override
     public void markRead(Long userId, Long id) {
         Notification notification = notificationMapper.selectById(id);
-        if (notification == null || !Objects.equals(notification.getReceiverId(), userId)) {
+        if (notification == null || !Objects.equals(notification.getReceiverId(), userId)
+                || Boolean.TRUE.equals(notification.getIsDeleted())) {
             throw new BizException(ErrorCode.NOT_FOUND);
         }
         if (Boolean.TRUE.equals(notification.getIsRead())) {
@@ -121,7 +123,8 @@ public class NotificationServiceImpl implements NotificationService {
     public void markAllRead(Long userId, String category) {
         LambdaUpdateWrapper<Notification> wrapper = new LambdaUpdateWrapper<Notification>()
                 .eq(Notification::getReceiverId, userId)
-                .eq(Notification::getIsRead, false);
+                .eq(Notification::getIsRead, false)
+                .eq(Notification::getIsDeleted, false);
         if (StringUtils.hasText(category)) {
             wrapper.eq(Notification::getCategory, category);
         } else {
@@ -134,9 +137,24 @@ public class NotificationServiceImpl implements NotificationService {
     }
 
     @Override
+    public void delete(Long userId, Long id) {
+        Notification notification = notificationMapper.selectById(id);
+        if (notification == null || !Objects.equals(notification.getReceiverId(), userId)
+                || Boolean.TRUE.equals(notification.getIsDeleted())) {
+            throw new BizException(ErrorCode.NOT_FOUND);
+        }
+        Notification update = new Notification();
+        update.setId(id);
+        update.setIsDeleted(true);
+        notificationMapper.updateById(update);
+        log.info("[消息中心] 用户删除消息 userId={} notificationId={}", userId, id);
+    }
+
+    @Override
     public List<NotificationVO> validAnnouncements(Long userId) {
         List<Notification> records = notificationMapper.selectList(new LambdaQueryWrapper<Notification>()
                 .eq(Notification::getReceiverId, userId)
+                .eq(Notification::getIsDeleted, false)
                 .eq(Notification::getType, NotificationConstants.TYPE_SYSTEM)
                 .and(w -> w.isNull(Notification::getExpireTime).or().gt(Notification::getExpireTime, LocalDateTime.now()))
                 .orderByDesc(Notification::getCreateTime)
@@ -253,6 +271,7 @@ public class NotificationServiceImpl implements NotificationService {
         LambdaQueryWrapper<Notification> wrapper = new LambdaQueryWrapper<Notification>()
                 .eq(Notification::getReceiverId, adminId)
                 .eq(Notification::getCategory, NotificationConstants.CATEGORY_ADMIN)
+                .eq(Notification::getIsDeleted, false)
                 .eq(onlyUnread, Notification::getIsRead, false)
                 .orderByDesc(Notification::getCreateTime)
                 .orderByDesc(Notification::getId);
@@ -264,11 +283,13 @@ public class NotificationServiceImpl implements NotificationService {
     public AdminTodoCountVO adminTodoCount(Long adminId) {
         long total = notificationMapper.selectCount(new LambdaQueryWrapper<Notification>()
                 .eq(Notification::getReceiverId, adminId)
-                .eq(Notification::getCategory, NotificationConstants.CATEGORY_ADMIN));
+                .eq(Notification::getCategory, NotificationConstants.CATEGORY_ADMIN)
+                .eq(Notification::getIsDeleted, false));
         long unread = notificationMapper.selectCount(new LambdaQueryWrapper<Notification>()
                 .eq(Notification::getReceiverId, adminId)
                 .eq(Notification::getCategory, NotificationConstants.CATEGORY_ADMIN)
-                .eq(Notification::getIsRead, false));
+                .eq(Notification::getIsRead, false)
+                .eq(Notification::getIsDeleted, false));
         return new AdminTodoCountVO(total, unread);
     }
 

@@ -48,8 +48,8 @@ public class MomentService {
         if (!StringUtils.hasText(content)) {
             throw new BizException("请填写动态内容");
         }
-        if (content.length() > 1000) {
-            throw new BizException("正文最多 1000 字");
+        if (content.length() > 500) {
+            throw new BizException("正文最多 500 字");
         }
         List<String> images = request.getImages() == null ? List.of() : request.getImages().stream()
                 .filter(StringUtils::hasText).map(String::trim).toList();

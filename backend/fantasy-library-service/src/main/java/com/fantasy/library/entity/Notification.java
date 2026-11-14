@@ -54,6 +54,9 @@ public class Notification {
     /** 是否已读 */
     private Boolean isRead;
 
+    /** 是否已删除（逻辑删除，接收人删除后不再出现在消息中心） */
+    private Boolean isDeleted;
+
     /** 过期时间（公告有效期，null 表示永不过期） */
     private LocalDateTime expireTime;
 

@@ -93,6 +93,8 @@ const songForm = reactive({
   songLevel: 0,
   /** 收费单曲价格（星币） */
   priceCoin: 0,
+  /** 每首歌试听时长（秒，SRS CRE-04） */
+  freeTrialSeconds: 30,
   lyricLoading: false
 })
 const songError = ref('')
@@ -288,7 +290,16 @@ const moments = ref([])
 const promotions = ref([])
 
 const momentForm = reactive({ open: false, saving: false, content: '', imagesText: '', songId: '', error: '' })
-const promoForm = reactive({ open: false, saving: false, title: '', songId: '', budgetCoin: 100, note: '', error: '' })
+const promoForm = reactive({ open: false, saving: false, title: '', songId: '', budgetCoin: 500, startDate: '', endDate: '', note: '', error: '' })
+
+/** 推广投放默认日期：今天 ~ 7 天后 */
+function defaultPromoDates() {
+  const today = new Date()
+  const end = new Date(today.getTime() + 7 * 24 * 60 * 60 * 1000)
+  const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  return { start: fmt(today), end: fmt(end) }
+}
+
 
 async function loadContent() {
   try {
@@ -320,6 +331,10 @@ async function publishMoment() {
   momentForm.error = ''
   if (!momentForm.content.trim()) {
     momentForm.error = '请填写动态正文'
+    return
+  }
+  if (momentForm.content.length > 500) {
+    momentForm.error = '正文最多 500 字'
     return
   }
   const images = momentForm.imagesText.split('\n').map((s) => s.trim()).filter(Boolean)
@@ -355,7 +370,11 @@ async function removeMoment(item) {
 }
 
 function openPromotion() {
-  Object.assign(promoForm, { open: true, saving: false, title: '', songId: '', budgetCoin: 100, note: '', error: '' })
+  const dates = defaultPromoDates()
+  Object.assign(promoForm, {
+    open: true, saving: false, title: '', songId: '', budgetCoin: 500,
+    startDate: dates.start, endDate: dates.end, note: '', error: ''
+  })
 }
 
 async function submitPromotion() {
@@ -368,8 +387,16 @@ async function submitPromotion() {
     promoForm.error = '请选择要推广的歌曲'
     return
   }
-  if (Number(promoForm.budgetCoin) < 100) {
-    promoForm.error = '推广预算至少 100 星币'
+  if (Number(promoForm.budgetCoin) < 500) {
+    promoForm.error = '推广预算至少 500 星币'
+    return
+  }
+  if (!promoForm.startDate || !promoForm.endDate) {
+    promoForm.error = '请选择投放开始与结束日期'
+    return
+  }
+  if (promoForm.endDate < promoForm.startDate) {
+    promoForm.error = '投放结束日期不能早于开始日期'
     return
   }
   promoForm.saving = true
@@ -378,6 +405,8 @@ async function submitPromotion() {
       title: promoForm.title.trim(),
       songId: promoForm.songId,
       budgetCoin: Number(promoForm.budgetCoin),
+      startDate: promoForm.startDate,
+      endDate: promoForm.endDate,
       note: promoForm.note.trim() || null
     })
     toast.success('推广委托已提交，等待平台审核')
@@ -510,6 +539,7 @@ function openPublish() {
   songForm.releaseDate = ''
   songForm.songLevel = 0
   songForm.priceCoin = 0
+  songForm.freeTrialSeconds = 30
   songFiles.audio = ''
   songFiles.cover = ''
   songUploading.audio = false
@@ -528,6 +558,10 @@ async function createSong() {
     songError.value = '收费单曲必须设置大于 0 的价格（星币）'
     return
   }
+  if (Number(songForm.freeTrialSeconds) < 5 || Number(songForm.freeTrialSeconds) > 300) {
+    songError.value = '试听时长只能是 5~300 秒'
+    return
+  }
   songForm.saving = true
   try {
     await creatorApi.createSong({
@@ -539,7 +573,8 @@ async function createSong() {
       lyric: songForm.lyric.trim() || null,
       releaseDate: songForm.releaseDate || null,
       songLevel: Number(songForm.songLevel) || 0,
-      priceCoin: Number(songForm.songLevel) === 3 ? Number(songForm.priceCoin) || 0 : 0
+      priceCoin: Number(songForm.songLevel) === 3 ? Number(songForm.priceCoin) || 0 : 0,
+      freeTrialSeconds: Number(songForm.freeTrialSeconds) || 30
     })
     toast.success('歌曲草稿已创建，提交后由 AI 自动审核')
     songForm.open = false
@@ -564,6 +599,37 @@ async function submitSong(song) {
     await load()
   } catch (e) {
     toast.error(e.message || '提交失败')
+  }
+}
+
+/** 上下架自己的作品（SRS CRE-03） */
+const publishBusy = ref(null)
+
+async function offlineSong(song) {
+  if (publishBusy.value) return
+  publishBusy.value = song.id
+  try {
+    await creatorApi.offlineSong(song.id)
+    toast.success('作品已下架，可随时重新上架')
+    await load()
+  } catch (e) {
+    toast.error(e.message || '下架失败')
+  } finally {
+    publishBusy.value = null
+  }
+}
+
+async function onlineSong(song) {
+  if (publishBusy.value) return
+  publishBusy.value = song.id
+  try {
+    await creatorApi.onlineSong(song.id)
+    toast.success('作品已重新上架')
+    await load()
+  } catch (e) {
+    toast.error(e.message || '上架失败')
+  } finally {
+    publishBusy.value = null
   }
 }
 
@@ -624,7 +690,8 @@ async function saveSongLyric() {
       lyric: lyricForm.lyric.trim() || null,
       releaseDate: song.releaseDate,
       songLevel: Number(song.songLevel) || 0,
-      priceCoin: Number(song.priceCoin) || 0
+      priceCoin: Number(song.priceCoin) || 0,
+      freeTrialSeconds: Number(song.freeTrialSeconds) || 30
     })
     const res = await creatorApi.submitSong(song.id)
     if (res?.reviewStatus === 'APPROVED') {
@@ -977,6 +1044,24 @@ onMounted(load)
                       <span class="lb-full">歌词</span>
                       <span class="lb-short">词</span>
                     </button>
+                    <button
+                      v-if="song.publishStatus === 'PUBLISHED'"
+                      class="btn btn-ghost btn-xs"
+                      :disabled="publishBusy === song.id"
+                      @click="offlineSong(song)"
+                    >
+                      <span class="lb-full">下架</span>
+                      <span class="lb-short">下</span>
+                    </button>
+                    <button
+                      v-else-if="song.publishStatus === 'UNPUBLISHED' && song.reviewStatus === 'APPROVED'"
+                      class="btn btn-ghost btn-xs"
+                      :disabled="publishBusy === song.id"
+                      @click="onlineSong(song)"
+                    >
+                      <span class="lb-full">上架</span>
+                      <span class="lb-short">上</span>
+                    </button>
                     <button class="btn btn-ghost btn-xs danger" @click="askRemove(song)">
                       <span class="lb-full">删除</span>
                       <span class="lb-short">删</span>
@@ -1161,11 +1246,15 @@ onMounted(load)
           <label class="field-label">价格（星币）*</label>
           <input v-model.number="songForm.priceCoin" class="input" type="number" min="1" step="1" placeholder="例如：300" />
         </div>
+        <div class="field">
+          <label class="field-label">试听时长（秒）</label>
+          <input v-model.number="songForm.freeTrialSeconds" class="input" type="number" min="5" max="300" step="5" />
+        </div>
         <p v-if="songForm.songLevel === 3" class="field-label full level-hint">
-          收费单曲：用户需用星币购买后才能完整播放与下载（未购买仅 30 秒试听）
+          收费单曲：用户需用星币购买后才能完整播放与下载（未购买仅 {{ songForm.freeTrialSeconds || 30 }} 秒试听）
         </p>
         <p v-else-if="songForm.songLevel > 0" class="field-label full level-hint">
-          {{ songForm.songLevel === 2 ? '超级会员' : '会员' }}专属：非会员仅 30 秒试听
+          {{ songForm.songLevel === 2 ? '超级会员' : '会员' }}专属：非会员仅 {{ songForm.freeTrialSeconds || 30 }} 秒试听
         </p>
         <div class="field full">
           <label class="field-label">歌曲音频（MP3 / M4A / OGG / WAV / FLAC 等）</label>
@@ -1283,8 +1372,8 @@ onMounted(load)
       <div class="form-grid">
         <div class="field full">
           <label class="field-label">正文 *</label>
-          <textarea v-model="momentForm.content" class="input textarea" rows="5" maxlength="1000" placeholder="聊聊新歌、创作日常或演出信息…" />
-          <span class="level-hint">{{ momentForm.content.length }} / 1000</span>
+          <textarea v-model="momentForm.content" class="input textarea" rows="5" maxlength="500" placeholder="聊聊新歌、创作日常或演出信息…" />
+          <span class="level-hint">{{ momentForm.content.length }} / 500</span>
         </div>
         <div class="field full">
           <label class="field-label">图片地址（每行一张，最多 9 张）</label>
@@ -1327,9 +1416,18 @@ onMounted(load)
           </select>
         </div>
         <div class="field">
-          <label class="field-label">预算（星币，至少 100）*</label>
-          <input v-model.number="promoForm.budgetCoin" class="input" type="number" min="100" step="100" />
+          <label class="field-label">预算（星币，至少 500）*</label>
+          <input v-model.number="promoForm.budgetCoin" class="input" type="number" min="500" step="100" />
         </div>
+        <div class="field">
+          <label class="field-label">投放开始日期 *</label>
+          <input v-model="promoForm.startDate" class="input" type="date" />
+        </div>
+        <div class="field">
+          <label class="field-label">投放结束日期 *</label>
+          <input v-model="promoForm.endDate" class="input" type="date" />
+        </div>
+        <p class="field-label full level-hint">同一时间最多 3 个进行中的推广委托；起止日期用于平台排期</p>
         <div class="field full">
           <label class="field-label">说明（选填）</label>
           <textarea v-model="promoForm.note" class="input textarea" rows="3" maxlength="200" placeholder="期望的投放形式、目标人群…" />

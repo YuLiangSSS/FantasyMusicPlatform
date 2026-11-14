@@ -202,5 +202,6 @@ bash /root/apply-migrations.sh /opt/fantasy/migrations             # 执行 + �
 | `20261117-song-ai-audit.sql` | 歌曲 AI 审核记录：新增 `music_song_ai_audit`（提交审核时自动写入 level/reason/命中词/转写文本/模型/耗时，按 song_id + create_time 建索引）；歌曲删除时级联清理。提交审核后按结果自动处置：SAFE 自动通过并发布、VIOLATION 自动打回并通知音乐人、其余转人工审核 | SRS CRE-02 / 平台审核 |
 | `20261118-svc06-08-09-gaps.sql` | SVC-06/08/09 补齐：新增 `t_pay_refund`（充值退款单：退款单号/原订单/渠道/金额/扣回星币/状态/渠道退款单号/管理员代退）与 `t_social_session`（私信会话：最后一条摘要/未读/置顶/免打扰，`user_id + peer_id` 唯一）；`t_listen_room` 增加 `member_limit`（房主可调 2~12 人）。ALTER 不幂等，请用 `scripts\apply-migrations.ps1` 执行 | SVC-06 退款与对账 / SVC-08 会话表 / SVC-09 人数控制 |
 | `20261119-vip-svip-tier.sql` | VIP 分级：`t_vip_order` 增加 `tier`（VIP/SVIP，历史订单回填 VIP）；`t_user.vip_type` 注释扩展为 `NORMAL/EXPERIENCE/VIP/SVIP`。用户不新增字段，等级由 `vip_type` 推导；播放/下载按 1=普通、2=超级放行，SVIP 专属曲目 `song_level=2` | VIP 普通/超级分级与头像挂件 |
+| `20261120-srs-2-9-2-12-gaps.sql` | SRS 2.9 / 2.12 补齐：`t_notification` 增加 `is_deleted`（消息逻辑删除）；`music_song` 增加 `free_trial_seconds`（按歌试听时长，默认 30 秒）；`t_promotion_apply` 增加 `start_date` / `end_date`（推广投放起止日期）。ALTER 不幂等，请用 `scripts\apply-migrations.ps1` 执行 | SRS 2.9 创作者中心 / 2.12 消息与签到 |
 
 执行完再更新中央建库脚本：`scripts\export-db.ps1 -SchemaOnly`（本机 DB 要先同步执行同一份迁移）。

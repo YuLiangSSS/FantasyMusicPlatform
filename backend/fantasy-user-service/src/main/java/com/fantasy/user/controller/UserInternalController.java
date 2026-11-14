@@ -8,6 +8,7 @@ import com.fantasy.user.mapper.UserMapper;
 import com.fantasy.user.service.UserSettingsService;
 import com.fantasy.user.service.WalletService;
 import com.fantasy.user.service.VipService;
+import com.fantasy.user.service.UserService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.util.StringUtils;
@@ -37,6 +38,7 @@ public class UserInternalController {
     private final UserSettingsService userSettingsService;
     private final UserMapper userMapper;
     private final WalletService walletService;
+    private final UserService userService;
 
     @Value("${fantasy.internal.key}")
     private String internalKey;
@@ -57,6 +59,16 @@ public class UserInternalController {
                 "vip", active,
                 "vipType", status.getVipType() == null ? "NORMAL" : status.getVipType(),
                 "vipLevel", effectiveLevel));
+    }
+
+    /** 全量用户ID列表（内部接口：公告全量投放使用，不依赖网关注入的管理员身份） */
+    @GetMapping("/admin/internal/user-ids")
+    public Result<List<Long>> allUserIds(
+            @RequestHeader(value = CommonConstants.HEADER_INTERNAL_KEY, required = false) String key) {
+        if (!StringUtils.hasText(key) || !internalKey.equals(key)) {
+            return Result.error(403, "内部接口禁止访问");
+        }
+        return Result.success(userService.allUserIds());
     }
 
     /** 按通知偏好过滤用户ID（SVC-11 消息发送前查偏好）：body { userIds: [], pref } */

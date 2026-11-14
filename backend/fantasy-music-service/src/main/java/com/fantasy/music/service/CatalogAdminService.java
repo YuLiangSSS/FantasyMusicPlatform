@@ -747,6 +747,16 @@ public class CatalogAdminService {
         song.setPriceCoin(price);
         song.setVipOnly(level == LEVEL_VIP || level == LEVEL_SUPER_VIP);
 
+        // 每首歌的试听时长（SRS CRE-04）：默认 30 秒，允许 5~300 秒
+        Integer trialSeconds = request.getFreeTrialSeconds();
+        if (trialSeconds == null) {
+            trialSeconds = song.getFreeTrialSeconds() == null ? 30 : song.getFreeTrialSeconds();
+        }
+        if (trialSeconds < 5 || trialSeconds > 300) {
+            throw new BizException("试听时长只能是 5~300 秒");
+        }
+        song.setFreeTrialSeconds(trialSeconds);
+
         // 曲风：优先 categoryId（取分类名），否则用请求里的 genre
         Long categoryId = request.getCategoryId();
         if (categoryId != null) {

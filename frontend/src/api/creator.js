@@ -13,6 +13,9 @@ export const creatorApi = {
   updateSong: (id, data) => http.put(`/music/creator/songs/${id}`, data),
   submitSong: (id) => http.post(`/music/creator/songs/${id}/submit`),
   deleteSong: (id) => http.delete(`/music/creator/songs/${id}`),
+  /** 下架 / 重新上架自己的作品（SRS CRE-03） */
+  offlineSong: (id) => http.post(`/music/creator/songs/${id}/offline`),
+  onlineSong: (id) => http.post(`/music/creator/songs/${id}/online`),
   /** 上传歌手头像 / 主页封面 / 歌曲封面（本地图片文件），返回 { url } */
   uploadImage: (file, kind = 'avatar') => {
     const form = new FormData()

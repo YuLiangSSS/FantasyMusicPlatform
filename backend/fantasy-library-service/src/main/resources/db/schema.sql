@@ -154,6 +154,7 @@ CREATE TABLE IF NOT EXISTS `t_notification`
     `biz_id`        BIGINT UNSIGNED          DEFAULT NULL COMMENT '关联业务ID（评论ID等）',
     `song_id`       BIGINT UNSIGNED          DEFAULT NULL COMMENT '关联歌曲ID（用于跳转歌曲页面）',
     `is_read`       TINYINT(1)      NOT NULL DEFAULT 0 COMMENT '是否已读',
+    `is_deleted`    TINYINT(1)      NOT NULL DEFAULT 0 COMMENT '是否已删除（逻辑删除）',
     `expire_time`   DATETIME                 DEFAULT NULL COMMENT '过期时间（公告有效期，NULL 表示永不过期）',
     `create_time`   DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `update_time`   DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,

@@ -82,4 +82,16 @@ public class CreatorController {
         creatorService.deleteSong(UserContext.requireUserId(), id);
         return Result.success("作品已删除", null);
     }
+
+    /** 下架自己的作品（保留审核通过状态，可重新上架） */
+    @PostMapping("/songs/{id}/offline")
+    public Result<MusicSong> offlineSong(@PathVariable Long id) {
+        return Result.success("作品已下架", creatorService.offlineSong(UserContext.requireUserId(), id));
+    }
+
+    /** 重新上架自己的作品（需审核通过且当前为下架状态） */
+    @PostMapping("/songs/{id}/online")
+    public Result<MusicSong> onlineSong(@PathVariable Long id) {
+        return Result.success("作品已重新上架", creatorService.onlineSong(UserContext.requireUserId(), id));
+    }
 }

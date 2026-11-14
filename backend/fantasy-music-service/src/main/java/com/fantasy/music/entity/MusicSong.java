@@ -41,6 +41,8 @@ public class MusicSong {
     private Integer songLevel;
     /** 收费单曲价格（星币，song_level=3 时有效） */
     private Long priceCoin;
+    /** 每首歌的试听时长（秒，默认 30；无权益时只下发前 N 秒） */
+    private Integer freeTrialSeconds;
     /** 兼容字段：等价于 songLevel ∈ {1,2}，保留给旧前端与旧数据 */
     private Boolean vipOnly;
     private Integer trackNo;

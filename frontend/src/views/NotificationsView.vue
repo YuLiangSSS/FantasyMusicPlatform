@@ -9,6 +9,7 @@ import { relativeTime } from '@/utils/format'
 import AppIcon from '@/components/AppIcon.vue'
 import SignInCard from '@/components/SignInCard.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
+import ConfirmDialog from '@/components/ConfirmDialog.vue'
 
 const router = useRouter()
 const userStore = useUserStore()
@@ -27,6 +28,10 @@ const loadingMore = ref(false)
 const list = ref([])
 const pager = reactive({ page: 1, size: 10, total: 0, pages: 0 })
 const markingAll = ref(false)
+/* 删除消息（逻辑删除，SRS MSG-01） */
+const deleteOpen = ref(false)
+const deleteTarget = ref(null)
+const deleting = ref(false)
 
 const isAdmin = computed(() => userStore.user?.role === 'ADMIN')
 const showPublisher = ref(false)
@@ -101,6 +106,31 @@ async function openItem(item) {
   }
   if (item.songId && item.type !== 'system') {
     router.push(`/song/${item.songId}`)
+  }
+}
+
+/** 删除消息：先确认，再逻辑删除并从列表移除 */
+function askDelete(item) {
+  deleteTarget.value = item
+  deleteOpen.value = true
+}
+
+async function confirmDelete() {
+  const target = deleteTarget.value
+  if (!target || deleting.value) return
+  deleting.value = true
+  try {
+    await notificationApi.remove(target.id)
+    list.value = list.value.filter((item) => item.id !== target.id)
+    pager.total = Math.max(0, pager.total - 1)
+    deleteOpen.value = false
+    deleteTarget.value = null
+    await notificationStore.refresh()
+    toast.success('消息已删除')
+  } catch (e) {
+    toast.error(e?.message || '删除失败')
+  } finally {
+    deleting.value = false
   }
 }
 
@@ -272,6 +302,15 @@ onMounted(() => {
               </p>
             </div>
 
+            <button
+              class="msg-delete"
+              type="button"
+              title="删除这条消息"
+              @click.stop="askDelete(item)"
+            >
+              <AppIcon name="trash" :size="14" />
+            </button>
+
             <AppIcon v-if="isClickable(item)" name="chevron-right" :size="16" class="msg-arrow" />
           </article>
         </template>
@@ -288,6 +327,16 @@ onMounted(() => {
         </button>
       </div>
     </div>
+
+    <ConfirmDialog
+      v-model="deleteOpen"
+      title="删除消息"
+      message="删除后不可恢复，确定删除这条消息吗？"
+      confirm-text="删除"
+      danger
+      :loading="deleting"
+      @confirm="confirmDelete"
+    />
   </div>
 </template>
 
@@ -555,6 +604,29 @@ onMounted(() => {
   flex-shrink: 0;
   margin-top: 14px;
   color: var(--text-faint);
+}
+
+.msg-delete {
+  flex-shrink: 0;
+  margin-top: 10px;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--text-faint);
+  opacity: 0.55;
+  transition: color 0.2s, background 0.2s, opacity 0.2s;
+}
+
+.msg-item:hover .msg-delete,
+.msg-delete:focus-visible {
+  opacity: 1;
+}
+
+.msg-delete:hover {
+  color: #fca5a5;
+  background: rgba(248, 113, 113, 0.12);
 }
 
 .empty {

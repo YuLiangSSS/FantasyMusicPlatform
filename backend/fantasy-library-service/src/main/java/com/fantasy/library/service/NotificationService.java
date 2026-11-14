@@ -27,6 +27,9 @@ public interface NotificationService {
     /** 全部标记为已读（category 为空时作用于全部分类） */
     void markAllRead(Long userId, String category);
 
+    /** 删除自己的一条消息（逻辑删除，删除后不再出现在消息中心） */
+    void delete(Long userId, Long id);
+
     /** 当前用户仍在有效期内的平台公告列表 */
     List<NotificationVO> validAnnouncements(Long userId);
 

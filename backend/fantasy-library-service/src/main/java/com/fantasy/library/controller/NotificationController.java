@@ -16,6 +16,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -62,6 +63,13 @@ public class NotificationController {
     public Result<Void> markAllRead(@RequestParam(required = false) String category) {
         notificationService.markAllRead(UserContext.requireUserId(), category);
         return Result.success("已全部标记为已读", null);
+    }
+
+    /** 删除自己的一条消息（逻辑删除） */
+    @DeleteMapping("/{id}")
+    public Result<Void> delete(@PathVariable Long id) {
+        notificationService.delete(UserContext.requireUserId(), id);
+        return Result.success("消息已删除", null);
     }
 
     /** 当前用户的有效期内平台公告 */

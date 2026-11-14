@@ -367,7 +367,8 @@ public class MusicServiceImpl implements MusicService {
         result.put("owned", owned);
         result.put("adUnlocked", adUnlocked);
         result.put("preview", preview);
-        result.put("previewLimit", preview ? PREVIEW_SECONDS : null);
+        int trialSeconds = song.getFreeTrialSeconds() == null ? PREVIEW_SECONDS : song.getFreeTrialSeconds();
+        result.put("previewLimit", preview ? Math.max(5, Math.min(trialSeconds, 300)) : null);
         return result;
     }
 

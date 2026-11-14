@@ -21,8 +21,8 @@ public interface UserClient {
     @PostMapping("/profile/batch")
     Result<List<UserVO>> profilesBatch(@RequestBody List<Long> ids);
 
-    /** 管理员专用：全量用户ID列表（公告投放目标） */
-    @GetMapping("/admin/user-ids")
+    /** 内部接口：全量用户ID列表（公告投放目标，X-Internal-Key 校验） */
+    @GetMapping("/admin/internal/user-ids")
     Result<List<Long>> adminUserIds();
 
     /** 查询用户 VIP 权益状态（下载有效期等权益判定用）：{ vip: true/false, vipType } */

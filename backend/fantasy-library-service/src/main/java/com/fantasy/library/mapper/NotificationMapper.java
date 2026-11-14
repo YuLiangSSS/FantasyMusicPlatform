@@ -16,7 +16,7 @@ public interface NotificationMapper extends BaseMapper<Notification> {
     @Select("""
             SELECT category, COUNT(*) AS cnt
             FROM t_notification
-            WHERE receiver_id = #{receiverId} AND is_read = 0
+            WHERE receiver_id = #{receiverId} AND is_read = 0 AND is_deleted = 0
               AND category IN ('interact', 'system')
             GROUP BY category
             """)

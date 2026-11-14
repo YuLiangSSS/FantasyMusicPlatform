@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 /**
@@ -51,6 +52,12 @@ public class PromotionApply {
 
     /** 钱包扣费流水号（驳回退款时复用） */
     private String tradeNo;
+
+    /** 投放开始日期（SRS CRE-06） */
+    private LocalDate startDate;
+
+    /** 投放结束日期 */
+    private LocalDate endDate;
 
     /** 由数据库 DEFAULT CURRENT_TIMESTAMP 填 */
     private LocalDateTime createTime;

@@ -13,6 +13,8 @@ export const notificationApi = {
   markRead: (id) => http.post(`/library/notifications/${id}/read`),
   /** 全部标记已读：params { category? } */
   markAllRead: (params) => http.post('/library/notifications/read-all', null, { params }),
+  /** 删除一条消息（逻辑删除） */
+  remove: (id) => http.delete(`/library/notifications/${id}`),
   /** 有效期内的平台公告 */
   announcements: () => http.get('/library/notifications/announcements'),
   /** 管理员发布公告：{ title, content, expireDays } */

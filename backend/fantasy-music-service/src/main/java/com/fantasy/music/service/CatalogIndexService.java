@@ -75,6 +75,7 @@ public class CatalogIndexService {
         vo.setSongLevel(level);
         vo.setPriceCoin(song.getPriceCoin() == null ? 0L : song.getPriceCoin());
         vo.setVipOnly(level == 1 || level == 2);
+        vo.setFreeTrialSeconds(song.getFreeTrialSeconds() == null ? 30 : song.getFreeTrialSeconds());
 
         redis.opsForValue().set(RedisKeys.song(id), JsonUtils.toJson(vo));
         redis.opsForSet().add(RedisKeys.SONG_IDS, String.valueOf(id));

@@ -20,6 +20,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -41,9 +42,13 @@ public class CreatorService {
 
     private static final String REVIEW_DRAFT = "DRAFT";
     private static final String REVIEW_PENDING = "PENDING";
+    private static final String REVIEW_APPROVED = "APPROVED";
     private static final String PUBLISH_PUBLISHED = "PUBLISHED";
+    private static final String PUBLISH_UNPUBLISHED = "UNPUBLISHED";
     private static final String AI_SAFE = "SAFE";
     private static final String AI_VIOLATION = "VIOLATION";
+    /** 同一歌手当日最多创建（发布草稿）的歌曲数（SRS CRE-02） */
+    private static final int MAX_DAILY_SONGS = 20;
 
     private final SingerInfoMapper singerMapper;
     private final MusicSongMapper songMapper;
@@ -162,6 +167,13 @@ public class CreatorService {
     /** 发布新歌（CRE-02）：歌手只能以自己的身份创建草稿，提交审核后由管理员审核发布 */
     public MusicSong createSong(Long userId, SongSaveRequest request) {
         SingerInfo singer = requireSinger(userId);
+        // 每日发布上限（SRS CRE-02）：同一歌手当日最多创建 20 首
+        long todayCount = songMapper.selectCount(new LambdaQueryWrapper<MusicSong>()
+                .eq(MusicSong::getArtistId, singer.getId())
+                .ge(MusicSong::getCreateTime, LocalDateTime.now().toLocalDate().atStartOfDay()));
+        if (todayCount >= MAX_DAILY_SONGS) {
+            throw new BizException("今日发布数量已达上限（" + MAX_DAILY_SONGS + " 首），请明天再试");
+        }
         request.setArtistId(singer.getId());
         // artistName 由歌手资料决定，避免前端伪造
         MusicSong song = catalogAdminService.create(request);
@@ -281,6 +293,37 @@ public class CreatorService {
         catalogAdminService.delete(song.getId());
         log.info("[创作者中心] 歌手 {}（id={}）删除作品 id={} title={}",
                 singer.getName(), singer.getId(), song.getId(), song.getTitle());
+    }
+
+    /** 创作者自行下架（CRE-03）：只下架已发布作品，保留审核通过状态，可再次上架 */
+    @Transactional(rollbackFor = Exception.class)
+    public MusicSong offlineSong(Long userId, Long songId) {
+        SingerInfo singer = requireSinger(userId);
+        MusicSong song = requireMySong(singer, songId);
+        if (!PUBLISH_PUBLISHED.equals(song.getPublishStatus())) {
+            throw new BizException("只有已发布的作品可以下架");
+        }
+        MusicSong updated = catalogAdminService.unpublish(song.getId(), "创作者自行下架");
+        log.info("[创作者中心] 歌手 {}（id={}）下架作品 id={} title={}",
+                singer.getName(), singer.getId(), song.getId(), song.getTitle());
+        return updated;
+    }
+
+    /** 创作者重新上架（CRE-03）：仅审核通过且已下架的作品可重新上架 */
+    @Transactional(rollbackFor = Exception.class)
+    public MusicSong onlineSong(Long userId, Long songId) {
+        SingerInfo singer = requireSinger(userId);
+        MusicSong song = requireMySong(singer, songId);
+        if (PUBLISH_PUBLISHED.equals(song.getPublishStatus())) {
+            throw new BizException("作品已经是发布状态");
+        }
+        if (!REVIEW_APPROVED.equals(song.getReviewStatus())) {
+            throw new BizException("审核通过后才能上架");
+        }
+        MusicSong published = catalogAdminService.publish(song.getId());
+        log.info("[创作者中心] 歌手 {}（id={}）重新上架作品 id={} title={}",
+                singer.getName(), singer.getId(), song.getId(), song.getTitle());
+        return published;
     }
 
     // ---------------------------------------------------------------- 私有方法

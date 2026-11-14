@@ -34,6 +34,8 @@ public class SongSaveRequest {
     private Integer songLevel;
     /** 收费单曲价格（星币）；songLevel=3 时必填且 > 0 */
     private Long priceCoin;
+    /** 每首歌的试听时长（秒，默认 30，范围 5~300） */
+    private Integer freeTrialSeconds;
     /** 标签，整表覆盖 */
     private List<String> tags;
     /** 歌词（LRC）；null 表示不改，空串表示清空 */
