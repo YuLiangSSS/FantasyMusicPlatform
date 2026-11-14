@@ -30,7 +30,7 @@ public class Comment {
     /** 回复目标用户ID（楼中楼时指向被回复的人，缺省为根评论作者） */
     private Long replyToUserId;
 
-    /** 评论内容：1-500 字 */
+    /** 评论内容：1-200 字 */
     private String content;
 
     /** 点赞数（冗余计数，点赞/取消点赞时同步维护） */

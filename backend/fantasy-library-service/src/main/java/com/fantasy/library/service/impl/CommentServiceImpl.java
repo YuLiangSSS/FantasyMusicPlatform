@@ -22,9 +22,11 @@ import com.fantasy.library.service.SensitiveWordService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -48,7 +50,10 @@ import java.util.stream.Collectors;
 public class CommentServiceImpl implements CommentService {
 
     /** 评论内容最大长度（trim 后） */
-    private static final int MAX_CONTENT_LENGTH = 500;
+    private static final int MAX_CONTENT_LENGTH = 200;
+
+    /** 评论频率限制：1 分钟最多 3 条（SRS SOC-04） */
+    private static final int RATE_LIMIT_PER_MINUTE = 3;
 
     /** 单页根评论数量上限 */
     private static final int MAX_PAGE_SIZE = 50;
@@ -73,6 +78,7 @@ public class CommentServiceImpl implements CommentService {
     private final NotificationService notificationService;
     private final SensitiveWordService sensitiveWordService;
     private final AiModerationClient aiModerationClient;
+    private final StringRedisTemplate redisTemplate;
 
     @Override
     public CommentPageVO page(Long userId, Long songId, int page, int size, String sort) {
@@ -137,13 +143,38 @@ public class CommentServiceImpl implements CommentService {
         return result;
     }
 
+    /**
+     * 评论频率限制（SRS SOC-04）：同一用户 1 分钟最多 3 条；按分钟桶计数，Redis 不可用时放行。
+     */
+    private void checkRateLimit(Long userId) {
+        if (userId == null) {
+            return;
+        }
+        try {
+            String bucket = String.valueOf(System.currentTimeMillis() / 60000);
+            String key = "comment:rate:" + userId + ":" + bucket;
+            Long count = redisTemplate.opsForValue().increment(key);
+            if (count != null && count == 1L) {
+                redisTemplate.expire(key, Duration.ofMinutes(2));
+            }
+            if (count != null && count > RATE_LIMIT_PER_MINUTE) {
+                throw new BizException(CODE_CONTENT_INVALID,
+                        "评论太频繁了，1 分钟最多 " + RATE_LIMIT_PER_MINUTE + " 条，请稍后再试");
+            }
+        } catch (BizException e) {
+            throw e;
+        } catch (Exception e) {
+            log.warn("[评论限流] Redis 不可用，放行：{}", e.getMessage());
+        }
+    }
+
     @Override
     @Transactional(rollbackFor = Exception.class)
     public CommentVO create(Long userId, CommentCreateRequest request) {
         if (request == null || request.getSongId() == null) {
             throw new BizException(CODE_SONG_INVALID, "歌曲ID不能为空");
         }
-        // 内容校验：trim 后 1-500 字
+        // 内容校验：trim 后 1-200 字（SRS SOC-04）
         String content = request.getContent() == null ? "" : request.getContent().trim();
         if (content.isEmpty()) {
             throw new BizException(CODE_CONTENT_INVALID, "评论内容不能为空");
@@ -151,6 +182,7 @@ public class CommentServiceImpl implements CommentService {
         if (content.length() > MAX_CONTENT_LENGTH) {
             throw new BizException(CODE_CONTENT_INVALID, "评论内容最多 " + MAX_CONTENT_LENGTH + " 字");
         }
+        checkRateLimit(userId);
         // 敏感词过滤（SRS BR-08）：命中即拒绝并留痕
         sensitiveWordService.check(userId, "COMMENT", content);
         // 第二道防线：AI 语义复核（默认异步，不拖慢发布；AI 不可用时自动放行）

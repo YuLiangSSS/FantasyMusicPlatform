@@ -25,7 +25,7 @@ const purchased = ref(false)
 const adOpen = ref(false)
 const adUnlocked = ref(false)
 
-const MAX_LEN = 500
+const MAX_LEN = 200
 const PAGE_SIZE = 10
 
 const songId = computed(() => Number(route.params.id))

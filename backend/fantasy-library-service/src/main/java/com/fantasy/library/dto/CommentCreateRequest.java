@@ -11,7 +11,7 @@ public class CommentCreateRequest {
     /** 歌曲ID（必填） */
     private Long songId;
 
-    /** 评论内容：trim 后 1-500 字 */
+    /** 评论内容：trim 后 1-200 字 */
     private String content;
 
     /** 根评论ID：null 表示发表根评论，非空表示楼中楼回复 */
