@@ -186,10 +186,11 @@ public class CreatorService {
         return song;
     }
 
-    /** 编辑自己的歌曲（任何修改都会回到草稿态，需重新提交审核） */
+    /** 编辑自己的歌曲（任何修改都会回到草稿态，需重新提交审核）；冻结作品不可编辑（SRS CRE-03） */
     public MusicSong updateSong(Long userId, Long songId, SongSaveRequest request) {
         SingerInfo singer = requireSinger(userId);
         MusicSong song = requireMySong(singer, songId);
+        ensureNotFrozen(song);
         request.setArtistId(singer.getId());
         return catalogAdminService.update(song.getId(), request);
     }
@@ -208,6 +209,7 @@ public class CreatorService {
     public MusicSong submitSong(Long userId, Long songId) {
         SingerInfo singer = requireSinger(userId);
         MusicSong song = requireMySong(singer, songId);
+        ensureNotFrozen(song);
         MusicSong submitted = catalogAdminService.submit(song.getId());
         AudioFileValidator.Probe audio = audioFileValidator.probe(song.getAudioUrl());
         if (!audio.playable()) {
@@ -295,6 +297,7 @@ public class CreatorService {
     public void deleteSong(Long userId, Long songId) {
         SingerInfo singer = requireSinger(userId);
         MusicSong song = requireMySong(singer, songId);
+        ensureNotFrozen(song);
         catalogAdminService.delete(song.getId());
         log.info("[创作者中心] 歌手 {}（id={}）删除作品 id={} title={}",
                 singer.getName(), singer.getId(), song.getId(), song.getTitle());
@@ -305,6 +308,7 @@ public class CreatorService {
     public MusicSong offlineSong(Long userId, Long songId) {
         SingerInfo singer = requireSinger(userId);
         MusicSong song = requireMySong(singer, songId);
+        ensureNotFrozen(song);
         if (!PUBLISH_PUBLISHED.equals(song.getPublishStatus())) {
             throw new BizException("只有已发布的作品可以下架");
         }
@@ -319,6 +323,7 @@ public class CreatorService {
     public MusicSong onlineSong(Long userId, Long songId) {
         SingerInfo singer = requireSinger(userId);
         MusicSong song = requireMySong(singer, songId);
+        ensureNotFrozen(song);
         if (PUBLISH_PUBLISHED.equals(song.getPublishStatus())) {
             throw new BizException("作品已经是发布状态");
         }
@@ -372,6 +377,15 @@ public class CreatorService {
             throw new BizException("只能管理自己名下的歌曲");
         }
         return song;
+    }
+
+    /** 平台冻结的作品不可编辑 / 提交 / 上下架 / 删除（SRS CRE-03 / ADM-02） */
+    private void ensureNotFrozen(MusicSong song) {
+        if (song.getFreezeStatus() != null && song.getFreezeStatus() == 1) {
+            String reason = StringUtils.hasText(song.getFreezeReason())
+                    ? "：" + song.getFreezeReason() : "";
+            throw new BizException("该作品已被平台冻结，暂时无法编辑或操作" + reason);
+        }
     }
 
     private SingerInfo buildSinger(SingerInfo existing, Long userId, CreatorProfileRequest request) {

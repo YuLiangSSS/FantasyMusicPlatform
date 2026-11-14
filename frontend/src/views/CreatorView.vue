@@ -223,6 +223,25 @@ function lyricToast(data) {
   }
 }
 
+/** 导入本地 LRC 歌词文件（SRS CRE-02：支持歌词文件上传），读取后填入编辑框 */
+function importLyricFile(event, form) {
+  const file = event.target.files?.[0]
+  if (!file) return
+  if (file.size > 2 * 1024 * 1024) {
+    toast.error('歌词文件不能超过 2MB')
+    event.target.value = ''
+    return
+  }
+  const reader = new FileReader()
+  reader.onload = () => {
+    form.lyric = String(reader.result || '').replace(/\r\n/g, '\n').slice(0, 6000)
+    toast.success(`已导入歌词文件：${file.name}`)
+  }
+  reader.onerror = () => toast.error('歌词文件读取失败，请确认是 UTF-8 编码的 .lrc / .txt')
+  reader.readAsText(file, 'utf-8')
+  event.target.value = ''
+}
+
 /** AI 生成歌词（LRC，带时间轴）：优先检索原版，查不到再由大模型原创 */
 async function generateLyrics() {
   const guessed = parseAudioName(songFiles.audio)
@@ -1128,6 +1147,9 @@ onMounted(load)
               <tr v-for="song in songs" :key="song.id">
                 <td>
                   <div>{{ song.title }}</div>
+                  <p v-if="song.freezeStatus === 1" class="reject-note frozen-note">
+                    平台已冻结：{{ song.freezeReason || '内容违规' }}（不可编辑 / 提交 / 上下架）
+                  </p>
                   <p v-if="song.reviewStatus === 'REJECTED' && song.auditRemark" class="reject-note">
                     {{ song.auditRemark }}
                   </p>
@@ -1146,19 +1168,20 @@ onMounted(load)
                     <button
                       v-if="song.reviewStatus === 'DRAFT' || song.reviewStatus === 'REJECTED'"
                       class="btn btn-ghost btn-xs"
+                      :disabled="song.freezeStatus === 1"
                       @click="submitSong(song)"
                     >
                       <span class="lb-full">提交审核</span>
                       <span class="lb-short">提交</span>
                     </button>
-                    <button class="btn btn-ghost btn-xs" @click="openLyric(song)">
+                    <button class="btn btn-ghost btn-xs" :disabled="song.freezeStatus === 1" @click="openLyric(song)">
                       <span class="lb-full">歌词</span>
                       <span class="lb-short">词</span>
                     </button>
                     <button
                       v-if="song.publishStatus === 'PUBLISHED'"
                       class="btn btn-ghost btn-xs"
-                      :disabled="publishBusy === song.id"
+                      :disabled="publishBusy === song.id || song.freezeStatus === 1"
                       @click="offlineSong(song)"
                     >
                       <span class="lb-full">下架</span>
@@ -1167,13 +1190,13 @@ onMounted(load)
                     <button
                       v-else-if="song.publishStatus === 'UNPUBLISHED' && song.reviewStatus === 'APPROVED'"
                       class="btn btn-ghost btn-xs"
-                      :disabled="publishBusy === song.id"
+                      :disabled="publishBusy === song.id || song.freezeStatus === 1"
                       @click="onlineSong(song)"
                     >
                       <span class="lb-full">上架</span>
                       <span class="lb-short">上</span>
                     </button>
-                    <button class="btn btn-ghost btn-xs danger" @click="askRemove(song)">
+                    <button class="btn btn-ghost btn-xs danger" :disabled="song.freezeStatus === 1" @click="askRemove(song)">
                       <span class="lb-full">删除</span>
                       <span class="lb-short">删</span>
                     </button>
@@ -1408,9 +1431,15 @@ onMounted(load)
         <div class="field full">
           <div class="lyric-head">
             <label class="field-label">歌词（LRC，可留空）</label>
-            <button type="button" class="btn btn-ghost btn-xs" :disabled="songForm.lyricLoading" @click="generateLyrics">
-              {{ songForm.lyricLoading ? '生成中…' : 'AI 生成歌词' }}
-            </button>
+            <div class="lyric-actions">
+              <label class="btn btn-ghost btn-xs">
+                导入 LRC 文件
+                <input type="file" accept=".lrc,.txt" hidden @change="importLyricFile($event, songForm)" />
+              </label>
+              <button type="button" class="btn btn-ghost btn-xs" :disabled="songForm.lyricLoading" @click="generateLyrics">
+                {{ songForm.lyricLoading ? '生成中…' : 'AI 生成歌词' }}
+              </button>
+            </div>
           </div>
           <textarea
             v-model="songForm.lyric"
@@ -1460,9 +1489,15 @@ onMounted(load)
       <div class="field full">
         <div class="lyric-head">
           <label class="field-label">歌词（LRC）</label>
-          <button type="button" class="btn btn-ghost btn-xs" :disabled="lyricForm.generating" @click="generateSongLyric">
-            {{ lyricForm.generating ? '生成中…' : 'AI 生成歌词' }}
-          </button>
+          <div class="lyric-actions">
+            <label class="btn btn-ghost btn-xs">
+              导入 LRC 文件
+              <input type="file" accept=".lrc,.txt" hidden @change="importLyricFile($event, lyricForm)" />
+            </label>
+            <button type="button" class="btn btn-ghost btn-xs" :disabled="lyricForm.generating" @click="generateSongLyric">
+              {{ lyricForm.generating ? '生成中…' : 'AI 生成歌词' }}
+            </button>
+          </div>
         </div>
         <textarea
           v-model="lyricForm.lyric"
@@ -2396,6 +2431,17 @@ onMounted(load)
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+}
+
+.lyric-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.frozen-note {
+  color: #ffd9a8;
 }
 
 .lyric-input {
