@@ -91,6 +91,77 @@ function choosePlan(plan) {
 }
 
 /** 套餐价格按星币展示（1 元 = 100 星币） */
+
+/** 按月粒度展示（SRS VIP-02）：月卡/季卡/年卡前缀月数 */
+
+/* ---------------- 亲密关系会员（SRS VIP-02） ---------------- */
+const shareData = ref({ outgoing: [], incoming: [] })
+const shareBusy = ref(false)
+const shareCodeInput = ref('')
+
+async function loadShare() {
+  try {
+    shareData.value = (await vipApi.shareStatus()) || { outgoing: [], incoming: [] }
+  } catch {
+    shareData.value = { outgoing: [], incoming: [] }
+  }
+}
+
+async function createInvite() {
+  if (shareBusy.value) return
+  shareBusy.value = true
+  try {
+    const data = await vipApi.shareInvite()
+    shareCodeInput.value = ''
+    await loadShare()
+    toast.success('邀请码 ' + (data?.code || '') + '，发给好友即可共享会员')
+  } catch (e) {
+    toast.error(e.message || '生成邀请码失败')
+  } finally {
+    shareBusy.value = false
+  }
+}
+
+async function acceptShare() {
+  const code = shareCodeInput.value.trim().toUpperCase()
+  if (!code) {
+    toast.error('请填写邀请码')
+    return
+  }
+  shareBusy.value = true
+  try {
+    await vipApi.shareAccept(code)
+    toast.success('已接受共享会员，权益立即生效')
+    shareCodeInput.value = ''
+    await Promise.all([vip.fetchStatus(), loadShare()])
+  } catch (e) {
+    toast.error(e.message || '接受邀请失败')
+  } finally {
+    shareBusy.value = false
+  }
+}
+
+async function revokeShare(item) {
+  shareBusy.value = true
+  try {
+    await vipApi.shareRevoke(item.id)
+    toast.success('已撤销共享')
+    await loadShare()
+  } catch (e) {
+    toast.error(e.message || '撤销失败')
+  } finally {
+    shareBusy.value = false
+  }
+}
+function planMonthsLabel(plan) {
+  const months = Number(plan?.months || 0)
+  if (!months) return ''
+  if (months === 12) return '年卡 · '
+  if (months === 3) return '季卡 · '
+  if (months === 1) return '月卡 · '
+  return months + ' 个月 · '
+}
+
 function perDayCoins(plan) {
   const days = Number(plan?.days)
   const price = Number(plan?.price)
@@ -144,6 +215,7 @@ async function loadAll() {
   loading.value = true
   try {
     const [status] = await Promise.all([vip.fetchStatus(), vip.fetchPlans()])
+  loadShare()
     if (!status) error.value = 'VIP 状态加载失败，请检查登录状态或网络后重试'
     await loadOrders()
   } finally {
@@ -358,7 +430,7 @@ function notifyTester() {
                   <strong>{{ Math.round(Number(plan.price) * 100) }} <small>星币</small></strong>
                   <em v-if="Number(plan.originPrice) > Number(plan.price)">{{ Math.round(Number(plan.originPrice) * 100) }} 星币</em>
                 </div>
-                <p class="plan-days">{{ plan.days }} 天 · 约 {{ perDayCoins(plan) }} 星币/天</p>
+                <p class="plan-days">{{ planMonthsLabel(plan) }}{{ plan.days }} 天 · 约 {{ perDayCoins(plan) }} 星币/天</p>
                 <p class="plan-desc">{{ plan.desc }}</p>
                 <button class="btn btn-gold plan-btn" :disabled="planDisabled(plan)" @click="choosePlan(plan)">
                   {{ planAction(plan) }}
@@ -391,13 +463,51 @@ function notifyTester() {
                   <strong>{{ Math.round(Number(plan.price) * 100) }} <small>星币</small></strong>
                   <em v-if="Number(plan.originPrice) > Number(plan.price)">{{ Math.round(Number(plan.originPrice) * 100) }} 星币</em>
                 </div>
-                <p class="plan-days">{{ plan.days }} 天 · 约 {{ perDayCoins(plan) }} 星币/天</p>
+                <p class="plan-days">{{ planMonthsLabel(plan) }}{{ plan.days }} 天 · 约 {{ perDayCoins(plan) }} 星币/天</p>
                 <p class="plan-desc">{{ plan.desc }}</p>
                 <button class="btn btn-gold plan-btn svip-btn" @click="choosePlan(plan)">
                   {{ planAction(plan) }}
                 </button>
               </article>
             </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 亲密关系会员（SRS VIP-02） -->
+      <section class="vip-share glass">
+        <header class="share-head">
+          <h2><AppIcon name="heart" :size="18" /> 亲密关系会员</h2>
+          <span class="faint">把会员权益共享给好友，好友自己会员过期也能继续享受</span>
+        </header>
+        <div class="share-grid">
+          <div class="share-box">
+            <h3>我共享给好友</h3>
+            <button class="btn btn-gold btn-sm" :disabled="shareBusy || !vip.active" @click="createInvite">
+              {{ shareBusy ? '处理中…' : '生成邀请码' }}
+            </button>
+            <p v-if="!vip.active" class="faint">开通会员后才可以共享</p>
+            <ul v-if="shareData.outgoing.length" class="share-list">
+              <li v-for="item in shareData.outgoing" :key="item.id">
+                <span class="share-code">{{ item.code }}</span>
+                <em>{{ item.status === 'ACTIVE' ? '已共享给 ' + (item.partnerName || '好友') : '待好友接受' }}</em>
+                <button class="btn btn-ghost btn-sm" :disabled="shareBusy" @click="revokeShare(item)">撤销</button>
+              </li>
+            </ul>
+          </div>
+          <div class="share-box">
+            <h3>接受好友的共享</h3>
+            <div class="share-accept">
+              <input v-model="shareCodeInput" class="input" maxlength="8" placeholder="输入 8 位邀请码" />
+              <button class="btn btn-primary btn-sm" :disabled="shareBusy" @click="acceptShare">接受</button>
+            </div>
+            <ul v-if="shareData.incoming.length" class="share-list">
+              <li v-for="item in shareData.incoming" :key="item.id">
+                <span>来自 {{ item.ownerName || '好友' }}</span>
+                <em>共享生效中</em>
+              </li>
+            </ul>
+            <p v-else class="faint">还没有接受任何共享</p>
           </div>
         </div>
       </section>
@@ -1425,4 +1535,17 @@ function notifyTester() {
     grid-template-columns: 1fr;
   }
 }
-</style>
+
+.vip-share { margin-top: 18px; padding: 18px 20px; border-radius: 16px; }
+.share-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.share-head h2 { display: inline-flex; align-items: center; gap: 8px; font-size: 17px; margin: 0; }
+.share-head .faint { font-size: 12px; opacity: 0.6; }
+.share-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+.share-box { padding: 14px; border-radius: 12px; background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.07); }
+.share-box h3 { font-size: 14px; margin: 0 0 10px; }
+.share-accept { display: flex; gap: 8px; }
+.share-accept .input { flex: 1; }
+.share-list { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.share-list li { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.share-list em { font-style: normal; opacity: 0.65; }
+.share-code { font-family: ui-monospace, monospace; letter-spacing: 2px; color: #ffd77a; }</style>

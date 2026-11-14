@@ -23,6 +23,9 @@ public class VipPlanVO implements Serializable {
 
     private Integer days;
 
+    /** 按月粒度：1/3/6/12，0 表示按天（SRS VIP-02） */
+    private Integer months;
+
     private BigDecimal price;
 
     /** 划线价 = 现价 * 1.25，按分四舍五入 */

@@ -11,6 +11,8 @@ import com.fantasy.user.dto.VipPayResultVO;
 import com.fantasy.user.dto.VipPlanVO;
 import com.fantasy.user.dto.VipStatusVO;
 import com.fantasy.user.entity.User;
+import com.fantasy.user.entity.VipPlan;
+import com.fantasy.user.entity.VipShare;
 import com.fantasy.user.entity.VipOrder;
 import com.fantasy.user.config.PayProperties;
 import com.fantasy.user.mapper.UserMapper;
@@ -100,44 +102,73 @@ public class VipServiceImpl implements VipService {
     private static final List<PlanDef> PLANS = List.of(
             // 普通 VIP
             new PlanDef(101L, "7 天体验卡", 7, new BigDecimal("6.00"), "尝鲜", false,
-                    "7 天会员曲库 + 金色头像挂件，先尝一口会员的甜", TIER_VIP),
+                    "7 天会员曲库 + 金色头像挂件，先尝一口会员的甜", TIER_VIP, 0),
             new PlanDef(102L, "30 天月卡", 30, new BigDecimal("18.00"), "热门", true,
-                    "30 天会员曲库、金色头像挂件与 30 天离线下载", TIER_VIP),
+                    "30 天会员曲库、金色头像挂件与 30 天离线下载", TIER_VIP, 1),
             new PlanDef(103L, "90 天季卡", 90, new BigDecimal("45.00"), "超值", false,
-                    "90 天普通会员权益，比月卡更划算", TIER_VIP),
+                    "90 天普通会员权益，比月卡更划算", TIER_VIP, 3),
             new PlanDef(104L, "365 天年卡", 365, new BigDecimal("168.00"), "最划算", false,
-                    "365 天普通会员权益，并享专属客服", TIER_VIP),
+                    "365 天普通会员权益，并享专属客服", TIER_VIP, 12),
             // 超级 SVIP
             new PlanDef(201L, "7 天体验卡", 7, new BigDecimal("12.00"), "尝鲜", false,
-                    "7 天超级会员曲库 + 极光幻境头像挂件", TIER_SVIP),
+                    "7 天超级会员曲库 + 极光幻境头像挂件", TIER_SVIP, 0),
             new PlanDef(202L, "30 天月卡", 30, new BigDecimal("30.00"), "热门", true,
-                    "30 天超级会员曲库、极光挂件与 90 天离线下载", TIER_SVIP),
+                    "30 天超级会员曲库、极光挂件与 90 天离线下载", TIER_SVIP, 1),
             new PlanDef(203L, "90 天季卡", 90, new BigDecimal("78.00"), "超值", false,
-                    "90 天超级会员全部权益，比月卡更划算", TIER_SVIP),
+                    "90 天超级会员全部权益，比月卡更划算", TIER_SVIP, 3),
             new PlanDef(204L, "365 天年卡", 365, new BigDecimal("258.00"), "最划算", false,
-                    "365 天超级会员全部权益，并享最高优先级客服", TIER_SVIP));
+                    "365 天超级会员全部权益，并享最高优先级客服", TIER_SVIP, 12));
 
     private final UserMapper userMapper;
     private final VipOrderMapper vipOrderMapper;
     private final AlipayPayService alipayPayService;
     private final PayProperties payProperties;
     private final WalletService walletService;
+    private final com.fantasy.user.mapper.VipPlanMapper vipPlanMapper;
+    private final com.fantasy.user.service.VipShareService vipShareService;
+
+    /** 在售套餐（读库；库里没数据时回落到内置常量，保证老库也能跑） */
+    private List<VipPlan> enabledPlans() {
+        List<VipPlan> rows = vipPlanMapper.selectList(
+                new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<VipPlan>()
+                        .eq(VipPlan::getEnabled, 1)
+                        .orderByAsc(VipPlan::getSort));
+        if (!rows.isEmpty()) {
+            return rows;
+        }
+        return PLANS.stream().map(plan -> {
+            VipPlan row = new VipPlan();
+            row.setId(plan.id());
+            row.setName(plan.name());
+            row.setTier(plan.tier());
+            row.setDays(plan.days());
+            row.setMonths(plan.months());
+            row.setPrice(plan.price());
+            row.setBadge(plan.badge());
+            row.setRecommended(plan.recommended() ? 1 : 0);
+            row.setEnabled(1);
+            row.setSort(0);
+            row.setDescription(plan.desc());
+            return row;
+        }).toList();
+    }
 
     @Override
     public List<VipPlanVO> listPlans() {
-        return PLANS.stream().map(plan -> {
+        return enabledPlans().stream().map(plan -> {
             VipPlanVO vo = new VipPlanVO();
-            vo.setId(plan.id());
-            vo.setName(plan.name());
-            vo.setDays(plan.days());
-            vo.setPrice(plan.price());
+            vo.setId(plan.getId());
+            vo.setName(plan.getName());
+            vo.setDays(plan.getDays());
+            vo.setMonths(plan.getMonths() == null ? 0 : plan.getMonths());
+            vo.setPrice(plan.getPrice());
             // 划线价 = 现价 * 1.25，按分四舍五入
-            vo.setOriginPrice(plan.price().multiply(ORIGIN_PRICE_FACTOR).setScale(2, RoundingMode.HALF_UP));
-            vo.setBadge(plan.badge());
-            vo.setRecommended(plan.recommended());
-            vo.setDesc(plan.desc());
-            vo.setTier(plan.tier());
-            vo.setTierName(TIER_SVIP.equals(plan.tier()) ? "超级会员" : "普通会员");
+            vo.setOriginPrice(plan.getPrice().multiply(ORIGIN_PRICE_FACTOR).setScale(2, RoundingMode.HALF_UP));
+            vo.setBadge(plan.getBadge());
+            vo.setRecommended(plan.getRecommended() != null && plan.getRecommended() == 1);
+            vo.setDesc(plan.getDescription());
+            vo.setTier(plan.getTier());
+            vo.setTierName(TIER_SVIP.equals(plan.getTier()) ? "超级会员" : "普通会员");
             return vo;
         }).toList();
     }
@@ -459,9 +490,33 @@ public class VipServiceImpl implements VipService {
                 ? (expireTime == null ? 1 : ceilDays(Duration.between(expireTime, now).getSeconds()))
                 : 0;
 
+        // SRS VIP-02 亲密关系共享：自己没有生效会员时，检查是否接受了别人的共享
+        VipShare shared = null;
+        if (!active) {
+            shared = vipShareService.activeShareOf(user.getId());
+            if (shared != null) {
+                User owner = userMapper.selectById(shared.getOwnerId());
+                boolean ownerActive = owner != null && owner.getVipExpireTime() != null
+                        && owner.getVipExpireTime().isAfter(now)
+                        && owner.getVipType() != null && !VIP_TYPE_NORMAL.equalsIgnoreCase(owner.getVipType());
+                if (ownerActive) {
+                    vipType = owner.getVipType();
+                    level = levelOf(vipType);
+                    expireTime = owner.getVipExpireTime();
+                    active = true;
+                    expired = false;
+                    remainingDays = ceilDays(Duration.between(now, expireTime).getSeconds());
+                    expiredDays = 0;
+                } else {
+                    shared = null;
+                }
+            }
+        }
+
         VipStatusVO vo = new VipStatusVO();
         vo.setVipType(vipType);
         vo.setLevel(level);
+        vo.setShared(shared != null);
         vo.setTierName(tierNameOf(vipType));
         vo.setVipExpireTime(expireTime);
         vo.setActive(active);
@@ -526,7 +581,16 @@ public class VipServiceImpl implements VipService {
         if (planId == null) {
             return null;
         }
-        return PLANS.stream().filter(plan -> plan.id().equals(planId)).findFirst().orElse(null);
+        // 只允许购买在售套餐（下架套餐不可购买）
+        return enabledPlans().stream()
+                .filter(plan -> plan.getId().equals(planId))
+                .findFirst()
+                .map(plan -> new PlanDef(plan.getId(), plan.getName(), plan.getDays(),
+                        plan.getPrice(), plan.getBadge(),
+                        plan.getRecommended() != null && plan.getRecommended() == 1,
+                        plan.getDescription(), plan.getTier(),
+                        plan.getMonths() == null ? 0 : plan.getMonths()))
+                .orElse(null);
     }
 
     /** 订单号：VIP + yyyyMMddHHmmssSSS + 4 位随机数（24 位，小于字段长度 40） */
@@ -556,6 +620,6 @@ public class VipServiceImpl implements VipService {
 
     /** 套餐静态定义 */
     private record PlanDef(Long id, String name, Integer days, BigDecimal price,
-                           String badge, Boolean recommended, String desc, String tier) {
+                           String badge, Boolean recommended, String desc, String tier, int months) {
     }
 }

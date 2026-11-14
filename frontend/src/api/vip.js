@@ -7,6 +7,19 @@ import http from './http'
 export const vipApi = {
   /** 套餐列表 */
   plans: () => http.get('/user/vip/plans'),
+  /** 亲密关系共享会员（SRS VIP-02） */
+  shareStatus: () => http.get('/user/vip/share'),
+  shareInvite: () => http.post('/user/vip/share/invite'),
+  shareAccept: (code) => http.post('/user/vip/share/accept', { code }),
+  shareRevoke: (id) => http.post(`/user/vip/share/${id}/revoke`),
+  /** 后台：套餐上下架 */
+  adminPlans: () => http.get('/user/admin/vip/plans'),
+  adminTogglePlan: (id, enabled) => http.post(`/user/admin/vip/plans/${id}/toggle`, null, { params: { enabled } }),
+  /** 后台：充值赠送活动 */
+  adminPromotions: () => http.get('/user/admin/recharge-promotions'),
+  savePromotion: (data) => http.post('/user/admin/recharge-promotions', data),
+  togglePromotion: (id, enabled) => http.post(`/user/admin/recharge-promotions/${id}/toggle`, null, { params: { enabled } }),
+  deletePromotion: (id) => http.delete(`/user/admin/recharge-promotions/${id}`),
   /** 当前用户 VIP 状态 */
   status: () => http.get('/user/vip/status'),
   /** 创建订单（PENDING） */

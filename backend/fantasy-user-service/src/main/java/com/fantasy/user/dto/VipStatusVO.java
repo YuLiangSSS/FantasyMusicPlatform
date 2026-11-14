@@ -54,6 +54,9 @@ public class VipStatusVO implements Serializable {
 
     private String nickname;
 
+    /** 是否为亲密关系共享的会员权益（SRS VIP-02） */
+    private Boolean shared;
+
     public Boolean getIsTester() {
         return isTester;
     }
