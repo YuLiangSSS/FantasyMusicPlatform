@@ -12,8 +12,10 @@ const toast = useToastStore()
 const tabs = [
   { value: '', label: '全部' },
   { value: 'PENDING', label: '待处理' },
+  { value: 'VERIFYING', label: '核实中' },
   { value: 'ACCEPTED', label: '已受理' },
-  { value: 'REJECTED', label: '已驳回' }
+  { value: 'REJECTED', label: '已驳回' },
+  { value: 'MERGED', label: '已合并' }
 ]
 
 const activeTab = ref('PENDING')
@@ -32,11 +34,22 @@ const handlePunishDays = ref(7)
 const handling = ref(false)
 const handleError = ref('')
 
+const mergeOpen = ref(false)
+const mergeTarget = ref(null)
+const mergeIntoId = ref('')
+const merging = ref(false)
+const mergeError = ref('')
+
 const pages = computed(() => Math.max(1, Math.ceil(total.value / size)))
 
-const typeText = (type) => ({ SONG: '歌曲', COMMENT: '评论', USER: '用户' }[type] || type)
-const statusClass = (status) =>
-  status === 'PENDING' ? 'pending' : status === 'ACCEPTED' ? 'accepted' : 'rejected'
+const typeText = (type) => ({ SONG: '歌曲', COMMENT: '评论', USER: '用户', MOMENT: '动态', MESSAGE: '私信' }[type] || type)
+const statusClass = (status) => {
+  if (status === 'PENDING') return 'pending'
+  if (status === 'VERIFYING') return 'verifying'
+  if (status === 'ACCEPTED') return 'accepted'
+  if (status === 'MERGED') return 'merged'
+  return 'rejected'
+}
 
 async function load() {
   loading.value = true
@@ -108,6 +121,52 @@ async function submitHandle(action) {
     handleError.value = e.message || '处理失败'
   } finally {
     handling.value = false
+  }
+}
+
+/** 标记核实中（SRS ADM-06）：不处置，仅推进工单状态 */
+async function markVerifying(record) {
+  try {
+    await reportApi.handle(record.id, { action: 'VERIFY' })
+    toast.success(`工单 #${record.id} 已标记为核实中`)
+    handleOpen.value = false
+    handleTarget.value = null
+    await Promise.all([load(), loadPendingCount()])
+  } catch (e) {
+    toast.error(e.message || '操作失败')
+  }
+}
+
+function openMerge(record) {
+  mergeTarget.value = record
+  mergeIntoId.value = ''
+  mergeError.value = ''
+  mergeOpen.value = true
+}
+
+async function submitMerge() {
+  if (!mergeTarget.value) return
+  const targetId = Number(mergeIntoId.value)
+  if (!Number.isInteger(targetId) || targetId <= 0) {
+    mergeError.value = '请填写正确的主工单号'
+    return
+  }
+  merging.value = true
+  mergeError.value = ''
+  try {
+    await reportApi.handle(mergeTarget.value.id, {
+      action: 'MERGE',
+      mergeIntoId: targetId,
+      note: `重复举报，已并入工单 #${targetId}`
+    })
+    toast.success(`工单 #${mergeTarget.value.id} 已合并到 #${targetId}`)
+    mergeOpen.value = false
+    mergeTarget.value = null
+    await Promise.all([load(), loadPendingCount()])
+  } catch (e) {
+    mergeError.value = e.message || '合并失败'
+  } finally {
+    merging.value = false
   }
 }
 
@@ -183,13 +242,29 @@ onMounted(() => {
               <td class="sm-hide">{{ formatTime(record.createTime) }}</td>
               <td>
                 <span class="status" :class="statusClass(record.status)">{{ record.statusText }}</span>
+                <p v-if="record.mergeIntoId" class="detail">已并入工单 #{{ record.mergeIntoId }}</p>
                 <p v-if="record.handleNote" class="detail">备注：{{ record.handleNote }}</p>
               </td>
               <td class="ops">
-                <button v-if="record.status === 'PENDING'" class="btn btn-primary btn-xs" @click="openHandle(record)">
-                  处理
-                </button>
-                <span v-else class="faint">{{ record.handleTime ? formatTime(record.handleTime) : '—' }}</span>
+                <div class="ops-group">
+                  <button
+                    v-if="record.status === 'PENDING' || record.status === 'VERIFYING'"
+                    class="btn btn-primary btn-xs"
+                    @click="openHandle(record)"
+                  >
+                    处理
+                  </button>
+                  <button
+                    v-if="record.status === 'PENDING' || record.status === 'VERIFYING'"
+                    class="btn btn-ghost btn-xs"
+                    @click="openMerge(record)"
+                  >
+                    合并
+                  </button>
+                  <span v-if="record.status === 'ACCEPTED' || record.status === 'REJECTED' || record.status === 'MERGED'" class="faint">
+                    {{ record.handleTime ? formatTime(record.handleTime) : '—' }}
+                  </span>
+                </div>
               </td>
             </tr>
           </tbody>
@@ -236,11 +311,43 @@ onMounted(() => {
       </div>
       <template #footer>
         <button class="btn btn-ghost btn-sm" @click="handleOpen = false">取消</button>
+        <button
+          v-if="handleTarget && handleTarget.status === 'PENDING'"
+          class="btn btn-ghost btn-sm"
+          :disabled="handling"
+          @click="markVerifying(handleTarget)"
+        >
+          标记核实中
+        </button>
         <button class="btn btn-ghost btn-sm danger" :disabled="handling" @click="submitHandle('REJECT')">
           驳回
         </button>
         <button class="btn btn-primary btn-sm" :disabled="handling" @click="submitHandle('ACCEPT')">
           {{ handling ? '处理中…' : '受理' }}
+        </button>
+      </template>
+    </BaseModal>
+
+    <BaseModal
+      v-model="mergeOpen"
+      title="合并处理"
+      subtitle="把重复举报并入主工单统一处理，被并入的工单会通知举报人"
+      width="520px"
+    >
+      <div v-if="mergeTarget" class="handle-body">
+        <dl class="info">
+          <div><dt>当前工单</dt><dd>#{{ mergeTarget.id }} · {{ mergeTarget.targetTitle || `#${mergeTarget.targetId}` }}</dd></div>
+          <div><dt>原因</dt><dd>{{ mergeTarget.reasonText }}</dd></div>
+        </dl>
+        <p class="label">要并入的主工单号</p>
+        <input v-model="mergeIntoId" class="input" type="number" min="1" placeholder="例如 12" />
+        <p class="detail">该工单会标记为「已合并」并关联主工单，之后不再单独处理。</p>
+        <p v-if="mergeError" class="error">{{ mergeError }}</p>
+      </div>
+      <template #footer>
+        <button class="btn btn-ghost btn-sm" @click="mergeOpen = false">取消</button>
+        <button class="btn btn-primary btn-sm" :disabled="merging" @click="submitMerge">
+          {{ merging ? '合并中…' : '确认合并' }}
         </button>
       </template>
     </BaseModal>
@@ -399,6 +506,23 @@ onMounted(() => {
 .status.rejected {
   color: var(--text-faint);
   background: rgba(255, 255, 255, 0.06);
+}
+
+.status.verifying {
+  color: #bfdbfe;
+  background: rgba(59, 130, 246, 0.16);
+}
+
+.status.merged {
+  color: #e9d5ff;
+  background: rgba(168, 85, 247, 0.16);
+}
+
+.ops-group {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
 }
 
 .ops {

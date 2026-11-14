@@ -55,14 +55,18 @@ public class ReportServiceImpl implements ReportService {
     private static final Set<String> TARGET_TYPES = Set.of(TYPE_SONG, TYPE_COMMENT, TYPE_USER, TYPE_MOMENT, TYPE_MESSAGE);
 
     private static final String STATUS_PENDING = "PENDING";
+    private static final String STATUS_VERIFYING = "VERIFYING";
     private static final String STATUS_ACCEPTED = "ACCEPTED";
     private static final String STATUS_REJECTED = "REJECTED";
+    private static final String STATUS_MERGED = "MERGED";
 
     private static final Map<String, String> REASON_TEXT = reasonTextMap();
     private static final Map<String, String> STATUS_TEXT = Map.of(
             STATUS_PENDING, "待处理",
+            STATUS_VERIFYING, "核实中",
             STATUS_ACCEPTED, "已受理",
-            STATUS_REJECTED, "已驳回");
+            STATUS_REJECTED, "已驳回",
+            STATUS_MERGED, "已合并");
 
     private final ReportMapper reportMapper;
     private final CommentMapper commentMapper;
@@ -154,18 +158,71 @@ public class ReportServiceImpl implements ReportService {
         if (report == null) {
             throw new BizException("举报工单不存在");
         }
-        if (!STATUS_PENDING.equals(report.getStatus())) {
+        boolean handled = STATUS_ACCEPTED.equals(report.getStatus())
+                || STATUS_REJECTED.equals(report.getStatus())
+                || STATUS_MERGED.equals(report.getStatus());
+        if (handled) {
             throw new BizException("该举报已处理，无需重复操作");
         }
         String action = StringUtils.hasText(request.getAction())
                 ? request.getAction().trim().toUpperCase(Locale.ROOT) : "";
+
+        // 核实中（SRS ADM-06）：只推进状态，不做处置
+        if ("VERIFY".equals(action) || STATUS_VERIFYING.equals(action)) {
+            if (!STATUS_PENDING.equals(report.getStatus())) {
+                throw new BizException("只有待处理的举报可以标记为核实中");
+            }
+            Report update = new Report();
+            update.setId(report.getId());
+            update.setStatus(STATUS_VERIFYING);
+            update.setHandlerId(adminId);
+            update.setHandleNote(StringUtils.hasText(request.getNote()) ? request.getNote().trim() : null);
+            reportMapper.updateById(update);
+            userGateway.recordAudit("VERIFY_REPORT", "REPORT", report.getId(),
+                    "核实中：" + report.getTargetType() + " " + report.getTargetId());
+            log.info("[举报] 管理员 {} 将工单 {} 标记为核实中", adminId, report.getId());
+            return toVO(reportMapper.selectById(report.getId()));
+        }
+
+        // 合并处理（SRS ADM-06）：重复举报并入主工单，不再单独处置
+        if ("MERGE".equals(action) || STATUS_MERGED.equals(action)) {
+            Long mergeIntoId = request.getMergeIntoId();
+            if (mergeIntoId == null) {
+                throw new BizException("合并处理需要填写要并入的工单号");
+            }
+            if (mergeIntoId.equals(report.getId())) {
+                throw new BizException("不能把工单并入自己");
+            }
+            Report master = reportMapper.selectById(mergeIntoId);
+            if (master == null) {
+                throw new BizException("要并入的工单不存在");
+            }
+            if (STATUS_MERGED.equals(master.getStatus())) {
+                throw new BizException("目标工单本身已被合并，请选择主工单");
+            }
+            Report update = new Report();
+            update.setId(report.getId());
+            update.setStatus(STATUS_MERGED);
+            update.setMergeIntoId(mergeIntoId);
+            update.setHandlerId(adminId);
+            update.setHandleNote(StringUtils.hasText(request.getNote())
+                    ? request.getNote().trim() : "重复举报，已并入工单 #" + mergeIntoId);
+            update.setHandleTime(LocalDateTime.now());
+            reportMapper.updateById(update);
+            notifyReporter(reportMapper.selectById(report.getId()), adminId);
+            userGateway.recordAudit("MERGE_REPORT", "REPORT", report.getId(),
+                    "合并到工单 #" + mergeIntoId + "：" + report.getTargetType() + " " + report.getTargetId());
+            log.info("[举报] 管理员 {} 将工单 {} 合并到 {}", adminId, report.getId(), mergeIntoId);
+            return toVO(reportMapper.selectById(report.getId()));
+        }
+
         String status;
         if ("ACCEPT".equals(action) || STATUS_ACCEPTED.equals(action)) {
             status = STATUS_ACCEPTED;
         } else if ("REJECT".equals(action) || STATUS_REJECTED.equals(action)) {
             status = STATUS_REJECTED;
         } else {
-            throw new BizException("处理结果只能是通过或驳回");
+            throw new BizException("处理结果只能是通过、驳回、核实中或合并");
         }
 
         Report update = new Report();
@@ -276,7 +333,15 @@ public class ReportServiceImpl implements ReportService {
             n.setCategory(NotificationConstants.CATEGORY_SYSTEM);
             n.setTitle("举报处理结果");
             String target = StringUtils.hasText(report.getTargetTitle()) ? report.getTargetTitle() : ("#" + report.getTargetId());
-            String result = STATUS_ACCEPTED.equals(report.getStatus()) ? "已受理，我们会按平台规则处理该内容" : "经核实暂不处理";
+            String result;
+            if (STATUS_ACCEPTED.equals(report.getStatus())) {
+                result = "已受理，我们会按平台规则处理该内容";
+            } else if (STATUS_MERGED.equals(report.getStatus())) {
+                result = "与你举报内容相同的工单已受理，已并入工单 #"
+                        + (report.getMergeIntoId() == null ? "" : report.getMergeIntoId()) + " 统一处理";
+            } else {
+                result = "经核实暂不处理";
+            }
             String note = StringUtils.hasText(report.getHandleNote()) ? "（说明：" + report.getHandleNote() + "）" : "";
             n.setContent("你举报的「" + target + "」" + result + note);
             n.setBizId(report.getId());
@@ -309,6 +374,7 @@ public class ReportServiceImpl implements ReportService {
         vo.setHandlerId(report.getHandlerId());
         vo.setHandleNote(report.getHandleNote());
         vo.setHandleTime(report.getHandleTime());
+        vo.setMergeIntoId(report.getMergeIntoId());
         vo.setCreateTime(report.getCreateTime());
         return vo;
     }

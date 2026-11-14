@@ -211,5 +211,6 @@ bash /root/apply-migrations.sh /opt/fantasy/migrations             # 执行 + �
 | `20261126-srs-2-12-notice-recall.sql` | SRS ADM-04 公告撤回：`t_notification` 增加 `notice_id`（关联 `t_notice`），公告撤回时按 `notice_id` 将该公告已投递的消息标记为「已撤回」。ALTER 不幂等，请用 `scripts\apply-migrations.ps1` 执行 | SRS 2.12 消息中心 / ADM-04 信息推送 |
 | `20261127-srs-2-10-share-rule.sql` | SRS SET-03 分成结算：新增 `t_share_rule` 分成规则（打赏 / 购曲 / 会员费 / 广告，默认 50/70/50/50，后台可改）；`t_singer_income` 增加 `remark`（会员收听占比 / 广告播放占比口径），扩展 `biz_type` 注释。ALTER 不幂等，请用 `scripts\apply-migrations.ps1` 执行 | SRS SET-03 收益分成结算 |
 | `20261128-srs-2-9-moment-video.sql` | SRS CRE-05 视频动态：`t_moment.content` 收敛到 500 字并注释同步；新增 `media_type`（IMAGE / VIDEO）与 `video_url`（视频地址，VIDEO 必填）。ALTER 不幂等，请用 `scripts\apply-migrations.ps1` 执行 | SRS CRE-05 发布动态（图文 / 视频） |
+| `20261129-srs-2-11-report-verify-merge.sql` | SRS ADM-06 举报处理：`t_report` 状态扩展 `VERIFYING`（核实中）/ `MERGED`（已合并），新增 `merge_into_id` 记录并入的主工单。ALTER 不幂等，请用 `scripts\apply-migrations.ps1` 执行 | SRS ADM-06 举报处理（核实 / 合并） |
 
 执行完再更新中央建库脚本：`scripts\export-db.ps1 -SchemaOnly`（本机 DB 要先同步执行同一份迁移）。

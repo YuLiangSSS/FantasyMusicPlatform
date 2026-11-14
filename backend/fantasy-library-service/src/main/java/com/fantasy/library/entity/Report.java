@@ -47,7 +47,7 @@ public class Report {
     /** 补充说明 */
     private String detail;
 
-    /** 处理状态：PENDING / ACCEPTED / REJECTED */
+    /** 处理状态：PENDING / VERIFYING / ACCEPTED / REJECTED / MERGED */
     private String status;
 
     /** 处理人（管理员） */
@@ -58,6 +58,9 @@ public class Report {
 
     /** 处理时间 */
     private LocalDateTime handleTime;
+
+    /** 合并处理时并入的主工单ID（SRS ADM-06） */
+    private Long mergeIntoId;
 
     @TableField(fill = FieldFill.INSERT)
     private LocalDateTime createTime;

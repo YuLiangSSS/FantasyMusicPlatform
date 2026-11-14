@@ -25,5 +25,7 @@ public class ReportVO {
     private Long handlerId;
     private String handleNote;
     private LocalDateTime handleTime;
+    /** 合并处理时并入的主工单ID */
+    private Long mergeIntoId;
     private LocalDateTime createTime;
 }
