@@ -134,6 +134,7 @@ CREATE TABLE `music_song` (
   `album_name` varchar(120) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '???????',
   `category_id` bigint unsigned DEFAULT NULL COMMENT '????ID?music_category.id?',
   `genre` varchar(40) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '????? Redis ?????',
+  `language` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '语种（SRS CRE-02）',
   `cover_url` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '??',
   `audio_url` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '????',
   `duration` int NOT NULL DEFAULT '0' COMMENT '?????',
@@ -646,8 +647,10 @@ CREATE TABLE `t_moment` (
   `user_id` bigint unsigned NOT NULL COMMENT '发布人（歌手账号）',
   `singer_id` bigint unsigned NOT NULL COMMENT '所属歌手',
   `singer_name` varchar(80) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '歌手名快照',
-  `content` varchar(1000) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '正文（1~1000 字）',
+  `content` varchar(500) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '正文（1~500 字）',
   `images` varchar(2000) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '图片地址，逗号分隔，最多 9 张',
+  `media_type` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'IMAGE' COMMENT '媒体类型：IMAGE 图文 / VIDEO 视频',
+  `video_url` varchar(500) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '视频地址（媒体类型为 VIDEO 时必填）',
   `song_id` bigint unsigned DEFAULT NULL COMMENT '关联歌曲',
   `song_title` varchar(120) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '关联歌曲名快照',
   `status` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'PUBLISHED' COMMENT 'PUBLISHED/DELETED',
@@ -703,6 +706,7 @@ CREATE TABLE `t_notification` (
   `title` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '消息标题（公告标题等）',
   `content` varchar(500) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '消息内容（被回复/被点赞的评论原文快照）',
   `biz_id` bigint unsigned DEFAULT NULL COMMENT '关联业务ID（评论ID等）',
+  `notice_id` bigint unsigned DEFAULT NULL COMMENT '关联公告ID（t_notice.id，公告撤回）',
   `song_id` bigint unsigned DEFAULT NULL COMMENT '关联歌曲ID（用于跳转歌曲页面）',
   `is_read` tinyint(1) NOT NULL DEFAULT '0' COMMENT '是否已读',
   `is_deleted` tinyint(1) NOT NULL DEFAULT '0' COMMENT '是否已删除（逻辑删除）',
@@ -712,7 +716,8 @@ CREATE TABLE `t_notification` (
   PRIMARY KEY (`id`),
   KEY `idx_receiver_cat_time` (`receiver_id`,`category`,`create_time`),
   KEY `idx_receiver_read` (`receiver_id`,`is_read`),
-  KEY `idx_type_biz` (`type`,`biz_id`)
+  KEY `idx_type_biz` (`type`,`biz_id`),
+  KEY `idx_notice` (`notice_id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=10 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='站内消息通知';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -923,10 +928,11 @@ CREATE TABLE `t_report` (
   `target_user_id` bigint unsigned DEFAULT NULL COMMENT '被举报对象作者ID',
   `reason` varchar(24) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '举报原因：INFRINGE/PORN/ABUSE/SPAM/ILLEGAL/OTHER',
   `detail` varchar(500) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '补充说明',
-  `status` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'PENDING' COMMENT '状态：PENDING待处理/ACCEPTED已受理/REJECTED已驳回',
+  `status` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'PENDING' COMMENT '状态：PENDING待处理/VERIFYING核实中/ACCEPTED已受理/REJECTED已驳回/MERGED已合并',
   `handler_id` bigint unsigned DEFAULT NULL COMMENT '处理人ID',
   `handle_note` varchar(500) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '处理备注',
   `handle_time` datetime DEFAULT NULL COMMENT '处理时间',
+  `merge_into_id` bigint unsigned DEFAULT NULL COMMENT '并入的主工单ID（合并处理）',
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
@@ -975,6 +981,27 @@ CREATE TABLE `t_sensitive_word` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
+-- Table structure for table `t_share_rule`
+--
+
+DROP TABLE IF EXISTS `t_share_rule`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `t_share_rule` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `rule_type` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '收入类型：TIP 打赏 / PURCHASE 购曲 / MEMBERSHIP 会员费 / AD 广告',
+  `rule_name` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '规则名称',
+  `rate_percent` int NOT NULL DEFAULT '50' COMMENT '创作者分成比例（0~100，百分数）',
+  `description` varchar(200) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '规则说明',
+  `update_by` bigint unsigned DEFAULT NULL COMMENT '最后修改人（管理员）',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_rule_type` (`rule_type`)
+) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='收益分成规则';
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
 -- Table structure for table `t_sign_in_record`
 --
 
@@ -1006,13 +1033,14 @@ DROP TABLE IF EXISTS `t_singer_income`;
 CREATE TABLE `t_singer_income` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `singer_id` bigint unsigned NOT NULL COMMENT '收益归属歌手ID',
-  `biz_type` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '收入来源：TIP 打赏 / PURCHASE 收费单曲分成',
+  `biz_type` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '收入来源：TIP 打赏 / PURCHASE 购曲 / MEMBERSHIP 会员收听平分 / AD 广告分成',
   `biz_no` varchar(40) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '业务流水号（钱包流水号，幂等去重）',
   `coins` bigint unsigned NOT NULL DEFAULT '0' COMMENT '收入星币数',
   `status` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'PENDING' COMMENT 'PENDING 待结算/SETTLED 已结算/WITHDRAWN 已提现',
   `bill_month` varchar(7) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '账期 yyyy-MM',
   `settle_batch` varchar(32) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '结算批次号',
   `settle_time` datetime DEFAULT NULL COMMENT '结算时间',
+  `remark` varchar(200) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '分成口径说明（如会员收听占比）',
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `idx_singer_month` (`singer_id`,`bill_month`),
@@ -1446,4 +1474,4 @@ CREATE TABLE `t_withdraw_apply` (
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 
--- Dump completed on 2026-11-14  8:07:52
+-- Dump completed on 2026-11-14  8:08:26
