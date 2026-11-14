@@ -48,10 +48,22 @@ const stats = ref({ favoriteCount: 0, playlistCount: 0, playlistSongCount: 0 })
 const downloads = ref([])
 const downloadsLoading = ref(false)
 const downloadsLoaded = ref(false)
+/** 下载音质档位（SRS VIP-04：标准免费 / 高品 VIP / 无损 SVIP） */
+const downloadQuality = ref('STANDARD')
+const qualityOptions = [
+  { value: 'STANDARD', label: '标准音质', need: '' },
+  { value: 'HQ', label: '高品音质', need: 'VIP' },
+  { value: 'LOSSLESS', label: '无损音质', need: 'SVIP' }
+]
 
 function formatExpire(item) {
+  if (item.permanent) return '永久有效'
   if (item.expired) return '已过期'
   return `剩余 ${item.remainingDays} 天`
+}
+
+function qualityLabel(value) {
+  return qualityOptions.find((q) => q.value === value)?.label || '标准音质'
 }
 
 // SVC-04：我收藏的歌单
@@ -197,7 +209,7 @@ async function loadDownloads() {
 async function doDownload(item) {
   const song = item.song
   try {
-    await libraryApi.download(song.id)
+    await libraryApi.download(song.id, downloadQuality.value)
     triggerSaveAudio(song)
     toast.success(`已开始保存《${song.title}》，离线有效期已刷新`)
     await loadDownloads()
@@ -609,8 +621,16 @@ watch(activeTab, (tab) => {
           <div v-for="i in 4" :key="i" class="skeleton row-skeleton" />
         </div>
         <template v-else-if="downloads.length">
-          <div class="panel-meta">
-            共 {{ downloads.length }} 首 · VIP 离线有效期 30 天，普通用户 7 天，重新下载自动刷新
+          <div class="panel-meta dl-meta">
+            <span>共 {{ downloads.length }} 首 · VIP 30 天 / SVIP 90 天 / 普通 7 天，已购单曲永久有效</span>
+            <label class="dl-quality">
+              音质
+              <select v-model="downloadQuality" class="tg-limit-select">
+                <option v-for="q in qualityOptions" :key="q.value" :value="q.value">
+                  {{ q.label }}{{ q.need ? '（' + q.need + '）' : '（免费）' }}
+                </option>
+              </select>
+            </label>
           </div>
           <div class="song-list">
             <div v-for="item in downloads" :key="item.song.id" class="download-row" :class="{ expired: item.expired }">
@@ -620,7 +640,7 @@ watch(activeTab, (tab) => {
               </button>
               <div class="dl-info" @click="playDownload(item)">
                 <strong>{{ item.song.title }}</strong>
-                <em>{{ item.song.artistName }} · {{ item.song.genre }}</em>
+                <em>{{ item.song.artistName }} · {{ item.song.genre }} · {{ qualityLabel(item.quality) }}</em>
               </div>
               <span class="dl-expire" :class="{ bad: item.expired }">
                 <AppIcon name="clock" :size="13" />
@@ -1281,4 +1301,18 @@ watch(activeTab, (tab) => {
     font-size: 11.5px;
   }
 }
-</style>
+
+.dl-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.dl-quality {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  opacity: 0.85;
+}</style>

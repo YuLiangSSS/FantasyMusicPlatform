@@ -62,10 +62,14 @@ public class UserInternalController {
         // 过期后等级必须归零，否则曲库/下载会把已过期 SVIP 继续当会员
         boolean active = Boolean.TRUE.equals(status.getActive());
         int effectiveLevel = active && status.getLevel() != null ? status.getLevel() : 0;
-        return Result.success(Map.of(
-                "vip", active,
-                "vipType", status.getVipType() == null ? "NORMAL" : status.getVipType(),
-                "vipLevel", effectiveLevel));
+        // 供曲库/下载计算离线有效期时封顶，避免会员到期后离线文件还能听
+        java.util.Map<String, Object> data = new java.util.LinkedHashMap<>();
+        data.put("vip", active);
+        data.put("vipType", status.getVipType() == null ? "NORMAL" : status.getVipType());
+        data.put("vipLevel", effectiveLevel);
+        data.put("vipExpireTime", status.getVipExpireTime() == null ? null
+                : status.getVipExpireTime().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")));
+        return Result.success(data);
     }
 
     /** 全量用户ID列表（内部接口：公告全量投放使用，不依赖网关注入的管理员身份） */

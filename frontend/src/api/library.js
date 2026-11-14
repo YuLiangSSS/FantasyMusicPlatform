@@ -36,7 +36,7 @@ export const libraryApi = {
 
   /** 下载记录与离线有效期（SVC-03） */
   downloads: () => http.get('/library/downloads'),
-  download: (songId) => http.post(`/library/downloads/${songId}`),
+  download: (songId, quality = 'STANDARD') => http.post(`/library/downloads/${songId}`, null, { params: { quality } }),
   removeDownload: (songId) => http.delete(`/library/downloads/${songId}`),
 
   guessLike: (params) => http.get('/library/recommend/guess', { params }),

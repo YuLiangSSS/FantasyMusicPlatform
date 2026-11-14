@@ -26,6 +26,9 @@ public class PlayDownloadRecord {
     /** 离线有效期截止时间（VIP 30 天 / 普通 7 天，重新下载刷新） */
     private LocalDateTime expireTime;
 
+    /** 音质档位：STANDARD / HQ / LOSSLESS（SRS VIP-04 音质 1~3 档） */
+    private String quality;
+
     @TableField(fill = FieldFill.INSERT)
     private LocalDateTime createTime;
 
