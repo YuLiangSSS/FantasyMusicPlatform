@@ -20,6 +20,7 @@ export const musicApi = {
   /** 收费单曲购买（SRS VIP-03） */
   purchase: (songId) => http.post(`/music/purchase/${songId}`),
   purchasedIds: (ids) => http.get('/music/purchase/owned', { params: { ids: ids.join(',') } }),
+  purchaseMine: () => http.get('/music/purchase/mine'),
   /** 打赏歌手（SRS SET-01） */
   tip: (data) => http.post('/music/tips', data),
   tipSummary: (singerId) => http.get('/music/tips/summary', { params: { singerId } }),

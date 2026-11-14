@@ -32,7 +32,7 @@ async function load() {
     const [weekly, list, past] = await Promise.all([
       http.get('/library/report/weekly'),
       http.get('/library/achievements'),
-      http.get('/library/report/history', { params: { limit: 8 } })
+      http.get('/library/report/history', { params: { limit: 52 } })
     ])
     report.value = weekly
     achievements.value = list || []
@@ -44,6 +44,114 @@ async function load() {
   }
 }
 
+/**
+ * 导出分享图（SRS REC-03）：把本周报告画成一张 1080x1440 的图，直接下载 PNG。
+ * 纯 Canvas 绘制，不依赖任何后端或第三方库。
+ */
+async function exportShareImage() {
+  const data = report.value
+  if (!data || !hasReport.value) {
+    toast.info('本周还没有听歌记录，先去听几首再来导出')
+    return
+  }
+  const W = 1080
+  const H = 1440
+  const canvas = document.createElement('canvas')
+  canvas.width = W
+  canvas.height = H
+  const ctx = canvas.getContext('2d')
+  // 背景：深空紫蓝渐变
+  const bg = ctx.createLinearGradient(0, 0, W, H)
+  bg.addColorStop(0, '#120b22')
+  bg.addColorStop(0.55, '#1b1440')
+  bg.addColorStop(1, '#0d1026')
+  ctx.fillStyle = bg
+  ctx.fillRect(0, 0, W, H)
+
+  // 光晕
+  const glow = ctx.createRadialGradient(W * 0.8, 180, 20, W * 0.8, 180, 620)
+  glow.addColorStop(0, 'rgba(240, 178, 60, 0.28)')
+  glow.addColorStop(1, 'rgba(240, 178, 60, 0)')
+  ctx.fillStyle = glow
+  ctx.fillRect(0, 0, W, H)
+
+  ctx.textBaseline = 'top'
+  ctx.fillStyle = 'rgba(240, 232, 255, 0.62)'
+  ctx.font = '600 30px "PingFang SC", "Microsoft YaHei", sans-serif'
+  ctx.fillText('FANTASY MUSIC · 听歌报告', 80, 96)
+
+  ctx.fillStyle = '#f4ecff'
+  ctx.font = '700 76px "PingFang SC", "Microsoft YaHei", sans-serif'
+  ctx.fillText('这一周，我听成了这样', 80, 150)
+
+  ctx.fillStyle = 'rgba(240, 232, 255, 0.55)'
+  ctx.font = '400 30px "PingFang SC", "Microsoft YaHei", sans-serif'
+  ctx.fillText(`${(data.startDate || '').slice(0, 10)} ~ ${(data.endDate || '').slice(0, 10)}`, 80, 258)
+
+  // 四个核心数字
+  const stats = [
+    { label: '收听时长', value: `${formatCount(data.totalMinutes)} 分钟` },
+    { label: '播放次数', value: `${formatCount(data.playCount)} 次` },
+    { label: '完整听完', value: `${formatCount(data.completedCount)} 首` },
+    { label: '听过歌曲 / 歌手', value: `${data.uniqueSongs || 0} / ${data.uniqueArtists || 0}` }
+  ]
+  stats.forEach((item, i) => {
+    const col = i % 2
+    const row = Math.floor(i / 2)
+    const x = 80 + col * 470
+    const y = 360 + row * 200
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.05)'
+    ctx.beginPath()
+    ctx.roundRect(x, y, 430, 168, 28)
+    ctx.fill()
+    ctx.fillStyle = 'rgba(240, 232, 255, 0.55)'
+    ctx.font = '400 28px "PingFang SC", "Microsoft YaHei", sans-serif'
+    ctx.fillText(item.label, x + 34, y + 32)
+    ctx.fillStyle = '#ffe9a8'
+    ctx.font = '700 54px "PingFang SC", "Microsoft YaHei", sans-serif'
+    ctx.fillText(item.value, x + 34, y + 84)
+  })
+
+  // Top 曲风 / 歌手
+  const blocks = [
+    { title: '常听曲风', list: (data.topGenres || []).slice(0, 5), unit: '次' },
+    { title: '常听歌手', list: (data.topArtists || []).slice(0, 5), unit: '次' }
+  ]
+  blocks.forEach((block, bi) => {
+    const x = 80 + bi * 470
+    const y = 800
+    ctx.fillStyle = 'rgba(240, 232, 255, 0.7)'
+    ctx.font = '600 34px "PingFang SC", "Microsoft YaHei", sans-serif'
+    ctx.fillText(block.title, x, y)
+    let cy = y + 64
+    if (!block.list.length) {
+      ctx.fillStyle = 'rgba(240, 232, 255, 0.4)'
+      ctx.font = '400 26px "PingFang SC", "Microsoft YaHei", sans-serif'
+      ctx.fillText('暂无数据', x, cy)
+      return
+    }
+    block.list.forEach((item, idx) => {
+      ctx.fillStyle = 'rgba(240, 232, 255, 0.86)'
+      ctx.font = '400 30px "PingFang SC", "Microsoft YaHei", sans-serif'
+      ctx.fillText(`${idx + 1}. ${item.name || '未知'}`, x, cy)
+      ctx.fillStyle = 'rgba(240, 232, 255, 0.45)'
+      ctx.font = '400 26px "PingFang SC", "Microsoft YaHei", sans-serif'
+      const txt = `${item.count || 0} ${block.unit}`
+      ctx.fillText(txt, x + 430 - ctx.measureText(txt).width - 8, cy + 3)
+      cy += 74
+    })
+  })
+
+  ctx.fillStyle = 'rgba(240, 232, 255, 0.42)'
+  ctx.font = '400 26px "PingFang SC", "Microsoft YaHei", sans-serif'
+  ctx.fillText('幻乐 Fantasy Music · 每周收听报告', 80, H - 96)
+
+  const link = document.createElement('a')
+  link.download = `幻乐听歌报告-${(data.startDate || '').slice(0, 10)}.png`
+  link.href = canvas.toDataURL('image/png')
+  link.click()
+  toast.success('分享图已导出，可直接发到社交平台')
+}
 function unlockedCount() {
   return achievements.value.filter((a) => a.unlocked).length
 }
@@ -59,6 +167,10 @@ onMounted(load)
         <h1>我的听歌报告</h1>
         <p class="sub">最近 7 天的收听数据与成就进度，记录你和音乐一起走过的日子</p>
       </div>
+      <button class="btn btn-ghost btn-sm report-export" :disabled="!hasReport" @click="exportShareImage">
+        <AppIcon name="upload" :size="14" />
+        导出分享图
+      </button>
     </header>
 
     <p v-if="loading" class="placeholder">加载中…</p>
@@ -437,4 +549,15 @@ onMounted(load)
     height: 130px;
   }
 }
-</style>
+
+.report-page .head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.report-export {
+  margin-top: 6px;
+  white-space: nowrap;
+}</style>

@@ -135,6 +135,46 @@ public class SongPurchaseService {
         return result;
     }
 
+    /**
+     * 我的付费曲目库（SRS VIP-03）：按购买时间倒序返回已购单曲，带歌名/歌手/封面等展示字段。
+     */
+    public List<Map<String, Object>> mine(Long userId) {
+        if (userId == null) {
+            return Collections.emptyList();
+        }
+        List<SongPurchase> records = purchaseMapper.selectList(new LambdaQueryWrapper<SongPurchase>()
+                .eq(SongPurchase::getUserId, userId)
+                .orderByDesc(SongPurchase::getId));
+        if (records.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<Long> songIds = records.stream().map(SongPurchase::getSongId).distinct().toList();
+        Map<Long, MusicSong> songs = songMapper.selectBatchIds(songIds).stream()
+                .collect(Collectors.toMap(MusicSong::getId, s -> s, (a, b) -> a));
+        DateTimeFormatter fmt = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (SongPurchase record : records) {
+            MusicSong song = songs.get(record.getSongId());
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("songId", record.getSongId());
+            item.put("priceCoin", record.getPriceCoin());
+            item.put("tradeNo", record.getTradeNo());
+            item.put("purchaseTime", record.getCreateTime() == null ? null : record.getCreateTime().format(fmt));
+            if (song != null) {
+                item.put("title", song.getTitle());
+                item.put("artistName", song.getArtistName());
+                item.put("albumName", song.getAlbumName());
+                item.put("coverUrl", song.getCoverUrl());
+                item.put("audioUrl", song.getAudioUrl());
+                item.put("duration", song.getDuration());
+                item.put("genre", song.getGenre());
+            } else {
+                item.put("title", "歌曲已下架 #" + record.getSongId());
+            }
+            result.add(item);
+        }
+        return result;
+    }
     /** 已购歌曲ID（按用户）用于前端批量标记 */
     public Set<Long> ownedSet(Long userId, List<Long> songIds) {
         return ownedSongIds(userId, songIds).stream().collect(Collectors.toSet());

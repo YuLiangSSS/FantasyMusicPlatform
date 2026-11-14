@@ -33,6 +33,11 @@ public class PurchaseController {
         return Result.success("购买成功", purchaseService.purchase(UserContext.requireUserId(), songId));
     }
 
+    /** 我的付费曲目库（SRS VIP-03）：已购单曲列表，按购买时间倒序 */
+    @GetMapping("/mine")
+    public Result<List<Map<String, Object>>> mine() {
+        return Result.success(purchaseService.mine(UserContext.requireUserId()));
+    }
     /** 我在这些歌曲里已购买的（前端一次取回列表已购状态） */
     @GetMapping("/owned")
     public Result<List<Long>> owned(@RequestParam List<Long> ids) {

@@ -30,6 +30,7 @@ const tabs = [
   // SVC-04：歌单收藏
   { key: 'favoritePlaylists', label: '收藏的歌单' },
   { key: 'discover', label: '发现歌单' },
+  { key: 'purchased', label: '已购单曲' },
   { key: 'recent', label: '最近播放' },
   { key: 'downloads', label: '我的下载' },
   { key: 'local', label: '本地音乐' }
@@ -62,8 +63,42 @@ const discoverPlaylists = ref([])
 const discoverLoading = ref(false)
 const discoverTotal = ref(0)
 
+/* ------------------------------------------------------------ 已购单曲（SRS VIP-03） */
+const purchased = ref([])
+const purchasedLoading = ref(false)
+const purchasedLoaded = ref(false)
+
+async function loadPurchased() {
+  purchasedLoading.value = true
+  try {
+    purchased.value = (await musicApi.purchaseMine()) || []
+    purchasedLoaded.value = true
+  } catch (e) {
+    toast.error(e.message || '已购单曲加载失败')
+  } finally {
+    purchasedLoading.value = false
+  }
+}
+
+/** 播放已购单曲：把列表整体塞进播放器，保证能连续听 */
+function playPurchased(item) {
+  const songs = purchased.value.map((it) => ({
+    id: it.songId,
+    title: it.title,
+    artistName: it.artistName,
+    coverUrl: it.coverUrl,
+    audioUrl: it.audioUrl,
+    duration: it.duration,
+    genre: it.genre
+  }))
+  const index = purchased.value.findIndex((it) => it.songId === item.songId)
+  player.playQueue(songs, Math.max(index, 0))
+}
 function selectTab(key) {
   activeTab.value = key
+  if (key === 'purchased' && !purchasedLoaded.value && !purchasedLoading.value) {
+    loadPurchased()
+  }
   if (key === 'favoritePlaylists' && !favoritePlaylists.value.length && !favoritePlaylistsLoading.value) {
     loadFavoritePlaylists()
   }
@@ -534,6 +569,40 @@ watch(activeTab, (tab) => {
         </EmptyState>
       </section>
 
+      <!-- 已购单曲（SRS VIP-03）：付费单曲买过就永久拥有 -->
+      <section v-else-if="activeTab === 'purchased'" class="tab-panel">
+        <div v-if="purchasedLoading && !purchased.length" class="panel-loading">
+          <div v-for="i in 4" :key="i" class="skeleton row-skeleton" />
+        </div>
+        <template v-else-if="purchased.length">
+          <div class="panel-meta">共 {{ purchased.length }} 首已购单曲 · 购买后永久拥有，会员到期也不会失效</div>
+          <div class="song-list">
+            <div v-for="item in purchased" :key="item.songId" class="download-row">
+              <button class="dl-cover" :aria-label="播放 " @click="playPurchased(item)">
+                <img v-if="item.coverUrl" :src="item.coverUrl" :alt="item.title" loading="lazy" />
+                <span class="dl-play"><AppIcon name="play" :size="14" /></span>
+              </button>
+              <div class="dl-info" @click="playPurchased(item)">
+                <strong>{{ item.title }}</strong>
+                <em>{{ item.artistName || '未知歌手' }}{{ item.genre ? ' · ' + item.genre : '' }}</em>
+              </div>
+              <span class="dl-expire">
+                <AppIcon name="gem" :size="13" />
+                {{ item.priceCoin }} 星币
+              </span>
+              <span class="dl-expire">{{ (item.purchaseTime || '').slice(0, 10) }}</span>
+            </div>
+          </div>
+        </template>
+        <EmptyState
+          v-else
+          icon="disc"
+          title="还没有购买付费单曲"
+          description="付费单曲买一次就永久拥有；在歌曲页点「购买」后，会出现在这里。"
+        >
+          <router-link to="/" class="btn btn-primary btn-sm">去逛逛曲库</router-link>
+        </EmptyState>
+      </section>
       <!-- 我的下载：离线有效期管理 -->
       <section v-else-if="activeTab === 'downloads'" class="tab-panel">
         <div v-if="downloadsLoading && !downloads.length" class="panel-loading">
