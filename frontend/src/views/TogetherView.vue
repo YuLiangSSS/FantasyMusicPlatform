@@ -574,7 +574,7 @@ onMounted(async () => {
                     :value="room.memberLimit"
                     @change="changeLimit($event.target.value)"
                   >
-                    <option v-for="n in 11" :key="n" :value="n + 1">{{ n + 1 }} 人</option>
+                    <option v-for="n in 49" :key="n" :value="n + 1">{{ n + 1 }} 人</option>
                   </select>
                 </template>
               </span>

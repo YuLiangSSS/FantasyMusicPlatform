@@ -51,7 +51,7 @@ public class ListenRoomService {
     private static final int CODE_NOT_MEMBER = 4035;
 
     /** 房间人数上限 */
-    private static final int MAX_MEMBERS = 12;
+    private static final int MAX_MEMBERS = 50;
     /** 弹幕最长字数与最小发送间隔（秒），防刷屏 */
     private static final int DANMAKU_MAX_LENGTH = 60;
     private static final int DANMAKU_INTERVAL_SEC = 2;
@@ -59,6 +59,9 @@ public class ListenRoomService {
     private static final int MAX_EVENTS = 30;
     /** 心跳超时（分钟）：超过这个时间没轮询就当作离开了 */
     private static final int ACTIVE_TIMEOUT_MINUTES = 5;
+
+    /** 房间空闲自动关闭：30 分钟没有任何同步视为无人（SRS REC-01） */
+    private static final int IDLE_CLOSE_MINUTES = 30;
     private static final int ROOM_NO_BASE = 100_000;
     private static final int ROOM_NO_BOUND = 900_000;
     private static final int ROOM_NO_MAX_RETRY = 20;
@@ -304,6 +307,34 @@ public class ListenRoomService {
     /** 房间人数上限（老数据没有该字段时回落到默认值） */
     private int roomLimit(ListenRoom room) {
         return room.getMemberLimit() == null ? MAX_MEMBERS : room.getMemberLimit();
+    }
+
+    /**
+     * 空闲房间自动关闭（SRS REC-01）：30 分钟内没有任何同步的房间视为无人，直接关房并清空成员。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public int autoCloseIdleRooms() {
+        LocalDateTime threshold = LocalDateTime.now().minusMinutes(IDLE_CLOSE_MINUTES);
+        List<ListenRoom> idleRooms = roomMapper.selectList(new LambdaQueryWrapper<ListenRoom>()
+                .eq(ListenRoom::getStatus, "OPEN")
+                .lt(ListenRoom::getStateTime, threshold));
+        if (idleRooms.isEmpty()) {
+            return 0;
+        }
+        int closed = 0;
+        for (ListenRoom room : idleRooms) {
+            room.setStatus("CLOSED");
+            room.setPlaying(0);
+            room.setStateTime(LocalDateTime.now());
+            roomMapper.updateById(room);
+            memberMapper.delete(new LambdaQueryWrapper<ListenRoomMember>()
+                    .eq(ListenRoomMember::getRoomId, room.getId()));
+            insertEvent(room.getId(), room.getOwnerId(), ListenRoomEvent.ACTION_CLOSE,
+                    "房间超过 " + IDLE_CLOSE_MINUTES + " 分钟无人同步，已自动关闭");
+            closed++;
+            log.info("[一起听] 空闲自动关闭 roomNo={}", room.getRoomNo());
+        }
+        return closed;
     }
 
     /** 房主关闭房间 */
