@@ -14,7 +14,10 @@ export const commentApi = {
   /** 删除评论（仅本人或管理员） */
   remove: (id) => http.delete(`/library/comments/${id}`),
   /** 热门讨论歌曲列表：[{ song, commentCount }] */
-  hotSongs: (limit = 10) => http.get('/library/comments/hot-songs', { params: { limit } })
+  hotSongs: (limit = 10) => http.get('/library/comments/hot-songs', { params: { limit } }),
+  /** 某用户最近发表的乐评（用户主页时间轴用） */
+  userComments: (userId, limit = 20) =>
+    http.get(`/library/comments/user/${userId}`, { params: { limit } })
 }
 
 export default commentApi

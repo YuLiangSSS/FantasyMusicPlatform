@@ -7,6 +7,7 @@ import com.fantasy.library.dto.CommentLikeResult;
 import com.fantasy.library.dto.CommentPageVO;
 import com.fantasy.library.dto.CommentVO;
 import com.fantasy.library.dto.HotSongCommentVO;
+import com.fantasy.library.dto.UserCommentVO;
 import com.fantasy.library.service.CommentService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -69,5 +70,12 @@ public class CommentController {
     @GetMapping("/hot-songs")
     public Result<List<HotSongCommentVO>> hotSongs(@RequestParam(defaultValue = "10") int limit) {
         return Result.success(commentService.hotSongs(limit));
+    }
+
+    /** 某用户最近发表的乐评（用户主页时间轴用，需要登录） */
+    @GetMapping("/user/{userId}")
+    public Result<List<UserCommentVO>> userComments(@PathVariable Long userId,
+                                                    @RequestParam(defaultValue = "20") int limit) {
+        return Result.success(commentService.userComments(userId, limit));
     }
 }

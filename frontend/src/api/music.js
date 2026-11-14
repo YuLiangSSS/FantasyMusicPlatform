@@ -26,5 +26,7 @@ export const musicApi = {
   /** 看广告免费听（SRS VIP-05） */
   nextAd: () => http.get('/music/ads/next'),
   unlockByAd: (data) => http.post('/music/ads/unlock', data),
-  adUnlockInfo: (songId) => http.get('/music/ads/unlocked', { params: { songId } })
+  adUnlockInfo: (songId) => http.get('/music/ads/unlocked', { params: { songId } }),
+  /** 用户主页：音乐人资料 + 已发布作品 + 歌手动态 */
+  userActivities: (userId) => http.get(`/music/users/${userId}/activities`)
 }

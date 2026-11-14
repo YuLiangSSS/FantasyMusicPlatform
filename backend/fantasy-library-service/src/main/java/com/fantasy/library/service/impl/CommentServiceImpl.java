@@ -11,6 +11,7 @@ import com.fantasy.library.dto.CommentLikeResult;
 import com.fantasy.library.dto.CommentPageVO;
 import com.fantasy.library.dto.CommentVO;
 import com.fantasy.library.dto.HotSongCommentVO;
+import com.fantasy.library.dto.UserCommentVO;
 import com.fantasy.library.entity.Comment;
 import com.fantasy.library.entity.CommentLike;
 import com.fantasy.library.mapper.CommentLikeMapper;
@@ -54,6 +55,9 @@ public class CommentServiceImpl implements CommentService {
 
     /** 热门讨论歌曲返回数量上限 */
     private static final int MAX_HOT_SONGS = 50;
+
+    /** 用户主页乐评返回数量上限 */
+    private static final int MAX_USER_COMMENTS = 50;
 
     // 评论业务错误码（3101-3110，不改动 fantasy-common 的 ErrorCode）
     private static final int CODE_SONG_INVALID = 3101;
@@ -317,6 +321,52 @@ public class CommentServiceImpl implements CommentService {
                 continue;
             }
             result.add(new HotSongCommentVO(song, entry.getValue()));
+        }
+        return result;
+    }
+
+    /** 用户主页：某用户最近发表的乐评（根评论与楼中楼回复都算），歌曲信息由曲库服务补全 */
+    @Override
+    public List<UserCommentVO> userComments(Long userId, int limit) {
+        if (userId == null || userId <= 0) {
+            return List.of();
+        }
+        int safeLimit = Math.max(1, Math.min(limit, MAX_USER_COMMENTS));
+        List<Comment> rows = commentMapper.selectList(new LambdaQueryWrapper<Comment>()
+                .eq(Comment::getUserId, userId)
+                .orderByDesc(Comment::getId)
+                .last("limit " + safeLimit));
+        if (rows.isEmpty()) {
+            return List.of();
+        }
+        List<Long> songIds = rows.stream().map(Comment::getSongId).filter(Objects::nonNull).distinct().toList();
+        Map<Long, SongVO> songMap;
+        try {
+            songMap = musicGateway.songs(songIds).stream()
+                    .filter(song -> song != null && song.getId() != null)
+                    .collect(Collectors.toMap(SongVO::getId, Function.identity(), (a, b) -> a));
+        } catch (Exception e) {
+            // 展示型模块：曲库异常时降级为空列表，用户主页仍能看其它动态
+            log.warn("[用户主页乐评] 曲库服务补全歌曲失败，降级为空列表：{}", e.getMessage());
+            return List.of();
+        }
+        List<UserCommentVO> result = new ArrayList<>();
+        for (Comment comment : rows) {
+            SongVO song = songMap.get(comment.getSongId());
+            if (song == null) {
+                // 歌曲已下架：跳过，避免时间轴里出现点不开的条目
+                continue;
+            }
+            UserCommentVO vo = new UserCommentVO();
+            vo.setId(comment.getId());
+            vo.setSongId(comment.getSongId());
+            vo.setSongTitle(song.getTitle());
+            vo.setSongCoverUrl(song.getCoverUrl());
+            vo.setContent(comment.getContent());
+            vo.setLikeCount(comment.getLikeCount() == null ? 0 : comment.getLikeCount());
+            vo.setRootId(comment.getRootId());
+            vo.setCreateTime(comment.getCreateTime());
+            result.add(vo);
         }
         return result;
     }

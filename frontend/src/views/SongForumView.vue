@@ -1,6 +1,6 @@
 <script setup>
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { commentApi } from '@/api/comment'
 import { musicApi } from '@/api/music'
 import { userApi } from '@/api/user'
@@ -14,9 +14,9 @@ import EmptyState from '@/components/EmptyState.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import ReportDialog from '@/components/ReportDialog.vue'
 import AdUnlockDialog from '@/components/AdUnlockDialog.vue'
-import UserProfileDialog from '@/components/UserProfileDialog.vue'
 
 const route = useRoute()
+const router = useRouter()
 const player = usePlayerStore()
 const toast = useToastStore()
 const userStore = useUserStore()
@@ -65,15 +65,11 @@ const deleteOpen = ref(false)
 const deleteTarget = ref(null)
 const deleting = ref(false)
 
-/** 用户主页弹窗：点评论人昵称 / 头像查看 TA 的主页信息 */
-const profileOpen = ref(false)
-const profileUserId = ref(null)
-
+/** 用户主页：点评论人昵称 / 头像跳转到 TA 的主页（资料 + 作品 + 动态时间轴） */
 function openUserProfile(userId) {
   const id = Number(userId)
   if (!Number.isFinite(id) || id <= 0) return
-  profileUserId.value = id
-  profileOpen.value = true
+  router.push({ name: 'user-home', params: { id } })
 }
 
 /** 举报（歌曲 / 评论）：SRS SOC-05 */
@@ -867,9 +863,6 @@ onMounted(loadAll)
       :song-title="song?.title || ''"
       @unlocked="adUnlocked = true"
     />
-
-    <!-- 评论区点昵称 / 头像：用户主页信息 -->
-    <UserProfileDialog v-model="profileOpen" :user-id="profileUserId" />
   </div>
 </template>
 

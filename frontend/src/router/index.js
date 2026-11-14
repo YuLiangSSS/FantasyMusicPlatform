@@ -11,6 +11,8 @@ const routes = [
   { path: '/forum', name: 'forum', component: () => import('@/views/ForumView.vue'), meta: { requiresAuth: true } },
   { path: '/song/:id', name: 'song-forum', component: () => import('@/views/SongForumView.vue'), meta: { requiresAuth: true } },
   { path: '/social', name: 'social', component: () => import('@/views/SocialView.vue'), meta: { requiresAuth: true } },
+  // 用户主页：歌曲评论区点昵称 / 头像进入（资料 + 音乐人资料 + 动态时间轴）
+  { path: '/user/:id', name: 'user-home', component: () => import('@/views/UserHomeView.vue'), meta: { requiresAuth: true } },
   { path: '/together', name: 'together', component: () => import('@/views/TogetherView.vue'), meta: { requiresAuth: true } },
   { path: '/vip', name: 'vip', component: () => import('@/views/VipCenterView.vue'), meta: { requiresAuth: true } },
   // 创作者中心：歌手就是多一个音乐人身份的用户（开通 / 资料 / 数据看板 / 作品发布）

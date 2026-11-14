@@ -5,6 +5,7 @@ import com.fantasy.library.dto.CommentLikeResult;
 import com.fantasy.library.dto.CommentPageVO;
 import com.fantasy.library.dto.CommentVO;
 import com.fantasy.library.dto.HotSongCommentVO;
+import com.fantasy.library.dto.UserCommentVO;
 
 import java.util.List;
 
@@ -38,4 +39,7 @@ public interface CommentService {
 
     /** 热门讨论歌曲：按评论数倒序，并用曲库服务补全歌曲信息 */
     List<HotSongCommentVO> hotSongs(int limit);
+
+    /** 某用户最近发表的乐评（用户主页时间轴用，补全歌曲标题 / 封面） */
+    List<UserCommentVO> userComments(Long userId, int limit);
 }
