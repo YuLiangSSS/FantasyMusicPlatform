@@ -87,6 +87,12 @@ fantasy:
     # 最近 N 天内同一歌手被点「不感兴趣」达到阈值，就暂时屏蔽该歌手
     mute-artist-days: 7
     mute-artist-threshold: 2
+  # 加密下载（VIP-04）拉取音频文件的基址：线上由 nginx 提供 /audio/**
+  media:
+    asset-base-url: ${FANTASY_MEDIA_ASSET_BASE_URL:http://127.0.0.1}
+    # 音频文件本地目录（线上 /opt/fantasy/web）
+    asset-dir: ${FANTASY_MEDIA_ASSET_DIR:}
+
   ai:
     moderation:
       # AI 语义复核（评论发布时的第二道内容安全防线）；关掉后完全走敏感词库

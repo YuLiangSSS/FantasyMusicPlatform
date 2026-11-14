@@ -21,3 +21,10 @@ spring:
 logging:
   level:
     com.alibaba.nacos: warn
+
+# 本地音频由 Vite 提供（frontend/public/audio），加密下载从这里拉原始文件
+fantasy:
+  media:
+    asset-base-url: http://127.0.0.1:5173
+    # 本地音频目录（start-dev 从项目根启动）
+    asset-dir: frontend/public

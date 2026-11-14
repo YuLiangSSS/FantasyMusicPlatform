@@ -260,7 +260,11 @@ CREATE TABLE IF NOT EXISTS `t_listen_room`
     `position_sec` INT             NOT NULL DEFAULT 0 COMMENT '上报进度（秒）',
     `state_time`   DATETIME                 DEFAULT NULL COMMENT '进度对应的时间点',
     `status`       VARCHAR(16)     NOT NULL DEFAULT 'OPEN' COMMENT 'OPEN/CLOSED',
-    `member_limit` INT             NOT NULL DEFAULT 12 COMMENT '房间人数上限（房主可调，2~12）',
+    `member_limit` INT             NOT NULL DEFAULT 50 COMMENT '房间人数上限（房主可调，2~50）',
+    `playlist_id` BIGINT UNSIGNED NULL COMMENT '绑定歌单ID（NULL 单曲模式）',
+    `playlist_title` VARCHAR(64) NULL COMMENT '歌单名称',
+    `playlist_song_ids` TEXT NULL COMMENT '歌单歌曲ID（逗号分隔）',
+    `playlist_index` INT NOT NULL DEFAULT 0 COMMENT '当前播放序号',
     `create_time`  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `update_time`  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (`id`),
@@ -369,3 +373,52 @@ CREATE TABLE IF NOT EXISTS `t_stat_daily`
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4
   COLLATE = utf8mb4_unicode_ci COMMENT ='平台日统计快照';
+
+CREATE TABLE IF NOT EXISTS `t_recharge_promotion`
+(
+    `id`          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `name`        VARCHAR(64)     NOT NULL COMMENT '活动名称',
+    `min_coins`   INT UNSIGNED    NOT NULL COMMENT '满足条件的最低充值星币数',
+    `bonus_coins` INT UNSIGNED    NOT NULL COMMENT '赠送星币数',
+    `start_time`  DATETIME        NULL COMMENT '开始时间（NULL 立即生效）',
+    `end_time`    DATETIME        NULL COMMENT '结束时间（NULL 长期有效）',
+    `enabled`     TINYINT         NOT NULL DEFAULT 1 COMMENT '0 停用 / 1 启用',
+    `create_time` DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `update_time` DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    KEY `idx_enabled_min` (`enabled`, `min_coins`)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT ='充值赠送活动';
+
+CREATE TABLE IF NOT EXISTS `t_vip_plan`
+(
+    `id`          BIGINT UNSIGNED NOT NULL COMMENT '套餐ID',
+    `name`        VARCHAR(64)     NOT NULL COMMENT '套餐名称',
+    `tier`        VARCHAR(16)     NOT NULL DEFAULT 'VIP' COMMENT 'VIP / SVIP',
+    `days`        INT UNSIGNED    NOT NULL COMMENT '有效天数',
+    `months`      INT UNSIGNED    NOT NULL DEFAULT 0 COMMENT '按月粒度 1/3/6/12，0 按天',
+    `price`       DECIMAL(10, 2)  NOT NULL COMMENT '现价',
+    `badge`       VARCHAR(16)     NULL COMMENT '角标',
+    `recommended` TINYINT         NOT NULL DEFAULT 0 COMMENT '是否推荐',
+    `enabled`     TINYINT         NOT NULL DEFAULT 1 COMMENT '0 下架 / 1 在售',
+    `sort`        INT             NOT NULL DEFAULT 0 COMMENT '排序',
+    `description` VARCHAR(255)    NULL COMMENT '权益说明',
+    `create_time` DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `update_time` DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT ='VIP 套餐';
+
+CREATE TABLE IF NOT EXISTS `t_vip_share`
+(
+    `id`          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `owner_id`    BIGINT UNSIGNED NOT NULL COMMENT '邀请人（VIP 持有者）',
+    `partner_id`  BIGINT UNSIGNED NULL COMMENT '接受邀请的好友',
+    `code`        CHAR(8)         NOT NULL COMMENT '邀请码',
+    `status`      VARCHAR(16)     NOT NULL DEFAULT 'PENDING' COMMENT 'PENDING / ACTIVE / REVOKED',
+    `accept_time` DATETIME        NULL COMMENT '接受时间',
+    `create_time` DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `update_time` DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_code` (`code`),
+    KEY `idx_owner` (`owner_id`, `status`),
+    KEY `idx_partner` (`partner_id`, `status`)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT ='VIP 亲密关系共享';

@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { libraryApi } from '@/api/library'
+import http from '@/api/http'
 import { useUserStore } from '@/stores/user'
 import { useLibraryStore } from '@/stores/library'
 import { usePlayerStore } from '@/stores/player'
@@ -218,6 +219,58 @@ async function doDownload(item) {
   }
 }
 
+
+/* ---------------- 加密下载（SRS VIP-04） ---------------- */
+const encryptedBusyId = ref(null)
+
+function base64ToBuffer(text) {
+  const binary = atob(text.replace(/-/g, '+').replace(/_/g, '/'))
+  const bytes = new Uint8Array(binary.length)
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
+  return bytes
+}
+
+/** 拉取 AES-GCM 密文 → WebCrypto 解密 → 存进本地音乐库 */
+async function downloadEncrypted(item) {
+  const song = item.song
+  if (encryptedBusyId.value) return
+  encryptedBusyId.value = song.id
+  try {
+    const token = localStorage.getItem('fantasy_token') || ''
+    const base = http.defaults.baseURL || '/api'
+    const fileUrl = base + '/library/downloads/' + song.id + '/file?quality=' + downloadQuality.value
+    const res = await fetch(fileUrl, {
+      headers: token ? { Authorization: 'Bearer ' + token } : {}
+    })
+    if (!res.ok) {
+      let message = '加密下载失败'
+      try {
+        const data = await res.json()
+        message = data?.message || message
+      } catch {
+        /* 响应不是 JSON */
+      }
+      throw new Error(message)
+    }
+    const keyText = res.headers.get('X-Fantasy-Key')
+    const ivText = res.headers.get('X-Fantasy-Iv')
+    if (!keyText || !ivText) throw new Error('缺少解密参数，请刷新后重试')
+    const cipher = await res.arrayBuffer()
+    const cryptoKey = await crypto.subtle.importKey('raw', base64ToBuffer(keyText), 'AES-GCM', false, ['decrypt'])
+    const plain = await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: base64ToBuffer(ivText), tagLength: 128 },
+      cryptoKey,
+      cipher
+    )
+    const file = new File([plain], (song.title || 'song') + '.mp3', { type: 'audio/mpeg' })
+    await localStore.importFiles([file])
+    toast.success('《' + song.title + '》已加密下载并解密保存到本地音乐')
+  } catch (e) {
+    toast.error(e.message || '加密下载失败')
+  } finally {
+    encryptedBusyId.value = null
+  }
+}
 function triggerSaveAudio(song) {
   const link = document.createElement('a')
   link.href = song.audioUrl
@@ -650,6 +703,14 @@ watch(activeTab, (tab) => {
                 <button class="btn btn-ghost btn-sm" @click="doDownload(item)">
                   <AppIcon name="download" :size="14" />
                   {{ item.expired ? '重新下载' : '保存到本机' }}
+                </button>
+                <button
+                  class="btn btn-ghost btn-sm"
+                  :disabled="encryptedBusyId === item.song.id"
+                  @click="downloadEncrypted(item)"
+                >
+                  <AppIcon name="lock" :size="14" />
+                  {{ encryptedBusyId === item.song.id ? '解密中…' : '加密下载' }}
                 </button>
                 <button class="btn btn-ghost btn-sm dl-remove" @click="removeDownload(item)">
                   <AppIcon name="trash" :size="14" />
