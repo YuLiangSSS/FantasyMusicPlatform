@@ -496,7 +496,7 @@ function incomeStatusText(status) {
 }
 
 function bizText(type) {
-  return { TIP: '打赏', PURCHASE: '单曲分成' }[type] || type || '—'
+  return { TIP: '打赏', PURCHASE: '购曲分成', MEMBERSHIP: '会员收听平分', AD: '广告分成' }[type] || type || '—'
 }
 
 function withdrawStatusText(status) {
@@ -970,7 +970,10 @@ onMounted(load)
                 <tbody>
                   <tr v-for="row in incomeList" :key="row.id">
                     <td>{{ row.billMonth }}</td>
-                    <td>{{ bizText(row.bizType) }}</td>
+                    <td>
+                      {{ bizText(row.bizType) }}
+                      <p v-if="row.remark" class="income-remark">{{ row.remark }}</p>
+                    </td>
                     <td class="num">{{ formatCount(row.coins) }}</td>
                     <td><span class="status" :class="{ muted: row.status !== 'SETTLED' }">{{ incomeStatusText(row.status) }}</span></td>
                   </tr>
@@ -1942,6 +1945,13 @@ onMounted(load)
   font-size: 12.5px;
   color: var(--text-faint);
   margin-bottom: 18px;
+}
+
+.income-remark {
+  margin-top: 3px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-faint);
 }
 
 .panel {

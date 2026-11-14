@@ -5,6 +5,7 @@ import com.fantasy.common.result.ErrorCode;
 import com.fantasy.common.result.PageResult;
 import com.fantasy.common.result.Result;
 import com.fantasy.common.security.UserContext;
+import com.fantasy.music.dto.ShareRuleUpdateRequest;
 import com.fantasy.music.dto.WithdrawHandleRequest;
 import com.fantasy.music.entity.WithdrawApply;
 import com.fantasy.music.service.IncomeService;
@@ -13,11 +14,13 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -32,6 +35,30 @@ import java.util.Map;
 public class AdminSettlementController {
 
     private final IncomeService incomeService;
+
+    /** 分成规则列表（打赏 / 购曲 / 会员费 / 广告） */
+    @GetMapping("/share-rules")
+    public Result<List<Map<String, Object>>> shareRules() {
+        requireAdmin();
+        return Result.success(incomeService.rules());
+    }
+
+    /** 修改分成比例（0~100） */
+    @PutMapping("/share-rules/{ruleType}")
+    public Result<Map<String, Object>> updateShareRule(@PathVariable String ruleType,
+                                                       @Valid @RequestBody ShareRuleUpdateRequest request) {
+        requireAdmin();
+        return Result.success("分成规则已更新",
+                incomeService.updateRule(UserContext.requireUserId(), ruleType,
+                        request.getRatePercent(), request.getDescription()));
+    }
+
+    /** 结算预览：会员费 / 广告收入池与按收听、播放占比的分成明细（不落账） */
+    @GetMapping("/settlement/preview")
+    public Result<Map<String, Object>> settlementPreview(@RequestParam(required = false) String month) {
+        requireAdmin();
+        return Result.success(incomeService.previewShare(month));
+    }
 
     /** 执行月度结算：{ month?, } → { batch, month, count, coins } */
     @PostMapping("/settlement/run")

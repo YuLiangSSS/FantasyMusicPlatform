@@ -122,7 +122,7 @@ public class CreatorService {
         Map<String, Object> income = new LinkedHashMap<>(incomeService.summary(singer));
         income.put("available", true);
         income.put("tipTotal", tipTotal);
-        income.put("note", "打赏与收费单曲分成已计入收益账单；收益按月结算，结算完成后可提现（档位 1000/5000/10000 星币）");
+        income.put("note", "打赏、购曲、会员收听平分与广告分成都会计入收益账单；收益按月结算，结算完成后可提现（档位 1000/5000/10000 星币）");
 
         result.put("enrolled", true);
         result.put("rangeDays", range);

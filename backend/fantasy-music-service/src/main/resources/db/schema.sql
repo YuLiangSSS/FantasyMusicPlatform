@@ -232,18 +232,43 @@ CREATE TABLE IF NOT EXISTS `t_tip`
   DEFAULT CHARSET = utf8mb4
   COLLATE = utf8mb4_unicode_ci COMMENT ='打赏歌手记录';
 
+-- 收益分成规则（SRS SET-03）：打赏 / 购曲 / 会员费 / 广告分成比例由后台配置
+CREATE TABLE IF NOT EXISTS `t_share_rule`
+(
+    `id`           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `rule_type`    VARCHAR(16)     NOT NULL COMMENT '收入类型：TIP 打赏 / PURCHASE 购曲 / MEMBERSHIP 会员费 / AD 广告',
+    `rule_name`    VARCHAR(32)     NOT NULL COMMENT '规则名称',
+    `rate_percent` INT             NOT NULL DEFAULT 50 COMMENT '创作者分成比例（0~100，百分数）',
+    `description`  VARCHAR(200)             DEFAULT NULL COMMENT '规则说明',
+    `update_by`    BIGINT UNSIGNED          DEFAULT NULL COMMENT '最后修改人（管理员）',
+    `create_time`  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `update_time`  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_rule_type` (`rule_type`)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_unicode_ci COMMENT ='收益分成规则';
+
+INSERT INTO `t_share_rule` (`rule_type`, `rule_name`, `rate_percent`, `description`)
+VALUES ('TIP', '打赏分成', 50, '观众打赏星币，歌手与平台各 50%'),
+       ('PURCHASE', '购曲分成', 70, '付费单曲成交价，歌手 70%、平台 30%'),
+       ('MEMBERSHIP', '会员费分成', 50, '会员费收入按当月会员收听占比平分给歌手，歌手合计 50%'),
+       ('AD', '广告分成', 50, '广告观看收入按当月播放占比分给歌手，歌手合计 50%')
+ON DUPLICATE KEY UPDATE `rule_name` = VALUES(`rule_name`), `description` = VALUES(`description`);
+
 -- 歌手收益账单（SRS SET-03）：打赏 / 收费单曲分成入账，按月结算后可提现
 CREATE TABLE IF NOT EXISTS `t_singer_income`
 (
     `id`           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     `singer_id`    BIGINT UNSIGNED NOT NULL COMMENT '收益归属歌手ID',
-    `biz_type`     VARCHAR(16)     NOT NULL COMMENT '收入来源：TIP 打赏 / PURCHASE 收费单曲分成',
+    `biz_type`     VARCHAR(16)     NOT NULL COMMENT '收入来源：TIP 打赏 / PURCHASE 购曲 / MEMBERSHIP 会员收听平分 / AD 广告分成',
     `biz_no`       VARCHAR(40)              DEFAULT NULL COMMENT '业务流水号（钱包流水号，幂等去重）',
     `coins`        BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '收入星币数',
     `status`       VARCHAR(16)     NOT NULL DEFAULT 'PENDING' COMMENT 'PENDING 待结算/SETTLED 已结算/WITHDRAWN 已提现',
     `bill_month`   VARCHAR(7)      NOT NULL COMMENT '账期 yyyy-MM',
     `settle_batch` VARCHAR(32)              DEFAULT NULL COMMENT '结算批次号',
     `settle_time`  DATETIME                 DEFAULT NULL COMMENT '结算时间',
+    `remark`       VARCHAR(200)             DEFAULT NULL COMMENT '分成口径说明（如会员收听占比）',
     `create_time`  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (`id`),
     KEY `idx_singer_month` (`singer_id`, `bill_month`),

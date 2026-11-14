@@ -10,7 +10,8 @@ import java.time.LocalDateTime;
 /**
  * 歌手收益账单（MySQL：t_singer_income，SRS SET-03 收益分成结算）。
  *
- * <p>收入来源：TIP 打赏、PURCHASE 收费单曲分成（按 {@link com.fantasy.music.service.IncomeService#PURCHASE_SHARE_RATE}）。
+ * <p>收入来源：TIP 打赏、PURCHASE 收费单曲分成、MEMBERSHIP 会员收听平分、AD 广告分成
+ * （比例见 {@code t_share_rule}，SRS SET-03）。
  * 状态流转：PENDING（待结算）→ SETTLED（已结算，可提现）→ WITHDRAWN（已提现）。</p>
  */
 @Data
@@ -43,6 +44,9 @@ public class SingerIncome {
 
     /** 结算时间 */
     private LocalDateTime settleTime;
+
+    /** 分成口径说明（会员收听占比 / 广告播放占比等） */
+    private String remark;
 
     /** 由数据库 DEFAULT CURRENT_TIMESTAMP 填 */
     private LocalDateTime createTime;
