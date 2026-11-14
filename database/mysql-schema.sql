@@ -380,6 +380,10 @@ CREATE TABLE `t_ad_material` (
   `duration_seconds` int NOT NULL DEFAULT '15' COMMENT '观看时长（秒，最少 15）',
   `status` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'ENABLED' COMMENT 'ENABLED/DISABLED',
   `weight` int NOT NULL DEFAULT '1' COMMENT '权重（越大越容易被选中）',
+  `ad_type` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'REWARD' COMMENT 'REWARD/BANNER/SPLASH',
+  `budget_coin` bigint unsigned NOT NULL DEFAULT '0' COMMENT '投放预算（星币，按每次观看 1 星币计；0=不限）',
+  `start_time` datetime DEFAULT NULL COMMENT '投放开始时间',
+  `end_time` datetime DEFAULT NULL COMMENT '投放结束时间',
   `create_by` bigint unsigned DEFAULT NULL COMMENT '创建人',
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -629,6 +633,32 @@ CREATE TABLE `t_moment` (
   KEY `idx_user_time` (`user_id`,`create_time`),
   KEY `idx_status_time` (`status`,`create_time`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='歌手动态';
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `t_notice`
+--
+
+DROP TABLE IF EXISTS `t_notice`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `t_notice` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `title` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '公告标题',
+  `content` varchar(2000) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '公告内容',
+  `notice_type` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'system' COMMENT 'system/activity/audit/vip/interact',
+  `target_group` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'ALL' COMMENT 'ALL/USER/CREATOR/SPECIFIED',
+  `target_user_ids` varchar(4000) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '指定用户ID，逗号分隔（最多 500 人）',
+  `status` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'DRAFT' COMMENT 'DRAFT/PUBLISHED',
+  `expire_days` int NOT NULL DEFAULT '0' COMMENT '有效期天数，0=长期',
+  `publisher_id` bigint unsigned DEFAULT NULL COMMENT '发布管理员',
+  `publish_time` datetime DEFAULT NULL COMMENT '发布时间',
+  `delivered` int NOT NULL DEFAULT '0' COMMENT '实际送达人数',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_status_time` (`status`,`create_time`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='平台公告/信息推送';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -1318,4 +1348,4 @@ CREATE TABLE `t_withdraw_apply` (
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 
--- Dump completed on 2026-11-14  7:31:02
+-- Dump completed on 2026-11-14  7:31:30
