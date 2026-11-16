@@ -91,6 +91,9 @@ const toast = useToastStore()
 
 const loading = ref(true)
 const artist = ref(null)
+/** 是否已关注该歌手（登录后由详情接口带回，切换后以接口返回为准） */
+const following = ref(false)
+const followBusy = ref(false)
 const hotSongs = ref([])
 const albums = ref([])
 const albumOpen = ref(null)
@@ -107,6 +110,7 @@ async function load() {
   try {
     const data = await musicApi.artist(artistId.value)
     artist.value = data.artist
+    following.value = Boolean(data.following)
     loadTipSummary()
     hotSongs.value = data.hotSongs || []
     albums.value = data.albums || []
@@ -140,6 +144,30 @@ async function playLinkedSong(moment) {
     if (song) player.playQueue([song], 0)
   } catch (e) {
     toast.error(e?.message || '歌曲播放失败')
+  }
+}
+
+/** 关注 / 取关歌手：幂等，粉丝数以接口返回值回填，避免本地加减出现并发误差 */
+async function toggleFollow() {
+  if (!artist.value || followBusy.value) return
+  if (!userStore.isLoggedIn) {
+    toast.info('登录后才能关注歌手')
+    return
+  }
+  followBusy.value = true
+  try {
+    const data = following.value
+      ? await musicApi.unfollowArtist(artist.value.id)
+      : await musicApi.followArtist(artist.value.id)
+    following.value = Boolean(data?.following)
+    if (data && data.followerCount != null) {
+      artist.value.followerCount = data.followerCount
+    }
+    toast.success(following.value ? `已关注 ${artist.value.name}` : `已取消关注 ${artist.value.name}`)
+  } catch (e) {
+    toast.error(e?.message || '操作失败，请稍后再试')
+  } finally {
+    followBusy.value = false
   }
 }
 
@@ -212,6 +240,16 @@ onMounted(load)
               <button class="btn btn-primary" @click="playAll(0)">
                 <AppIcon name="play" :size="16" filled />
                 播放热门
+              </button>
+              <button
+                class="btn follow-btn"
+                :class="{ 'is-following': following }"
+                :disabled="followBusy"
+                :title="following ? '点击取消关注' : '关注该歌手，第一时间收到新歌'"
+                @click="toggleFollow"
+              >
+                <AppIcon :name="following ? 'check' : 'heart'" :size="15" :filled="following" />
+                {{ followBusy ? '处理中…' : following ? '已关注' : '关注' }}
               </button>
               <button class="btn btn-ghost" @click="openTip">
                 <AppIcon name="gem" :size="15" />
@@ -684,7 +722,34 @@ onMounted(load)
 .artist-actions {
   margin-top: 24px;
   display: flex;
+  flex-wrap: wrap;
   gap: 12px;
+}
+
+/* 关注按钮：未关注时粉色描边强调，已关注后收敛成中性样式，避免和「播放热门」抢焦点 */
+.follow-btn {
+  color: #fbcfe8;
+  background: rgba(244, 114, 182, 0.12);
+  border: 1px solid rgba(244, 114, 182, 0.45);
+}
+
+.follow-btn:hover {
+  color: #fff;
+  background: rgba(244, 114, 182, 0.22);
+  border-color: rgba(244, 114, 182, 0.8);
+  transform: translateY(-2px);
+}
+
+.follow-btn.is-following {
+  color: var(--text-dim);
+  background: rgba(255, 255, 255, 0.05);
+  border-color: var(--line);
+}
+
+.follow-btn.is-following:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.1);
+  border-color: var(--line-strong);
 }
 
 .song-list {

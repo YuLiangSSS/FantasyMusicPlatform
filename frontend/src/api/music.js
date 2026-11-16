@@ -15,6 +15,9 @@ export const musicApi = {
   suggest: (keyword) => http.get('/music/search/suggest', { params: { keyword } }),
   artists: (params) => http.get('/music/artists', { params }),
   artist: (id) => http.get(`/music/artists/${id}`),
+  /** 关注 / 取关歌手（需登录），返回 { following, followerCount } */
+  followArtist: (id) => http.post(`/music/artists/${id}/follow`),
+  unfollowArtist: (id) => http.delete(`/music/artists/${id}/follow`),
   album: (id) => http.get(`/music/albums/${id}`),
   genres: () => http.get('/music/genres'),
   /** 收费单曲购买（SRS VIP-03） */
