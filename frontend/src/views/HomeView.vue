@@ -372,7 +372,7 @@ onBeforeUnmount(() => {
           v-if="homeNotices.length > 1"
           class="notice-bar-more"
           type="button"
-          @click="openNotice(homeNotices[0]); noticesOpen = true"
+          @click="openNotice(homeNotices[0])"
         >
           查看全部 {{ homeNotices.length }} 条
           <AppIcon name="chevron-right" :size="14" />
