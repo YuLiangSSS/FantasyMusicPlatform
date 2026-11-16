@@ -137,6 +137,18 @@ async function loadMoments() {
 
 /** 送礼播报（SRS SET-01）：最近打赏公开可见，歌手/送礼人可回复感谢 */
 const giftFeed = ref([])
+/** 送礼榜：按当前播报聚合送礼人星币，取前 3 名 */
+const weeklyTopGifters = computed(() => {
+  const map = new Map()
+  for (const item of giftFeed.value) {
+    const name = item.fromUserName || '匿名用户'
+    const row = map.get(name) || { name, coins: 0, count: 0 }
+    row.coins += Number(item.coins) || 0
+    row.count += 1
+    map.set(name, row)
+  }
+  return [...map.values()].sort((a, b) => b.coins - a.coins).slice(0, 3)
+})
 const giftFeedLoading = ref(false)
 const replyOpen = ref(false)
 const replyTarget = ref(null)
@@ -446,6 +458,14 @@ onBeforeUnmount(() => {
               <p class="section-sub">最新打赏与歌手的感谢回复（每 10 秒自动刷新）</p>
             </div>
           </div>
+          <div v-if="weeklyTopGifters.length" class="gift-rank">
+            <span class="gift-rank-title">送礼榜</span>
+            <span v-for="(g, i) in weeklyTopGifters" :key="g.name" class="gift-rank-item">
+              <em>{{ ['🥇', '🥈', '🥉'][i] }}</em>
+              {{ g.name }}
+              <b>{{ formatCount(g.coins) }}</b>
+            </span>
+          </div>
           <ul class="gift-feed-list">
             <li v-for="item in giftFeed" :key="item.id" class="gift-feed-item glass">
               <div class="gift-feed-line">
@@ -566,6 +586,49 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  animation: gift-in 0.45s var(--ease, ease) both;
+}
+
+@keyframes gift-in {
+  from {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.gift-rank {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: rgba(240, 200, 120, 0.08);
+  border: 1px solid rgba(240, 200, 120, 0.18);
+  font-size: 12.5px;
+}
+
+.gift-rank-title {
+  color: #f0c878;
+  font-weight: 700;
+}
+
+.gift-rank-item {
+  color: var(--text-dim);
+}
+
+.gift-rank-item em {
+  font-style: normal;
+}
+
+.gift-rank-item b {
+  color: #f0c878;
+  margin-left: 2px;
 }
 
 .gift-feed-line {

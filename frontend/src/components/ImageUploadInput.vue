@@ -19,6 +19,7 @@ const emit = defineEmits(['update:modelValue'])
 const toast = useToastStore()
 const input = ref(null)
 const uploading = ref(false)
+const progress = ref(0)
 
 function pick() {
   if (uploading.value) return
@@ -38,8 +39,9 @@ async function onFile(event) {
     return
   }
   uploading.value = true
+  progress.value = 0
   try {
-    const data = await uploadImage(file, props.kind)
+    const data = await uploadImage(file, props.kind, (p) => { progress.value = p })
     emit('update:modelValue', data?.url || '')
     toast.success('图片已上传')
   } catch (e) {
@@ -59,7 +61,7 @@ async function onFile(event) {
     <div class="image-upload-side">
       <div class="image-upload-actions">
         <button type="button" class="btn btn-ghost btn-xs" :disabled="uploading" @click="pick">
-          {{ uploading ? '上传中…' : modelValue ? '更换图片' : '上传图片' }}
+          {{ uploading ? `上传中 ${progress}%` : modelValue ? '更换图片' : '上传图片' }}
         </button>
         <button
           v-if="modelValue && removable"
@@ -70,8 +72,10 @@ async function onFile(event) {
           移除
         </button>
       </div>
-      <p class="image-upload-hint">{{ hint }}</p>
-    </div>
+      <div v-if="uploading" class="image-upload-progress">
+        <span :style="{ width: progress + '%' }" />
+      </div>
+      <p class="image-upload-hint">{{ hint }}</p>    </div>
     <input ref="input" type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden @change="onFile" />
   </div>
 </template>
@@ -117,6 +121,20 @@ async function onFile(event) {
 .image-upload-hint {
   font-size: 11.5px;
   color: var(--text-faint);
+}
+
+.image-upload-progress {
+  width: 140px;
+  height: 6px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.image-upload-progress span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #a5e5ff, #d8caff);
 }
 
 @media (max-width: 720px) {
