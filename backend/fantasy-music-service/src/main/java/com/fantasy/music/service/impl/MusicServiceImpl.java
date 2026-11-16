@@ -291,6 +291,8 @@ public class MusicServiceImpl implements MusicService {
                 redis.opsForValue().set(RedisKeys.lyric(song.getId()), lyric);
             }
         }
+        // 兼容历史数据里存成字面量 \n 的歌词（导入时未转义），否则前端无法按行解析
+        lyric = lyric.replace("\\r", "").replace("\\n", "\n");
         return lyric;
     }
 
