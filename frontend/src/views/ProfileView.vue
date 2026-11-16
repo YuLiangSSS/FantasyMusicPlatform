@@ -72,7 +72,7 @@ const withdrawChannel = ref('ALIPAY')
 const withdrawConfirmOpen = ref(false)
 const withdrawPending = ref(0)
 const walletBusy = ref(false)
-const rechargeQr = ref({ text: '', yuan: 0, payUrl: '', channel: '', orderId: null })
+const rechargeQr = ref({ text: '', yuan: 0, payAmount: 0, fixedPay: false, payUrl: '', channel: '', orderId: null })
 const qrCanvas = ref(null)
 const isSandboxAlipay = computed(() => rechargeQr.value.channel === 'ALIPAY'
   && (String(rechargeQr.value.text || '').includes('alipaydev') || String(rechargeQr.value.payUrl || '').includes('alipaydev')))
@@ -189,6 +189,9 @@ async function presentPayment(result, yuan, method) {
   rechargeQr.value = {
     text: result.qrCode,
     yuan,
+    // 微信演示模式：实际只扣固定小额（后端下发），订单/星币仍按套餐走
+    payAmount: Number(result.payAmount ?? yuan),
+    fixedPay: Boolean(result.fixedPayAmount),
     payUrl: result.payUrl || '',
     channel: result.payMethod || method,
     orderId: result.orderId
@@ -228,7 +231,7 @@ async function sandboxDemoPay(order) {
     const result = await walletApi.sandboxSettle(order.id)
     const got = result?.coins || order.coins
     toast.success('演示支付成功，' + got + ' 星币已到账')
-    rechargeQr.value = { text: '', yuan: 0, payUrl: '', channel: '', orderId: null }
+    rechargeQr.value = { text: '', yuan: 0, payAmount: 0, fixedPay: false, payUrl: '', channel: '', orderId: null }
     await loadWallet()
   } catch (e) {
     toast.error(e.message || '演示支付失败')
@@ -243,7 +246,7 @@ async function cancelOrder(order) {
   try {
     await walletApi.cancelRecharge(order.id)
     toast.success('订单已取消')
-    if (rechargeQr.value.orderId === order.id) rechargeQr.value = { text: '', yuan: 0, payUrl: '', channel: '', orderId: null }
+    if (rechargeQr.value.orderId === order.id) rechargeQr.value = { text: '', yuan: 0, payAmount: 0, fixedPay: false, payUrl: '', channel: '', orderId: null }
     await loadWallet()
   } catch (e) {
     toast.error(e.message || '取消失败')
@@ -294,7 +297,7 @@ async function waitRechargeArrived(coins, orderId) {
       try {
         const status = await walletApi.rechargeStatus(orderId)
         if (status?.status === 'PAID') {
-          rechargeQr.value = { text: '', yuan: 0, payUrl: '', channel: '', orderId: null }
+          rechargeQr.value = { text: '', yuan: 0, payAmount: 0, fixedPay: false, payUrl: '', channel: '', orderId: null }
           toast.success(`充值成功，${coins} 星币已到账`)
           await loadWallet()
           return
@@ -305,7 +308,7 @@ async function waitRechargeArrived(coins, orderId) {
     }
     await loadWallet()
     if (Number(wallet.value.balance || 0) >= before + coins) {
-      rechargeQr.value = { text: '', yuan: 0, payUrl: '', channel: '', orderId: null }
+      rechargeQr.value = { text: '', yuan: 0, payAmount: 0, fixedPay: false, payUrl: '', channel: '', orderId: null }
       toast.success(`充值成功，${coins} 星币已到账`)
       return
     }
@@ -817,9 +820,14 @@ onMounted(async () => {
               <div class="wallet-qr-side">
                 <strong>
                   {{ rechargeQr.channel === 'WXPAY' ? '用微信扫码支付' : isSandboxAlipay ? '支付宝沙箱收银台' : '用支付宝扫码支付' }}
-                  ¥{{ rechargeQr.yuan.toFixed(2) }}
+                  ¥{{ (rechargeQr.payAmount || rechargeQr.yuan).toFixed(2) }}
                 </strong>
-                <p v-if="rechargeQr.channel === 'WXPAY'">付完星币自动到账；用手机微信扫一扫，电脑端不能直接付款。</p>
+                <p v-if="rechargeQr.channel === 'WXPAY'">
+                  <span v-if="rechargeQr.fixedPay" class="wallet-fixed-pay">
+                    演示模式：微信固定支付 ¥{{ rechargeQr.payAmount.toFixed(2) }}，{{ Math.round(rechargeQr.yuan * 100) }} 星币照常到账。
+                  </span>
+                  付完星币自动到账；用手机微信扫一扫，电脑端不能直接付款。
+                </p>
                 <p v-else-if="isSandboxAlipay">点下面按钮打开收银台，用沙箱买家账号 + 支付密码付款。</p>
                 <p v-else>付完星币自动到账；不方便扫码可以点下面的链接在电脑上打开收银台。</p>
                 <a
@@ -1760,6 +1768,7 @@ select.input {
 .wallet-qr-side strong { display: block; margin-bottom: 6px; }
 .wallet-qr-side p { font-size: 12px; opacity: 0.7; margin: 0 0 8px; }
 .wallet-qr-side a { font-size: 13px; color: #f0c878; }
+.wallet-fixed-pay { display: block; margin-bottom: 4px; color: #f0c878; font-weight: 600; }
 .wallet-pay-link { display: inline-block; font-size: 13px; color: #f0c878; }
 .wallet-pay-link.primary {
   margin-top: 2px; padding: 8px 16px; border-radius: 10px; font-weight: 600; color: #2a1c05;

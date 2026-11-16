@@ -585,6 +585,8 @@ MusicPlatform/
 
 VIP 会员按之前的约定**只能用星币购买**，支付宝/微信只负责买星币。
 
+> **微信支付固定金额（演示模式）**：微信渠道下单时统一按 `FANTASY_PAY_WXPAY_PAY_AMOUNT_YUAN`（默认 **0.1** 元）收款，充多少星币都只付 0.1 元；订单金额、星币到账、退款对账仍按套餐走（订单里记的是套餐价，退款按实际收款 0.1 元退）。回调金额校验收敛为「订单金额 或 微信实收金额」二者之一，避免压价后被判金额不匹配而不入账。**生产环境请把该变量设为 0 关闭**（0 表示按订单金额收款）。
+
 配置全部走环境变量（仓库里没有任何密钥），服务器写在 `/opt/fantasy/fantasy.env`（600 权限）：
 
 ```ini
@@ -604,6 +606,8 @@ FANTASY_PAY_WXPAY_API_V3_KEY=<32 位 APIv3 密钥>
 FANTASY_PAY_WXPAY_PRIVATE_KEY=<apiclient_key.pem 内容：单行 base64 或 PEM 全文均可>
 FANTASY_PAY_WXPAY_GATEWAY=https://api.mch.weixin.qq.com
 FANTASY_PAY_WXPAY_NOTIFY_URL=http://<公网地址>/api/user/pay/wechat/notify
+# 微信侧统一扣款金额（元），默认 0.1；设为 0 即按订单金额正常收款（生产必须 0）
+FANTASY_PAY_WXPAY_PAY_AMOUNT_YUAN=0.1
 ```
 
 要点：
