@@ -28,10 +28,21 @@ const revenueRanges = [
   { key: '1y', label: '近 1 年' }
 ]
 const revenueRange = ref('7d')
+/** 口径：gross 流水 / net 平台净收入 */
+const revenueScope = ref('gross')
+const revenueScopes = [
+  { key: 'gross', label: '流水' },
+  { key: 'net', label: '平台净收入' }
+]
 const revenue = ref(null)
 const revenueLoading = ref(false)
 const revenueItems = computed(() => revenue.value?.items || [])
 const revenueTotal = computed(() => Number(revenue.value?.total) || 0)
+const revenueDisplayTotal = computed(() =>
+  revenueScope.value === 'net' ? Number(revenue.value?.totalNet) || 0 : revenueTotal.value
+)
+const itemAmount = (item) => (revenueScope.value === 'net' ? item.netAmount : item.amount)
+const itemPercent = (item) => (revenueScope.value === 'net' ? item.netPercent : item.percent)
 
 async function loadRevenue() {
   revenueLoading.value = true
@@ -93,11 +104,13 @@ function exportCsv() {
   push('打赏星币', today.value.tipCoins || 0)
   push('')
   push('收入构成', revenue.value?.rangeLabel || '')
-  push('类别', '金额(元)', '占比(%)')
+  push('类别', '流水(元)', '流水占比(%)', '平台净收入(元)', '净收入占比(%)')
   revenueItems.value.forEach((item) => {
-    push(item.name, Number(item.amount || 0).toFixed(2), item.percent)
+    push(item.name, Number(item.amount || 0).toFixed(2), item.percent,
+      Number(item.netAmount || 0).toFixed(2), item.netPercent)
   })
-  push('合计', Number(revenue.value?.total || 0).toFixed(2), 100)
+  push('合计', Number(revenue.value?.total || 0).toFixed(2), 100,
+    Number(revenue.value?.totalNet || 0).toFixed(2), 100)
   push('')
   push('累计指标', '数值')
   push('用户总数', totals.value.totalUsers || 0)
@@ -211,18 +224,31 @@ onMounted(() => {
         <header class="panel-head">
           <div class="revenue-title">
             <h2>收入构成</h2>
-            <span class="faint">{{ revenue?.rangeLabel || '近 7 天' }} · 合计 {{ money(revenueTotal) }}</span>
+            <span class="faint">{{ revenue?.rangeLabel || '近 7 天' }} · {{ revenueScope === 'net' ? '平台净收入' : '流水' }}合计 {{ money(revenueDisplayTotal) }}</span>
           </div>
-          <div class="range-chips">
-            <button
-              v-for="item in revenueRanges"
-              :key="item.key"
-              class="range-chip"
-              :class="{ active: revenueRange === item.key }"
-              @click="setRevenueRange(item.key)"
-            >
-              {{ item.label }}
-            </button>
+          <div class="revenue-chips">
+            <div class="range-chips">
+              <button
+                v-for="item in revenueScopes"
+                :key="item.key"
+                class="range-chip"
+                :class="{ active: revenueScope === item.key }"
+                @click="revenueScope = item.key"
+              >
+                {{ item.label }}
+              </button>
+            </div>
+            <div class="range-chips">
+              <button
+                v-for="item in revenueRanges"
+                :key="item.key"
+                class="range-chip"
+                :class="{ active: revenueRange === item.key }"
+                @click="setRevenueRange(item.key)"
+              >
+                {{ item.label }}
+              </button>
+            </div>
           </div>
         </header>
 
@@ -232,18 +258,18 @@ onMounted(() => {
             <li v-for="item in revenueItems" :key="item.key" class="revenue-item">
               <div class="revenue-line">
                 <span class="revenue-name">{{ item.name }}</span>
-                <span class="revenue-amount">{{ money(item.amount) }}</span>
-                <span class="revenue-percent">{{ item.percent }}%</span>
+                <span class="revenue-amount">{{ money(itemAmount(item)) }}</span>
+                <span class="revenue-percent">{{ itemPercent(item) }}%</span>
               </div>
               <div class="revenue-bar">
-                <span :style="{ width: Math.min(100, Math.max(0, Number(item.percent) || 0)) + '%' }" />
+                <span :style="{ width: Math.min(100, Math.max(0, Number(itemPercent(item)) || 0)) + '%' }" />
               </div>
               <p class="revenue-note">{{ item.note }}</p>
             </li>
           </ul>
           <p v-else class="faint empty-revenue">{{ revenue.rangeLabel }}还没有任何收入数据</p>
           <p class="revenue-foot faint">
-            {{ revenue.from }} ~ {{ revenue.to }} · 星币按 100 : 1 折算为元；打赏 / 购曲为流水口径（未扣歌手分成）。
+            {{ revenue.from }} ~ {{ revenue.to }} · 星币按 100 : 1 折算为元。<template v-if="revenueScope === 'gross'">流水 = 会员 + 充值 + 打赏全额 + 购曲全额 + 广告全额。</template><template v-else>平台净收入 = 会员 + 充值 + 打赏 50% + 购曲 30% + 广告 50%。</template>
           </p>
         </template>
       </section>
@@ -459,6 +485,13 @@ onMounted(() => {
   align-items: baseline;
   gap: 10px;
   flex-wrap: wrap;
+}
+
+.revenue-chips {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
 }
 
 .revenue-list {

@@ -194,34 +194,51 @@ public class DashboardService {
         BigDecimal purchase = coinsToYuan(dashboardMapper.revenuePurchaseCoins(fromDateTime));
         BigDecimal ad = coinsToYuan(dashboardMapper.revenueAdViews(fromDateTime));
         BigDecimal total = vip.add(recharge).add(tip).add(purchase).add(ad);
+        // 平台净收入：会员/充值全额归平台；打赏、广告平台分成 50%；购曲平台分成 30%
+        BigDecimal netVip = vip;
+        BigDecimal netRecharge = recharge;
+        BigDecimal netTip = scaleYuan(tip.multiply(BigDecimal.valueOf(0.5)));
+        BigDecimal netPurchase = scaleYuan(purchase.multiply(BigDecimal.valueOf(0.3)));
+        BigDecimal netAd = scaleYuan(ad.multiply(BigDecimal.valueOf(0.5)));
+        BigDecimal netTotal = netVip.add(netRecharge).add(netTip).add(netPurchase).add(netAd);
 
         List<Map<String, Object>> items = new ArrayList<>();
-        items.add(revenueItem("vip", "会员收入", vip, total, "会员订单实付金额"));
-        items.add(revenueItem("recharge", "星币充值", recharge, total, "充值订单实付金额（100 星币 = 1 元）"));
-        items.add(revenueItem("tip", "打赏收入", tip, total, "打赏流水折算（100 星币 = 1 元）"));
-        items.add(revenueItem("purchase", "单曲购买", purchase, total, "收费单曲成交折算（100 星币 = 1 元）"));
-        items.add(revenueItem("ad", "广告收入", ad, total, "广告观看折算（每条 1 星币）"));
+        items.add(revenueItem("vip", "会员收入", vip, netVip, total, netTotal, "会员订单实付金额（100% 归平台）"));
+        items.add(revenueItem("recharge", "星币充值", recharge, netRecharge, total, netTotal, "充值订单实付金额（100% 归平台）"));
+        items.add(revenueItem("tip", "打赏收入", tip, netTip, total, netTotal, "打赏流水折算，平台分成 50%"));
+        items.add(revenueItem("purchase", "单曲购买", purchase, netPurchase, total, netTotal, "收费单曲成交折算，平台分成 30%"));
+        items.add(revenueItem("ad", "广告收入", ad, netAd, total, netTotal, "广告观看折算，平台分成 50%"));
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("range", key);
         result.put("rangeLabel", rangeLabel(key));
         result.put("from", from.toString());
         result.put("to", LocalDate.now().toString());
-        result.put("total", total.setScale(2, java.math.RoundingMode.HALF_UP));
+        result.put("total", scaleYuan(total));
+        result.put("totalNet", scaleYuan(netTotal));
         result.put("items", items);
         return result;
     }
 
-    private Map<String, Object> revenueItem(String key, String name, BigDecimal amount,
-                                            BigDecimal total, String note) {
+    private BigDecimal scaleYuan(BigDecimal value) {
+        return value.setScale(2, java.math.RoundingMode.HALF_UP);
+    }
+
+    private Map<String, Object> revenueItem(String key, String name, BigDecimal amount, BigDecimal netAmount,
+                                            BigDecimal total, BigDecimal netTotal, String note) {
         BigDecimal percent = total.signum() == 0
                 ? BigDecimal.ZERO
                 : amount.multiply(BigDecimal.valueOf(100)).divide(total, 1, java.math.RoundingMode.HALF_UP);
+        BigDecimal netPercent = netTotal.signum() == 0
+                ? BigDecimal.ZERO
+                : netAmount.multiply(BigDecimal.valueOf(100)).divide(netTotal, 1, java.math.RoundingMode.HALF_UP);
         Map<String, Object> item = new LinkedHashMap<>();
         item.put("key", key);
         item.put("name", name);
-        item.put("amount", amount.setScale(2, java.math.RoundingMode.HALF_UP));
+        item.put("amount", scaleYuan(amount));
         item.put("percent", percent);
+        item.put("netAmount", scaleYuan(netAmount));
+        item.put("netPercent", netPercent);
         item.put("note", note);
         return item;
     }
