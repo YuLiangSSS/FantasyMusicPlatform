@@ -8,9 +8,9 @@ import java.util.List;
 
 public interface FavoriteService {
 
-    FavoriteState toggle(Long userId, Long songId);
+    FavoriteState toggle(Long userId, Long songId, String sourceScene);
 
-    FavoriteState favorite(Long userId, Long songId);
+    FavoriteState favorite(Long userId, Long songId, String sourceScene);
 
     FavoriteState unfavorite(Long userId, Long songId);
 

@@ -51,6 +51,14 @@ public class UserSettingsServiceImpl implements UserSettingsService {
             settings.setNotifySystem(request.getNotifySystem());
             changed = true;
         }
+        if (request.getPreferredQuality() != null) {
+            String q = request.getPreferredQuality().trim().toUpperCase();
+            if (!java.util.Set.of("STANDARD", "HQ", "LOSSLESS").contains(q)) {
+                throw new com.fantasy.common.exception.BizException("音质偏好参数不正确");
+            }
+            settings.setPreferredQuality(q);
+            changed = true;
+        }
         if (changed) {
             userSettingsMapper.updateById(settings);
             log.info("[通知偏好] userId={} comment={} like={} follow={} msg={} system={}", userId,
@@ -80,6 +88,7 @@ public class UserSettingsServiceImpl implements UserSettingsService {
         fresh.setNotifyFollow(Boolean.TRUE);
         fresh.setNotifyMsg(Boolean.TRUE);
         fresh.setNotifySystem(Boolean.TRUE);
+        fresh.setPreferredQuality("STANDARD");
         try {
             userSettingsMapper.insert(fresh);
             return fresh;
@@ -140,6 +149,7 @@ public class UserSettingsServiceImpl implements UserSettingsService {
         vo.setNotifyFollow(Boolean.TRUE.equals(settings.getNotifyFollow()));
         vo.setNotifyMsg(Boolean.TRUE.equals(settings.getNotifyMsg()));
         vo.setNotifySystem(Boolean.TRUE.equals(settings.getNotifySystem()));
+        vo.setPreferredQuality(settings.getPreferredQuality() == null ? "STANDARD" : settings.getPreferredQuality());
         vo.setUpdateTime(settings.getUpdateTime());
         return vo;
     }

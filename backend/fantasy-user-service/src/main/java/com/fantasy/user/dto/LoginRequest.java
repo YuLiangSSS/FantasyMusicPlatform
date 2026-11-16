@@ -11,4 +11,7 @@ public class LoginRequest {
 
     @NotBlank(message = "请输入密码")
     private String password;
+
+    /** 记住登录：true 时令牌有效期 30 天，否则默认 7 天（ACC-01） */
+    private Boolean rememberMe = false;
 }

@@ -73,8 +73,8 @@ fantasy:
     # 跨服务内部接口密钥（申诉模块调用），须与 user-service 一致；网关剥离外部伪造头
     key: ${FANTASY_INTERNAL_KEY:}
   library:
-    max-playlists: 50
-    max-songs-per-playlist: 500
+    max-playlists: 100
+    max-songs-per-playlist: 1000
   recommend:
     # 「猜你喜欢」推荐池缓存 1 小时（换一批在缓存内翻页，不重复查库）
     cache-ttl-seconds: 3600

@@ -33,7 +33,7 @@ spring:
         - id: fantasy-user-service
           uri: lb://fantasy-user-service
           predicates:
-            - Path=/api/auth/**,/api/user/**,/uploads/**
+            - Path=/api/auth/**,/api/admin/auth/**,/api/user/**,/uploads/**
         - id: fantasy-music-service
           uri: lb://fantasy-music-service
           predicates:

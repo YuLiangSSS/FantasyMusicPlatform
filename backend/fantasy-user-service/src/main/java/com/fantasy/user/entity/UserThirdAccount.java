@@ -30,8 +30,11 @@ public class UserThirdAccount {
     /** 收款人真实姓名 */
     private String accountName;
 
-    /** 收款账号（手机号 / 邮箱 / 账户ID） */
+    /** 收款账号（AES 加密存储） */
     private String accountNo;
+
+    /** 收款账号 SHA-256 摘要（去重比对用） */
+    private String accountNoHash;
 
     /** 是否默认账户（每用户第一个绑定的为默认，供后续结算打款使用） */
     private Boolean isDefault;

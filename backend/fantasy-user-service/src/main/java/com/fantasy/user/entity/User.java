@@ -59,6 +59,15 @@ public class User implements Serializable {
 
     private Integer warningCount;
 
+    /** 令牌版本号：改密/重置密码后自增，旧 JWT 立即失效（ACC-04 强制下线） */
+    private Integer tokenVersion;
+
+    /** 实名姓名（ACC-05：收款账户一致性校验） */
+    private String realName;
+
+    /** 实名证件号（AES 加密存储） */
+    private String idCardNoEnc;
+
     /** NORMAL / EXPERIENCE / VIP */
     private String vipType;
 

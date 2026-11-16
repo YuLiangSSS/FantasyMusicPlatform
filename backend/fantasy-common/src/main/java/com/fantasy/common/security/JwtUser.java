@@ -15,4 +15,6 @@ public class JwtUser implements Serializable {
     private String role;
     private String jti;
     private long expireAt;
+    /** 令牌版本号：与库/Redis 中用户版本比较，改密后旧令牌失效（null 视为 0） */
+    private Integer tokenVersion;
 }

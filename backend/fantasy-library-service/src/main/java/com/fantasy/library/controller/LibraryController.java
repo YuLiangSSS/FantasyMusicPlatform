@@ -60,6 +60,31 @@ public class LibraryController {
         return Result.success(playHistoryService.recent(UserContext.requireUserId(), limit));
     }
 
+    /** 播放历史分页（SRS PLAY-06）：可按时间范围、是否听完筛选 */
+    @GetMapping("/history")
+    public Result<com.fantasy.common.result.PageResult<com.fantasy.library.dto.PlayHistoryItemVO>> history(
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) String fromDate,
+            @RequestParam(required = false) String toDate,
+            @RequestParam(required = false) Boolean completed) {
+        return Result.success(playHistoryService.page(UserContext.requireUserId(), page, size, fromDate, toDate, completed));
+    }
+
+    /** 删除单条播放历史 */
+    @org.springframework.web.bind.annotation.DeleteMapping("/history/{id}")
+    public Result<Void> deleteHistory(@PathVariable Long id) {
+        playHistoryService.delete(UserContext.requireUserId(), id);
+        return Result.success("已删除", null);
+    }
+
+    /** 清空播放历史 */
+    @org.springframework.web.bind.annotation.DeleteMapping("/history")
+    public Result<java.util.Map<String, Object>> clearHistory() {
+        int removed = playHistoryService.clear(UserContext.requireUserId());
+        return Result.success("已清空播放历史", java.util.Map.of("removed", removed));
+    }
+
     /** 播放进度持久化（SVC-03）：保存/更新当前播放位置（每用户每歌一条） */
     @PutMapping("/progress")
     public Result<Void> saveProgress(@Valid @RequestBody PlayProgressRequest request) {

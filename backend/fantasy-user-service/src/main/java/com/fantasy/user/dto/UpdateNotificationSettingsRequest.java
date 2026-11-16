@@ -17,4 +17,7 @@ public class UpdateNotificationSettingsRequest {
     private Boolean notifyMsg;
 
     private Boolean notifySystem;
+
+    /** 默认音质偏好：STANDARD / HQ / LOSSLESS（ACC-03） */
+    private String preferredQuality;
 }

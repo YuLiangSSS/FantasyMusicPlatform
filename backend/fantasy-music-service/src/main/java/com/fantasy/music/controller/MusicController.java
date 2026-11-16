@@ -94,6 +94,20 @@ public class MusicController {
         return Result.success(musicService.playWithRights(id, UserContext.getUserId()));
     }
 
+    /** 试听（SRS PLAY-03）：签发短时试听凭证，每日 5 次，试听不计播放量 */
+    @PostMapping("/songs/{id}/preview")
+    public Result<Map<String, Object>> preview(@PathVariable Long id) {
+        return Result.success(musicService.previewPlay(id, UserContext.getUserId()));
+    }
+
+    /** 播放流水上报（SRS PLAY-02）：提交实际播放秒数，判定是否构成有效播放（≥30%） */
+    @PostMapping("/songs/{id}/play-record")
+    public Result<Map<String, Object>> playRecord(@PathVariable Long id,
+                                                  @RequestParam(defaultValue = "0") Integer playedSeconds,
+                                                  @RequestParam(defaultValue = "false") Boolean preview) {
+        return Result.success(musicService.reportPlayRecord(id, UserContext.getUserId(), playedSeconds, preview));
+    }
+
     @GetMapping("/recommend/hot")
     public Result<List<SongVO>> hot(@RequestParam(defaultValue = "12") int limit) {
         return Result.success(musicService.hotSongs(limit));
@@ -108,8 +122,12 @@ public class MusicController {
     public Result<SearchResult> search(@RequestParam String keyword,
                                        @RequestParam(defaultValue = "all") String type,
                                        @RequestParam(defaultValue = "1") int page,
-                                       @RequestParam(defaultValue = "20") int size) {
-        return Result.success(musicService.search(keyword, type, page, size));
+                                       @RequestParam(defaultValue = "20") int size,
+                                       @RequestParam(required = false) String language,
+                                       @RequestParam(required = false) Integer songLevel,
+                                       @RequestParam(required = false) String sortType) {
+        return Result.success(musicService.search(keyword, type, page, size,
+                language, songLevel, sortType, UserContext.getUserId()));
     }
 
     @GetMapping("/search/hot-keywords")

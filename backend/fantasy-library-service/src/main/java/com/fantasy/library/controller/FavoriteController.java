@@ -29,13 +29,15 @@ public class FavoriteController {
 
     /** 收藏 / 取消收藏（切换） */
     @PostMapping("/{songId}/toggle")
-    public Result<FavoriteState> toggle(@PathVariable Long songId) {
-        return Result.success(favoriteService.toggle(UserContext.requireUserId(), songId));
+    public Result<FavoriteState> toggle(@PathVariable Long songId,
+                                        @RequestParam(required = false) String sourceScene) {
+        return Result.success(favoriteService.toggle(UserContext.requireUserId(), songId, sourceScene));
     }
 
     @PostMapping("/{songId}")
-    public Result<FavoriteState> favorite(@PathVariable Long songId) {
-        return Result.success(favoriteService.favorite(UserContext.requireUserId(), songId));
+    public Result<FavoriteState> favorite(@PathVariable Long songId,
+                                          @RequestParam(required = false) String sourceScene) {
+        return Result.success(favoriteService.favorite(UserContext.requireUserId(), songId, sourceScene));
     }
 
     @DeleteMapping("/{songId}")

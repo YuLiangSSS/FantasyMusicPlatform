@@ -17,6 +17,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * 不感兴趣实现：
@@ -50,6 +51,7 @@ public class DislikeServiceImpl implements DislikeService {
             row.setUserId(userId);
             row.setSongId(songId);
             row.setArtistId(song.getArtistId());
+            row.setScope("SONG");
             try {
                 dislikeMapper.insert(row);
             } catch (DuplicateKeyException e) {
@@ -80,6 +82,47 @@ public class DislikeServiceImpl implements DislikeService {
     @Override
     public List<Long> mutedArtistIds(Long userId) {
         return dislikeMapper.mutedArtistIds(userId, Math.max(1, muteArtistDays), Math.max(2, muteArtistThreshold));
+    }
+
+    @Override
+    public List<com.fantasy.library.dto.DislikeItemVO> blockedList(Long userId) {
+        List<UserDislike> rows = dislikeMapper.selectList(new LambdaQueryWrapper<UserDislike>()
+                .eq(UserDislike::getUserId, userId)
+                .orderByDesc(UserDislike::getCreateTime));
+        // 已过期的屏蔽不再展示（懒加载时直接过滤）
+        java.time.LocalDateTime now = java.time.LocalDateTime.now();
+        rows = rows.stream()
+                .filter(r -> r.getExpireTime() == null || r.getExpireTime().isAfter(now))
+                .toList();
+        if (rows.isEmpty()) {
+            return List.of();
+        }
+        List<Long> songIds = rows.stream().map(UserDislike::getSongId).distinct().toList();
+        Map<Long, SongVO> songMap = new java.util.HashMap<>();
+        try {
+            for (SongVO s : musicGateway.songs(songIds)) {
+                songMap.put(s.getId(), s);
+            }
+        } catch (Exception e) {
+            log.warn("[屏蔽列表] 批量取歌失败 userId={}：{}", userId, e.getMessage());
+        }
+        List<com.fantasy.library.dto.DislikeItemVO> items = new java.util.ArrayList<>();
+        for (UserDislike row : rows) {
+            com.fantasy.library.dto.DislikeItemVO item = new com.fantasy.library.dto.DislikeItemVO();
+            item.setId(row.getId());
+            item.setSongId(row.getSongId());
+            item.setScope(row.getScope() == null ? "SONG" : row.getScope());
+            item.setExpireTime(row.getExpireTime());
+            item.setCreateTime(row.getCreateTime());
+            SongVO s = songMap.get(row.getSongId());
+            if (s != null) {
+                item.setTitle(s.getTitle());
+                item.setArtistName(s.getArtistName());
+                item.setCoverUrl(s.getCoverUrl());
+            }
+            items.add(item);
+        }
+        return items;
     }
 
     private UserDislike find(Long userId, Long songId) {

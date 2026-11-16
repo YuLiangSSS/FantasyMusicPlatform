@@ -12,6 +12,8 @@ public class PlaylistVO implements Serializable {
     private Long userId;
     private String name;
     private String description;
+    /** 标签（SRS PL-03，最多 3 个） */
+    private java.util.List<String> tags;
     private String coverUrl;
     private Boolean isPublic;
     private Integer songCount;

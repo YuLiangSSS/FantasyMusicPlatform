@@ -74,6 +74,16 @@ public class PlaylistController {
                 Map.of("added", added));
     }
 
+    /** 批量导入歌曲（SRS PL-04）：粘贴逗号/换行分隔的歌曲ID列表 */
+    @PostMapping("/{id}/import")
+    public Result<Map<String, Object>> importSongs(@PathVariable Long id,
+                                                   @RequestBody Map<String, String> body) {
+        String text = body == null ? null : body.get("text");
+        int added = playlistService.importSongs(UserContext.requireUserId(), id, text);
+        return Result.success(added > 0 ? "已导入 " + added + " 首歌曲" : "歌曲已在该歌单中",
+                Map.of("added", added));
+    }
+
     @DeleteMapping("/{id}/songs/{songId}")
     public Result<Void> removeSong(@PathVariable Long id, @PathVariable Long songId) {
         playlistService.removeSong(UserContext.requireUserId(), id, songId);

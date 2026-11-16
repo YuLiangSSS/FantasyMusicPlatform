@@ -108,7 +108,27 @@ public class AuthGlobalFilter implements GlobalFilter, Ordered {
                             return Mono.just(AUTH_UNAVAILABLE);
                         });
 
-        return blacklistCheck.flatMap(reason -> {
+        // 令牌版本校验（ACC-04 改密强制下线）：Redis 中用户当前版本比 token 里的 tv 大，说明是改密前的旧令牌
+        Mono<String> versionCheck = redisTemplate.opsForValue()
+                .get(RedisKeys.tokenVersion(user.getUserId()))
+                .map(v -> {
+                    int current;
+                    try {
+                        current = Integer.parseInt(v.trim());
+                    } catch (NumberFormatException ignore) {
+                        return "";
+                    }
+                    int tokenVer = user.getTokenVersion() == null ? 0 : user.getTokenVersion();
+                    return tokenVer < current ? "密码已修改，请重新登录" : "";
+                })
+                .defaultIfEmpty("")
+                .onErrorResume(e -> {
+                    log.error("[鉴权] Redis 不可用，令牌版本校验按拒绝处理：{}", e.getMessage());
+                    return Mono.just(AUTH_UNAVAILABLE);
+                });
+
+        return Mono.zip(blacklistCheck, versionCheck).flatMap(tuple -> {
+            String reason = !tuple.getT1().isEmpty() ? tuple.getT1() : tuple.getT2();
             if (AUTH_UNAVAILABLE.equals(reason)) {
                 return serviceUnavailable(exchange, "鉴权服务暂时不可用，请稍后重试");
             }
@@ -208,6 +228,10 @@ public class AuthGlobalFilter implements GlobalFilter, Ordered {
         if (path.startsWith("/api/auth/")) {
             return true;
         }
+        // 独立后台登录入口（SRS ACC-02）：登录本身无需令牌
+        if (path.startsWith("/api/admin/auth/")) {
+            return true;
+        }
         // 一起听 WebSocket（SRS REC-01）：浏览器握手带不了 Authorization 头，
         // token 由 user-service 在握手阶段校验，网关这里直接放行
         if (path.startsWith("/ws/")) {
@@ -220,6 +244,12 @@ public class AuthGlobalFilter implements GlobalFilter, Ordered {
                     || path.equals("/api/music/ads/next")
                     || path.equals("/api/music/ads/list")) {
                 return true;
+            }
+            // 试听 / 播放流水上报（POST）需要用户身份：未登录按匿名，但已登录必须透传
+            if (path.startsWith("/api/music/songs/")
+                    && (path.endsWith("/preview") || path.endsWith("/play-record"))
+                    && !HttpMethod.GET.equals(method)) {
+                return false;
             }
             // 关注 / 取关歌手是写操作，必须带登录态：公开会被当成匿名，下游拿不到 userId。
             // GET /api/music/artists/{id} 仍然公开（未登录只看歌手资料与粉丝数）

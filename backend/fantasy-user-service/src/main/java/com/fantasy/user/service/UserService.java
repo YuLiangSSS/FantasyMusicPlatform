@@ -30,6 +30,9 @@ public interface UserService {
 
     LoginResponse login(LoginRequest request);
 
+    /** 后台管理员登录（SRS ACC-02）：仅 ADMIN，令牌 8 小时，写登录审计 */
+    LoginResponse adminLogin(LoginRequest request);
+
     void logout(String authorizationHeader);
 
     void resetPassword(ForgotPasswordRequest request);
@@ -53,6 +56,12 @@ public interface UserService {
 
     /** 校验验证码并换绑手机号 / 邮箱 */
     UserVO bindContact(Long userId, BindContactRequest request);
+
+    /** 查询实名状态（SRS ACC-05） */
+    com.fantasy.user.dto.RealNameVO getRealName(Long userId);
+
+    /** 提交实名认证（SRS ACC-05） */
+    com.fantasy.user.dto.RealNameVO submitRealName(Long userId, com.fantasy.user.dto.RealNameRequest request);
 
     /** 发送登录/注册短信验证码 */
     SmsCodeResult sendSmsCode(SendSmsCodeRequest request);

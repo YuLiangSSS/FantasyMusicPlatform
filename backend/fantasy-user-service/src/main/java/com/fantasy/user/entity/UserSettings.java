@@ -37,6 +37,9 @@ public class UserSettings implements Serializable {
     /** 系统与平台公告 */
     private Boolean notifySystem;
 
+    /** 默认音质偏好：STANDARD / HQ / LOSSLESS（ACC-03） */
+    private String preferredQuality;
+
     @TableField(fill = FieldFill.INSERT)
     private LocalDateTime createTime;
 

@@ -1,5 +1,6 @@
 package com.fantasy.library.service;
 
+import com.fantasy.library.dto.DislikeItemVO;
 import com.fantasy.library.dto.DislikeState;
 
 import java.util.List;
@@ -20,4 +21,7 @@ public interface DislikeService {
 
     /** 最近被频繁点「不感兴趣」的歌手 ID（推荐降权） */
     List<Long> mutedArtistIds(Long userId);
+
+    /** 屏蔽列表（用于「不感兴趣」管理页，展示歌曲详情并支持撤销） */
+    List<DislikeItemVO> blockedList(Long userId);
 }

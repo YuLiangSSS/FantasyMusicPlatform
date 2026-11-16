@@ -29,6 +29,18 @@ public interface MusicService {
 
     SearchResult search(String keyword, String type, int page, int size);
 
+    /**
+     * 增强检索（SRS PLAY-01）：支持语种、曲目级别筛选与排序方式；排除当前用户的「不感兴趣」歌曲；
+     * 返回结果带 playable 标记。
+     *
+     * @param language 语种（可空）
+     * @param songLevel 曲目级别（可空，0/1/2/3）
+     * @param sortType 排序：hot（默认，按播放量）/ new（按发行日期）/ default
+     * @param userId 当前用户（可空，用于排除不感兴趣 + 计算 playable）
+     */
+    SearchResult search(String keyword, String type, int page, int size,
+                        String language, Integer songLevel, String sortType, Long userId);
+
     List<String> hotKeywords();
 
     List<String> suggest(String keyword);
@@ -50,6 +62,21 @@ public interface MusicService {
      * @return { songId, playCount, vipOnly, preview, previewLimit }
      */
     Map<String, Object> playWithRights(Long id, Long userId);
+
+    /**
+     * 试听（SRS PLAY-03）：签发短时试听凭证，每日最多 5 次；试听不计入播放量。
+     *
+     * @return { songId, preview, previewLimit, ticket, remaining }
+     */
+    Map<String, Object> previewPlay(Long id, Long userId);
+
+    /**
+     * 上报一次播放流水（SRS PLAY-02）：按播放秒数判定是否构成有效播放（≥30% 时长）。
+     *
+     * @param isPreview 是否为试听（试听不计播放量/收益）
+     * @return { valid, playedSeconds, duration }
+     */
+    Map<String, Object> reportPlayRecord(Long id, Long userId, Integer playedSeconds, Boolean isPreview);
 
     // ---------------------------------------------------------------- SVC-02 标签 / 分类检索（新增，不影响原接口）
 

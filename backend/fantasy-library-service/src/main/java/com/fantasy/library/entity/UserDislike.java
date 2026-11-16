@@ -27,6 +27,12 @@ public class UserDislike implements Serializable {
     /** 提交时快照的歌手 ID，用于「频繁不感兴趣同一歌手」的降权 */
     private Long artistId;
 
+    /** 屏蔽作用域：SONG（单曲）/ ARTIST（歌手） */
+    private String scope;
+
+    /** 失效时间：NULL 表示永久屏蔽 */
+    private java.time.LocalDateTime expireTime;
+
     @TableField(fill = FieldFill.INSERT)
     private LocalDateTime createTime;
 }

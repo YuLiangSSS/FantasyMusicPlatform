@@ -19,8 +19,14 @@ public class JwtProperties {
      */
     private String secret;
 
-    /** 过期时间（小时） */
+    /** 过期时间（小时），默认 7 天 */
     private long expireHours = 168;
+
+    /** 勾选「记住登录」时的有效期（小时），默认 30 天 */
+    private long rememberExpireHours = 720;
+
+    /** 后台管理员令牌有效期（小时），默认 8 小时 */
+    private long adminExpireHours = 8;
 
     /** 请求头名称 */
     private String header = "Authorization";

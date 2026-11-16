@@ -21,6 +21,9 @@ public class NotificationSettingsVO {
 
     private Boolean notifySystem;
 
+    /** 默认音质偏好：STANDARD / HQ / LOSSLESS（ACC-03） */
+    private String preferredQuality;
+
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime updateTime;
 }

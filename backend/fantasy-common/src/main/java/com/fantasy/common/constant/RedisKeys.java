@@ -62,6 +62,34 @@ public final class RedisKeys {
         return PREFIX + "auth:blacklist:" + jti;
     }
 
+    /** 登录失败计数：account（连续失败达阈值触发锁定） */
+    public static String loginFail(String account) {
+        return PREFIX + "auth:login:fail:" + account;
+    }
+
+    /** 登录锁定标记：account（锁定期内拒绝登录，值为解锁提示） */
+    public static String loginLock(String account) {
+        return PREFIX + "auth:login:lock:" + account;
+    }
+
+    /**
+     * 用户当前令牌版本号（改密/重置密码后与库同步）。
+     * <p>网关比对 JWT 中的 tv 声明与此值：token 版本落后即判定失效（强制下线）。</p>
+     */
+    public static String tokenVersion(Long userId) {
+        return PREFIX + "auth:tokenver:" + userId;
+    }
+
+    /** 每日试听次数计数：userId:date（SRS PLAY-03 每日 5 次上限） */
+    public static String previewQuota(Long userId, String date) {
+        return PREFIX + "music:preview:quota:" + userId + ":" + date;
+    }
+
+    /** 试听凭证：token -> userId:songId（短时有效） */
+    public static String previewTicket(String ticket) {
+        return PREFIX + "music:preview:ticket:" + ticket;
+    }
+
     /** 换绑手机号/邮箱验证码：channel:target */
     public static String verifyCode(String channel, String target) {
         return PREFIX + "user:verify:code:" + channel + ":" + target;

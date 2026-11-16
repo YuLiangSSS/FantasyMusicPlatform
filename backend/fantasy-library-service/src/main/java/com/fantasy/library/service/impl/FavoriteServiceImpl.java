@@ -30,18 +30,20 @@ public class FavoriteServiceImpl implements FavoriteService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public FavoriteState toggle(Long userId, Long songId) {
+    public FavoriteState toggle(Long userId, Long songId, String sourceScene) {
         Favorite exists = find(userId, songId);
         if (exists != null) {
             favoriteMapper.deleteById(exists.getId());
             return new FavoriteState(false, countBySong(songId));
         }
-        musicGateway.song(songId);
+        SongVO song = musicGateway.song(songId);
+        requireNotFrozen(song);
         // 并发双击/超时重试时两个请求都会走到这里，由 uk_user_song 兜底：冲突即视为已收藏（幂等）
         try {
             Favorite favorite = new Favorite();
             favorite.setUserId(userId);
             favorite.setSongId(songId);
+            favorite.setSourceScene(normalizeScene(sourceScene));
             favoriteMapper.insert(favorite);
             recordBehavior(userId, songId);
         } catch (DuplicateKeyException e) {
@@ -52,14 +54,16 @@ public class FavoriteServiceImpl implements FavoriteService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public FavoriteState favorite(Long userId, Long songId) {
+    public FavoriteState favorite(Long userId, Long songId, String sourceScene) {
         Favorite exists = find(userId, songId);
         if (exists == null) {
-            musicGateway.song(songId);
+            SongVO song = musicGateway.song(songId);
+            requireNotFrozen(song);
             try {
                 Favorite favorite = new Favorite();
                 favorite.setUserId(userId);
                 favorite.setSongId(songId);
+                favorite.setSourceScene(normalizeScene(sourceScene));
                 favoriteMapper.insert(favorite);
                 recordBehavior(userId, songId);
             } catch (DuplicateKeyException e) {
@@ -104,8 +108,26 @@ public class FavoriteServiceImpl implements FavoriteService {
         return favoriteMapper.selectCount(new LambdaQueryWrapper<Favorite>().eq(Favorite::getUserId, userId));
     }
 
-    private Favorite find(Long userId, Long songId) {
-        return favoriteMapper.selectOne(new LambdaQueryWrapper<Favorite>()
+    /** PL-01：冻结歌曲不可收藏 */
+    private void requireNotFrozen(SongVO song) {
+        if (song != null && song.getFreezeStatus() != null && song.getFreezeStatus() == 1) {
+            throw new com.fantasy.common.exception.BizException("该歌曲已冻结，无法收藏");
+        }
+    }
+
+    /** 收藏来源场景归一化：仅接受白名单值，缺省 SEARCH */
+    private String normalizeScene(String scene) {
+        if (scene == null) {
+            return "OTHER";
+        }
+        String s = scene.trim().toUpperCase(java.util.Locale.ROOT);
+        return switch (s) {
+            case "SEARCH", "RECOMMEND", "PLAYLIST", "PLAYER", "OTHER" -> s;
+            default -> "OTHER";
+        };
+    }
+
+    private Favorite find(Long userId, Long songId) {        return favoriteMapper.selectOne(new LambdaQueryWrapper<Favorite>()
                 .eq(Favorite::getUserId, userId)
                 .eq(Favorite::getSongId, songId)
                 .last("limit 1"));

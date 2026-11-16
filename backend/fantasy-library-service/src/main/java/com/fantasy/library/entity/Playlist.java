@@ -22,6 +22,9 @@ public class Playlist {
 
     private String description;
 
+    /** 标签，逗号分隔，最多 3 个（SRS PL-03） */
+    private String tags;
+
     private String coverUrl;
 
     private Boolean isPublic;

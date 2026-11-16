@@ -11,6 +11,7 @@ import com.fantasy.common.result.ErrorCode;
 import com.fantasy.common.result.PageResult;
 import com.fantasy.common.security.JwtUser;
 import com.fantasy.common.security.JwtUtil;
+import com.fantasy.common.security.JwtProperties;
 import com.fantasy.user.dto.AdminUserVO;
 import com.fantasy.user.dto.BindContactRequest;
 import com.fantasy.user.dto.ChangePasswordRequest;
@@ -81,6 +82,16 @@ public class UserServiceImpl implements UserService {
     private final VerificationCodeService verificationCodeService;
     private final SmsCodeService smsCodeService;
     private final EmailCodeService emailCodeService;
+    private final JwtProperties jwtProperties;
+    private final com.fantasy.user.service.AuditLogService auditLogService;
+    private final com.fantasy.user.service.CryptoService cryptoService;
+
+    /** 连续登录失败次数阈值（ACC-01：错误 5 次锁 10 分钟） */
+    private static final int LOGIN_FAIL_LIMIT = 5;
+    /** 登录锁定时长（分钟） */
+    private static final int LOGIN_LOCK_MINUTES = 10;
+    /** 登录失败计数窗口（分钟）：10 分钟内累计失败 5 次即锁定 */
+    private static final int LOGIN_FAIL_WINDOW_MINUTES = 10;
 
     @Value("${fantasy.upload.dir:./uploads}")
     private String uploadDir;
@@ -127,17 +138,72 @@ public class UserServiceImpl implements UserService {
 
     @Override
     public LoginResponse login(LoginRequest request) {
+        return doLogin(request, false);
+    }
+
+    @Override
+    public LoginResponse adminLogin(LoginRequest request) {
+        return doLogin(request, true);
+    }
+
+    /**
+     * 前台 / 后台统一登录流程。
+     *
+     * @param adminOnly true 表示后台登录：账号必须为管理员，令牌有效期 8 小时
+     */
+    private LoginResponse doLogin(LoginRequest request, boolean adminOnly) {
         String account = request.getAccount().trim();
+        // ACC-01：登录失败锁定（按账号计数，10 分钟内累计 5 次锁 10 分钟）
+        String lockKey = RedisKeys.loginLock(loginAccountKey(account));
+        if (Boolean.TRUE.equals(redisTemplate.hasKey(lockKey))) {
+            Long ttl = redisTemplate.getExpire(lockKey, TimeUnit.MINUTES);
+            throw new BizException(ErrorCode.PASSWORD_ERROR.getCode(),
+                    "密码错误次数过多，账号已锁定，请 " + Math.max(1, ttl == null ? LOGIN_LOCK_MINUTES : ttl) + " 分钟后再试");
+        }
+
         User user = userMapper.selectOne(new LambdaQueryWrapper<User>()
                 .and(w -> w.eq(User::getUsername, account)
                         .or().eq(User::getEmail, account)
                         .or().eq(User::getPhone, account))
                 .last("limit 1"));
         if (user == null || !passwordEncoder.matches(request.getPassword(), user.getPassword())) {
+            recordLoginFail(account);
             throw BizException.of(ErrorCode.PASSWORD_ERROR);
         }
+        clearLoginFail(account);
         checkAccountStatus(user);
-        return buildLoginResponse(user);
+
+        if (adminOnly) {
+            // ACC-02：后台登录仅允许管理员；创作者（ARTIST）按需求可进后台内容区，但平台后台登录仍以管理员为主
+            if (!CommonConstants.ROLE_ADMIN.equals(user.getRole())) {
+                throw new BizException(ErrorCode.FORBIDDEN.getCode(), "该账号无后台登录权限");
+            }
+            auditLogService.recordBy(user.getId(), user.getUsername(), "LOGIN_ADMIN", "USER", user.getId(),
+                    "后台管理员登录");
+        }
+        return buildLoginResponse(user, Boolean.TRUE.equals(request.getRememberMe()), adminOnly);
+    }
+
+    /** 对账号做归一化，避免大小写/空格绕过失败计数 */
+    private String loginAccountKey(String account) {
+        return account.trim().toLowerCase(Locale.ROOT);
+    }
+
+    private void recordLoginFail(String account) {
+        String key = RedisKeys.loginFail(loginAccountKey(account));
+        Long count = redisTemplate.opsForValue().increment(key);
+        if (count != null && count == 1L) {
+            redisTemplate.expire(key, LOGIN_FAIL_WINDOW_MINUTES, TimeUnit.MINUTES);
+        }
+        if (count != null && count >= LOGIN_FAIL_LIMIT) {
+            redisTemplate.opsForValue().set(RedisKeys.loginLock(loginAccountKey(account)), "1",
+                    LOGIN_LOCK_MINUTES, TimeUnit.MINUTES);
+            redisTemplate.delete(key);
+        }
+    }
+
+    private void clearLoginFail(String account) {
+        redisTemplate.delete(RedisKeys.loginFail(loginAccountKey(account)));
     }
 
     @Override
@@ -172,7 +238,12 @@ public class UserServiceImpl implements UserService {
         update.setId(user.getId());
         update.setPassword(passwordEncoder.encode(request.getNewPassword()));
         update.setPasswordSet(1);
+        // ACC-04：找回密码同样使旧令牌失效
+        int newVersion = (user.getTokenVersion() == null ? 0 : user.getTokenVersion()) + 1;
+        update.setTokenVersion(newVersion);
         userMapper.updateById(update);
+        redisTemplate.opsForValue().set(RedisKeys.tokenVersion(user.getId()), String.valueOf(newVersion),
+                7, TimeUnit.DAYS);
         log.info("[找回密码] userId={} 邮箱验证码校验通过，密码已重置", user.getId());
     }
 
@@ -217,7 +288,12 @@ public class UserServiceImpl implements UserService {
         User update = new User();
         update.setId(userId);
         if (StringUtils.hasText(request.getNickname())) {
-            update.setNickname(request.getNickname().trim());
+            String nickname = request.getNickname().trim();
+            // ACC-03：昵称全站唯一
+            if (existsByColumn("nickname", nickname, userId)) {
+                throw new BizException("该昵称已被使用，请换一个");
+            }
+            update.setNickname(nickname);
         }
         if (request.getSignature() != null) {
             update.setSignature(request.getSignature().trim());
@@ -268,6 +344,44 @@ public class UserServiceImpl implements UserService {
         log.info("[换绑成功] userId={} channel={} target={}", userId, channel.name(),
                 VerificationCodeServiceImpl.mask(channel, target));
         return toVO(userMapper.selectById(userId), true);
+    }
+
+    @Override
+    public com.fantasy.user.dto.RealNameVO getRealName(Long userId) {
+        User user = requireUser(userId);
+        com.fantasy.user.dto.RealNameVO vo = new com.fantasy.user.dto.RealNameVO();
+        boolean verified = StringUtils.hasText(user.getRealName());
+        vo.setVerified(verified);
+        if (verified) {
+            vo.setRealName(user.getRealName());
+            vo.setMaskedIdCardNo(maskIdCard(cryptoService.decrypt(user.getIdCardNoEnc())));
+        }
+        return vo;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public com.fantasy.user.dto.RealNameVO submitRealName(Long userId, com.fantasy.user.dto.RealNameRequest request) {
+        User user = requireUser(userId);
+        if (StringUtils.hasText(user.getRealName())) {
+            throw new BizException("已完成实名认证，如需变更请联系客服");
+        }
+        User update = new User();
+        update.setId(userId);
+        update.setRealName(request.getRealName().trim());
+        // 证件号 AES 加密入库
+        update.setIdCardNoEnc(cryptoService.encrypt(request.getIdCardNo().trim().toUpperCase(Locale.ROOT)));
+        userMapper.updateById(update);
+        log.info("[实名认证] userId={} 已完成实名", userId);
+        return getRealName(userId);
+    }
+
+    private String maskIdCard(String idCardNo) {
+        if (!StringUtils.hasText(idCardNo) || idCardNo.length() < 8) {
+            return idCardNo == null ? "" : idCardNo;
+        }
+        return idCardNo.substring(0, 3) + "***********"
+                + idCardNo.substring(idCardNo.length() - 4);
     }
 
     @Override
@@ -387,12 +501,21 @@ public class UserServiceImpl implements UserService {
             if (!passwordEncoder.matches(request.getOldPassword(), user.getPassword())) {
                 throw BizException.of(ErrorCode.OLD_PASSWORD_ERROR);
             }
+            // ACC-04：新密码不能与原密码相同
+            if (passwordEncoder.matches(request.getNewPassword(), user.getPassword())) {
+                throw new BizException("新密码不能与原密码相同");
+            }
         }
         User update = new User();
         update.setId(userId);
         update.setPassword(passwordEncoder.encode(request.getNewPassword()));
         update.setPasswordSet(1);
+        // ACC-04：改密后令牌版本自增，旧 JWT 立即失效（强制重新登录）
+        int newVersion = (user.getTokenVersion() == null ? 0 : user.getTokenVersion()) + 1;
+        update.setTokenVersion(newVersion);
         userMapper.updateById(update);
+        redisTemplate.opsForValue().set(RedisKeys.tokenVersion(userId), String.valueOf(newVersion),
+                7, TimeUnit.DAYS);
     }
 
     @Override
@@ -484,8 +607,26 @@ public class UserServiceImpl implements UserService {
     }
 
     private LoginResponse buildLoginResponse(User user) {
-        String token = jwtUtil.createToken(user.getId(), user.getUsername(), user.getRole());
-        return new LoginResponse(token, jwtUtil.getExpireSeconds(), toVO(user, true));
+        return buildLoginResponse(user, false, false);
+    }
+
+    private LoginResponse buildLoginResponse(User user, boolean rememberMe, boolean adminOnly) {
+        int tokenVersion = user.getTokenVersion() == null ? 0 : user.getTokenVersion();
+        long expireMillis;
+        if (adminOnly) {
+            expireMillis = jwtProperties.getAdminExpireHours() * 60L * 60L * 1000L;
+        } else if (rememberMe) {
+            expireMillis = jwtProperties.getRememberExpireHours() * 60L * 60L * 1000L;
+        } else {
+            expireMillis = jwtProperties.getExpireHours() * 60L * 60L * 1000L;
+        }
+        String token = jwtUtil.createToken(user.getId(), user.getUsername(), user.getRole(),
+                UUID.randomUUID().toString().replace("-", ""), tokenVersion, expireMillis);
+        // 同步令牌版本到 Redis：网关按此值判定旧令牌是否失效（ACC-04）
+        redisTemplate.opsForValue().set(RedisKeys.tokenVersion(user.getId()), String.valueOf(tokenVersion),
+                7, TimeUnit.DAYS);
+        LoginResponse response = new LoginResponse(token, expireMillis / 1000, toVO(user, true));
+        return response;
     }
 
     private UserVO toVO(User user, boolean self) {
@@ -527,6 +668,7 @@ public class UserServiceImpl implements UserService {
             case "username" -> wrapper.eq(User::getUsername, value);
             case "email" -> wrapper.eq(User::getEmail, value);
             case "phone" -> wrapper.eq(User::getPhone, value);
+            case "nickname" -> wrapper.eq(User::getNickname, value);
             default -> throw new IllegalArgumentException("unsupported column " + column);
         }
         if (excludeId != null) {

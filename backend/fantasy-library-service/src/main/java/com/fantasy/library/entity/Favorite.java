@@ -20,6 +20,9 @@ public class Favorite {
 
     private Long songId;
 
+    /** 收藏来源场景：SEARCH / RECOMMEND / PLAYLIST / PLAYER / OTHER */
+    private String sourceScene;
+
     @TableField(fill = FieldFill.INSERT)
     private LocalDateTime createTime;
 }

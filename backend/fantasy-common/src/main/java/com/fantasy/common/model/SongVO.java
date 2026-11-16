@@ -45,4 +45,8 @@ public class SongVO implements Serializable {
     private Integer freeTrialSeconds = 30;
     /** 会员以上（0/1 之外）——为兼容旧前端保留，等价于 songLevel ∈ {1,2} */
     private Boolean vipOnly = false;
+    /** 冻结状态：0 正常 / 1 已冻结（冻结歌曲不可收藏、不可播放，检索排除） */
+    private Integer freezeStatus = 0;
+    /** 当前用户是否可完整播放（SRS PLAY-01 检索结果标记；按权益计算，未登录按免费歌可播） */
+    private Boolean playable;
 }

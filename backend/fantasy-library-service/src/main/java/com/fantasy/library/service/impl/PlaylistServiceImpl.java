@@ -51,10 +51,10 @@ public class PlaylistServiceImpl implements PlaylistService {
     private final MusicGateway musicGateway;
     private final StringRedisTemplate redisTemplate;
 
-    @Value("${fantasy.library.max-playlists:50}")
+    @Value("${fantasy.library.max-playlists:100}")
     private int maxPlaylists;
 
-    @Value("${fantasy.library.max-songs-per-playlist:500}")
+    @Value("${fantasy.library.max-songs-per-playlist:1000}")
     private int maxSongsPerPlaylist;
 
     @Override
@@ -64,10 +64,20 @@ public class PlaylistServiceImpl implements PlaylistService {
         if (count >= maxPlaylists) {
             throw BizException.of(ErrorCode.PLAYLIST_LIMIT);
         }
+        String name = request.getName().trim();
+        // PL-03：同一用户下歌单名称唯一
+        if (playlistMapper.selectCount(new LambdaQueryWrapper<Playlist>()
+                .eq(Playlist::getUserId, userId).eq(Playlist::getName, name)) > 0) {
+            throw new BizException("已存在同名歌单，请换一个名称");
+        }
         Playlist playlist = new Playlist();
         playlist.setUserId(userId);
-        playlist.setName(request.getName().trim());
+        playlist.setName(name);
         playlist.setDescription(request.getDescription());
+        playlist.setTags(joinTags(request.getTags()));
+        if (StringUtils.hasText(request.getCoverUrl())) {
+            playlist.setCoverUrl(request.getCoverUrl().trim());
+        }
         playlist.setIsPublic(request.getIsPublic() == null || request.getIsPublic());
         playlist.setSongCount(0);
         playlist.setPlayCount(0L);
@@ -111,7 +121,12 @@ public class PlaylistServiceImpl implements PlaylistService {
         Playlist update = new Playlist();
         update.setId(playlistId);
         if (StringUtils.hasText(request.getName())) {
-            update.setName(request.getName().trim());
+            String name = request.getName().trim();
+            if (!name.equals(playlist.getName()) && playlistMapper.selectCount(new LambdaQueryWrapper<Playlist>()
+                    .eq(Playlist::getUserId, userId).eq(Playlist::getName, name).ne(Playlist::getId, playlistId)) > 0) {
+                throw new BizException("已存在同名歌单，请换一个名称");
+            }
+            update.setName(name);
         }
         if (request.getDescription() != null) {
             update.setDescription(request.getDescription().trim());
@@ -121,6 +136,9 @@ public class PlaylistServiceImpl implements PlaylistService {
         }
         if (request.getCoverUrl() != null) {
             update.setCoverUrl(request.getCoverUrl().trim());
+        }
+        if (request.getTags() != null) {
+            update.setTags(joinTags(request.getTags()));
         }
         playlistMapper.updateById(update);
         return detail(userId, playlistId);
@@ -183,6 +201,32 @@ public class PlaylistServiceImpl implements PlaylistService {
         // 原子自增：并发加歌时不会把别人的 +N 覆盖掉
         playlistMapper.adjustSongCount(playlistId, toInsert.size());
         return toInsert.size();
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public int importSongs(Long userId, Long playlistId, String rawText) {
+        requirePlaylist(userId, playlistId, true);
+        if (!StringUtils.hasText(rawText)) {
+            throw BizException.of(ErrorCode.BAD_REQUEST);
+        }
+        List<Long> ids = new ArrayList<>();
+        for (String token : rawText.split("[\\s,;，；]+")) {
+            String t = token.trim();
+            if (t.isEmpty()) {
+                continue;
+            }
+            try {
+                ids.add(Long.parseLong(t));
+            } catch (NumberFormatException ignore) {
+                // 非数字 token 忽略（用户可能粘贴了多余文本）
+            }
+        }
+        ids = ids.stream().distinct().toList();
+        if (ids.isEmpty()) {
+            throw new BizException("未识别到有效的歌曲ID");
+        }
+        return addSongs(userId, playlistId, ids);
     }
 
     @Override
@@ -392,6 +436,7 @@ public class PlaylistServiceImpl implements PlaylistService {
     private PlaylistVO toVO(Playlist playlist, String coverUrl) {
         PlaylistVO vo = new PlaylistVO();
         BeanUtils.copyProperties(playlist, vo);
+        vo.setTags(splitTags(playlist.getTags()));
         if (vo.getFavoriteCount() == null) {
             vo.setFavoriteCount(0L);
         }
@@ -399,6 +444,38 @@ public class PlaylistServiceImpl implements PlaylistService {
             vo.setCoverUrl(coverUrl);
         }
         return vo;
+    }
+
+    /** 标签列表 → 逗号分隔字符串（去重、去空、最多 3 个、每个 ≤ 20 字） */
+    private String joinTags(List<String> tags) {
+        if (tags == null || tags.isEmpty()) {
+            return null;
+        }
+        List<String> cleaned = new ArrayList<>();
+        for (String t : tags) {
+            if (!StringUtils.hasText(t)) {
+                continue;
+            }
+            String v = t.trim();
+            if (v.length() > 20) {
+                v = v.substring(0, 20);
+            }
+            if (!cleaned.contains(v)) {
+                cleaned.add(v);
+            }
+            if (cleaned.size() >= 3) {
+                break;
+            }
+        }
+        return cleaned.isEmpty() ? null : String.join(",", cleaned);
+    }
+
+    private List<String> splitTags(String tags) {
+        if (!StringUtils.hasText(tags)) {
+            return List.of();
+        }
+        return java.util.Arrays.stream(tags.split(","))
+                .map(String::trim).filter(StringUtils::hasText).toList();
     }
 
     // ---------------------------------------------------------------- 收藏相关私有方法

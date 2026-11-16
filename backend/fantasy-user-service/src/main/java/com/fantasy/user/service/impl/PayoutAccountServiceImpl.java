@@ -5,8 +5,11 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.fantasy.common.exception.BizException;
 import com.fantasy.user.dto.PayoutAccountRequest;
 import com.fantasy.user.dto.PayoutAccountVO;
+import com.fantasy.user.entity.User;
 import com.fantasy.user.entity.UserThirdAccount;
+import com.fantasy.user.mapper.UserMapper;
 import com.fantasy.user.mapper.UserThirdAccountMapper;
+import com.fantasy.user.service.CryptoService;
 import com.fantasy.user.service.PayoutAccountService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -17,15 +20,17 @@ import java.util.List;
 
 /**
  * 第三方收款账户绑定：绑定 / 脱敏展示 / 解绑。
+ *
+ * <p>SRS ACC-05：收款人须已完成实名且姓名与实名一致；账号 AES 加密入库；
+ * 每个渠道只允许绑定 1 个账户（支付宝 / 微信 / 银行卡 各一）。</p>
  */
 @Service
 @RequiredArgsConstructor
 public class PayoutAccountServiceImpl implements PayoutAccountService {
 
-    /** 每个用户最多绑定的收款账户数 */
-    private static final int MAX_ACCOUNTS = 5;
-
     private final UserThirdAccountMapper accountMapper;
+    private final UserMapper userMapper;
+    private final CryptoService cryptoService;
 
     @Override
     public List<PayoutAccountVO> list(Long userId) {
@@ -41,7 +46,7 @@ public class PayoutAccountServiceImpl implements PayoutAccountService {
             vo.setChannel(account.getChannel());
             vo.setBankName(account.getBankName());
             vo.setAccountName(account.getAccountName());
-            vo.setMaskedAccountNo(mask(account.getAccountNo()));
+            vo.setMaskedAccountNo(mask(cryptoService.decrypt(account.getAccountNo())));
             vo.setIsDefault(Boolean.TRUE.equals(account.getIsDefault()));
             vo.setCreateTime(account.getCreateTime());
             vos.add(vo);
@@ -51,29 +56,43 @@ public class PayoutAccountServiceImpl implements PayoutAccountService {
 
     @Override
     public void bind(Long userId, PayoutAccountRequest request) {
-        Long count = accountMapper.selectCount(new LambdaQueryWrapper<UserThirdAccount>()
-                .eq(UserThirdAccount::getUserId, userId));
-        if (count != null && count >= MAX_ACCOUNTS) {
-            throw new BizException(400, "最多绑定 " + MAX_ACCOUNTS + " 个收款账户");
+        // ACC-05：必须已完成实名认证
+        User user = userMapper.selectById(userId);
+        if (user == null) {
+            throw BizException.of(com.fantasy.common.result.ErrorCode.USER_NOT_FOUND);
         }
+        if (!StringUtils.hasText(user.getRealName())) {
+            throw new BizException("请先完成实名认证后再绑定收款账户");
+        }
+        String accountName = request.getAccountName().trim();
+        // 收款人姓名必须与实名一致
+        if (!accountName.equals(user.getRealName().trim())) {
+            throw new BizException("收款人姓名必须与实名认证姓名一致");
+        }
+
         String channel = request.getChannel().trim().toUpperCase();
-        String accountNo = request.getAccountNo().trim();
-        Long dup = accountMapper.selectCount(new LambdaQueryWrapper<UserThirdAccount>()
+        // 每个渠道仅允许绑定 1 个账户
+        Long channelCount = accountMapper.selectCount(new LambdaQueryWrapper<UserThirdAccount>()
                 .eq(UserThirdAccount::getUserId, userId)
-                .eq(UserThirdAccount::getChannel, channel)
-                .eq(UserThirdAccount::getAccountNo, accountNo));
-        if (dup != null && dup > 0) {
-            throw new BizException(400, "该收款账户已绑定");
+                .eq(UserThirdAccount::getChannel, channel));
+        if (channelCount != null && channelCount > 0) {
+            throw new BizException("该渠道已绑定收款账户，请先解绑后再绑定");
         }
+
+        String accountNo = request.getAccountNo().trim();
+        Long total = accountMapper.selectCount(new LambdaQueryWrapper<UserThirdAccount>()
+                .eq(UserThirdAccount::getUserId, userId));
+
         UserThirdAccount account = new UserThirdAccount();
         account.setUserId(userId);
         account.setChannel(channel);
-        account.setAccountName(request.getAccountName().trim());
-        account.setAccountNo(accountNo);
+        account.setAccountName(accountName);
+        // 账号 AES 加密入库 + 摘要用于去重
+        account.setAccountNo(cryptoService.encrypt(accountNo));
+        account.setAccountNoHash(cryptoService.sha256(accountNo));
         account.setBankName(StringUtils.hasText(request.getBankName())
                 ? request.getBankName().trim() : null);
-        // 第一个绑定的账户自动设为默认打款账户
-        account.setIsDefault(count == null || count == 0);
+        account.setIsDefault(total == null || total == 0);
         accountMapper.insert(account);
     }
 
@@ -85,7 +104,6 @@ public class PayoutAccountServiceImpl implements PayoutAccountService {
         }
         accountMapper.deleteById(id);
         if (Boolean.TRUE.equals(account.getIsDefault())) {
-            // 顺延最早的账户为默认
             UserThirdAccount next = accountMapper.selectOne(new LambdaQueryWrapper<UserThirdAccount>()
                     .eq(UserThirdAccount::getUserId, userId)
                     .orderByAsc(UserThirdAccount::getId)

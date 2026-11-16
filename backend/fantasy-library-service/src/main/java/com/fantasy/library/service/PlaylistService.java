@@ -25,6 +25,13 @@ public interface PlaylistService {
 
     int addSongs(Long userId, Long playlistId, List<Long> songIds);
 
+    /**
+     * 批量导入歌曲（SRS PL-04）：接受一段文本（每行/逗号分隔的歌曲ID），去重后加入歌单。
+     *
+     * @return 实际新增数量
+     */
+    int importSongs(Long userId, Long playlistId, String rawText);
+
     void removeSong(Long userId, Long playlistId, Long songId);
 
     // ---------------------------------------------------------------- SVC-04 歌单收藏

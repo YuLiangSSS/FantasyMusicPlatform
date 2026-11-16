@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 @Slf4j
 @Service
@@ -41,6 +42,9 @@ public class MusicServiceImpl implements MusicService {
     private final SongPurchaseService purchaseService;
     private final AdService adService;
     private final com.fantasy.music.mapper.MusicLyricMapper lyricMapper;
+    private final com.fantasy.music.mapper.MusicSongMapper musicSongMapper;
+    private final com.fantasy.music.mapper.PlayRecordMapper playRecordMapper;
+    private final com.fantasy.music.client.DislikeClient dislikeClient;
     private final org.springframework.data.redis.core.StringRedisTemplate redis;
 
     // ---------------------------------------------------------------- SVC-02 标签 / 分类检索（新增）
@@ -116,6 +120,15 @@ public class MusicServiceImpl implements MusicService {
         if (play != null) {
             song.setPlayCount(play);
         }
+        // 冻结状态以库里事实为准（Redis 读模型可能未带该字段）
+        try {
+            com.fantasy.music.entity.MusicSong row = musicSongMapper.selectById(id);
+            if (row != null && row.getFreezeStatus() != null) {
+                song.setFreezeStatus(row.getFreezeStatus());
+            }
+        } catch (Exception e) {
+            log.debug("[歌曲] 读取冻结状态失败 id={}：{}", id, e.getMessage());
+        }
         return song;
     }
 
@@ -166,6 +179,12 @@ public class MusicServiceImpl implements MusicService {
 
     @Override
     public SearchResult search(String keyword, String type, int page, int size) {
+        return search(keyword, type, page, size, null, null, null, null);
+    }
+
+    @Override
+    public SearchResult search(String keyword, String type, int page, int size,
+                               String language, Integer songLevel, String sortType, Long userId) {
         SearchResult result = new SearchResult();
         String kw = keyword == null ? "" : keyword.trim();
         result.setKeyword(kw);
@@ -177,24 +196,33 @@ public class MusicServiceImpl implements MusicService {
         }
         repository.recordKeyword(kw);
         String needle = kw.toLowerCase(Locale.ROOT);
+        // SRS PLAY-01：排除当前用户「不感兴趣」的歌曲
+        java.util.Set<Long> disliked = dislikedSongIds(userId);
+        String langFilter = StringUtils.hasText(language) ? language.trim() : null;
 
         boolean wantSong = !"artist".equals(type) && !"album".equals(type);
         boolean wantArtist = !"song".equals(type) && !"album".equals(type);
         boolean wantAlbum = !"song".equals(type) && !"artist".equals(type);
 
         if (wantSong) {
+            Comparator<SongVO> cmp = "new".equalsIgnoreCase(sortType)
+                    ? Comparator.comparing((SongVO s) -> s.getReleaseDate() == null ? "" : s.getReleaseDate()).reversed()
+                    : Comparator.comparingLong((SongVO s) -> s.getPlayCount() == null ? 0 : s.getPlayCount()).reversed();
             List<SongVO> songs = repository.allSongs().stream()
-                    .filter(s -> matchSong(s, needle))
-                    .sorted(Comparator.comparingLong((SongVO s) -> s.getPlayCount() == null ? 0 : s.getPlayCount()).reversed())
+                    .filter(s -> !disliked.contains(s.getId()))
+                    .filter(s -> langFilter == null || langFilter.equalsIgnoreCase(s.getLanguage()))
+                    .filter(s -> songLevel == null || songLevel.equals(s.getSongLevel() == null ? 0 : s.getSongLevel()))
+                    .filter(s -> matchSongEnhanced(s, needle))
+                    .sorted(cmp)
                     .toList();
             if ("song".equals(type)) {
-                PageResult<SongVO> p = paginate(overlayPlayCount(songs), page, size);
+                PageResult<SongVO> p = paginate(overlayPlayCount(markPlayable(songs, userId)), page, size);
                 result.setSongs(p.getRecords());
                 result.setTotal(p.getTotal());
                 return result;
             }
             List<SongVO> limited = songs.size() > 24 ? songs.subList(0, 24) : songs;
-            result.setSongs(overlayPlayCount(limited));
+            result.setSongs(overlayPlayCount(markPlayable(limited, userId)));
             result.setTotal(songs.size());
         }
         if (wantArtist) {
@@ -224,6 +252,63 @@ public class MusicServiceImpl implements MusicService {
             result.setAlbums(albums.size() > 6 ? albums.subList(0, 6) : albums);
         }
         return result;
+    }
+
+    /** 检索增强匹配：在原字段基础上增加歌词文本匹配（SRS PLAY-01） */
+    private boolean matchSongEnhanced(SongVO s, String needle) {
+        if (matchSong(s, needle)) {
+            return true;
+        }
+        try {
+            String lyric = lyric(s.getId());
+            if (StringUtils.hasText(lyric)) {
+                return lyric.toLowerCase(Locale.ROOT).contains(needle);
+            }
+        } catch (Exception ignore) {
+            // 歌词缺失不影响其它字段匹配
+        }
+        return false;
+    }
+
+    /** 拉取当前用户「不感兴趣」歌曲ID；Feign 失败时降级为空（不影响检索） */
+    private java.util.Set<Long> dislikedSongIds(Long userId) {
+        if (userId == null) {
+            return java.util.Set.of();
+        }
+        try {
+            Result<List<Long>> resp = dislikeClient.internalIds(userId);
+            if (resp != null && resp.isOk() && resp.getData() != null) {
+                return new java.util.HashSet<>(resp.getData());
+            }
+        } catch (Exception e) {
+            log.warn("[检索] 获取不感兴趣列表失败 userId={}：{}", userId, e.getMessage());
+        }
+        return java.util.Set.of();
+    }
+
+    /** 为歌曲打上 playable 标记（SRS PLAY-01）：免费歌曲恒可播；会员/收费歌曲按用户权益判断 */
+    private List<SongVO> markPlayable(List<SongVO> songs, Long userId) {
+        if (songs.isEmpty()) {
+            return songs;
+        }
+        int vipLevel = activeVipLevel(userId);
+        for (SongVO s : songs) {
+            int level = s.getSongLevel() == null ? 0 : s.getSongLevel();
+            boolean playable;
+            if (s.getFreezeStatus() != null && s.getFreezeStatus() == 1) {
+                playable = false;
+            } else if (level == 0) {
+                playable = true;
+            } else if (level == 1) {
+                playable = vipLevel >= 1;
+            } else if (level == 2) {
+                playable = vipLevel >= 2;
+            } else {
+                playable = userId != null && purchaseService.owned(userId, s.getId());
+            }
+            s.setPlayable(playable);
+        }
+        return songs;
     }
 
     @Override
@@ -367,10 +452,12 @@ public class MusicServiceImpl implements MusicService {
     /** 试听片段固定 30 秒（SVC-03 试听片段签发） */
     private static final int PREVIEW_SECONDS = 30;
 
+    /** 每日试听次数上限（SRS PLAY-03） */
+    private static final int PREVIEW_DAILY_LIMIT = 5;
+
     @Override
     public Map<String, Object> playWithRights(Long id, Long userId) {
         SongVO song = song(id);
-        long playCount = recordPlay(id, userId);
         int level = song.getSongLevel() == null ? 0 : song.getSongLevel();
         long price = song.getPriceCoin() == null ? 0L : song.getPriceCoin();
         boolean vipOnly = level == 1 || level == 2;
@@ -393,6 +480,14 @@ public class MusicServiceImpl implements MusicService {
             owned = purchaseService.owned(userId, id);
             preview = !owned;
         }
+        // SRS PLAY-03：试听不计入播放量，只有完整播放才累加热度
+        long playCount;
+        if (preview) {
+            Long cached = repository.playCount(id);
+            playCount = cached == null ? 0 : cached;
+        } else {
+            playCount = recordPlay(id, userId);
+        }
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("songId", id);
         result.put("playCount", playCount);
@@ -404,6 +499,91 @@ public class MusicServiceImpl implements MusicService {
         result.put("preview", preview);
         int trialSeconds = song.getFreeTrialSeconds() == null ? PREVIEW_SECONDS : song.getFreeTrialSeconds();
         result.put("previewLimit", preview ? Math.max(5, Math.min(trialSeconds, 300)) : null);
+        return result;
+    }
+
+    @Override
+    public Map<String, Object> previewPlay(Long id, Long userId) {
+        SongVO song = song(id);
+        if (song.getFreezeStatus() != null && song.getFreezeStatus() == 1) {
+            throw new BizException("该歌曲已冻结，无法试听");
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("songId", id);
+        // 试听资格：会员类歌曲未拥有权益时才需要试听；免费歌曲无需试听
+        int level = song.getSongLevel() == null ? 0 : song.getSongLevel();
+        boolean needsPreview = level >= 1 && (level == 3 ? !purchaseService.owned(userId, id) : activeVipLevel(userId) < level);
+        if (!needsPreview) {
+            result.put("preview", false);
+            result.put("previewLimit", null);
+            result.put("ticket", null);
+            return result;
+        }
+        // 每日试听次数上限（SRS PLAY-03：每日 5 次）
+        String today = java.time.LocalDate.now().toString();
+        String quotaKey = RedisKeys.previewQuota(userId == null ? 0L : userId, today);
+        long used = 0;
+        try {
+            String v = redis.opsForValue().get(quotaKey);
+            used = v == null ? 0 : Long.parseLong(v);
+        } catch (Exception ignore) {
+            used = 0;
+        }
+        if (used >= PREVIEW_DAILY_LIMIT) {
+            throw new BizException("今日试听次数已用完（每日 " + PREVIEW_DAILY_LIMIT + " 次），开通会员畅听完整版");
+        }
+        try {
+            Long n = redis.opsForValue().increment(quotaKey);
+            if (n != null && n == 1L) {
+                redis.expire(quotaKey, java.time.Duration.ofDays(1));
+            }
+            used = n == null ? used + 1 : n;
+        } catch (Exception e) {
+            log.warn("[试听] 计数失败 userId={}：{}", userId, e.getMessage());
+        }
+        // 签发短时试听凭证（SRS PLAY-03：试听凭证，不计入播放量）
+        String ticket = UUID.randomUUID().toString().replace("-", "");
+        int trialSeconds = song.getFreeTrialSeconds() == null ? PREVIEW_SECONDS : song.getFreeTrialSeconds();
+        int previewLimit = Math.max(5, Math.min(trialSeconds, 300));
+        try {
+            redis.opsForValue().set(RedisKeys.previewTicket(ticket),
+                    (userId == null ? "0" : userId) + ":" + id + ":" + previewLimit,
+                    java.time.Duration.ofMinutes(10));
+        } catch (Exception e) {
+            log.warn("[试听] 凭证写入失败：{}", e.getMessage());
+        }
+        result.put("preview", true);
+        result.put("previewLimit", previewLimit);
+        result.put("ticket", ticket);
+        result.put("remaining", Math.max(0, PREVIEW_DAILY_LIMIT - used));
+        return result;
+    }
+
+    @Override
+    public Map<String, Object> reportPlayRecord(Long id, Long userId, Integer playedSeconds, Boolean isPreview) {
+        SongVO song = song(id);
+        int duration = song.getDuration() == null ? 0 : song.getDuration();
+        int played = playedSeconds == null ? 0 : Math.max(0, playedSeconds);
+        boolean preview = Boolean.TRUE.equals(isPreview);
+        boolean valid = !preview && duration > 0 && played >= duration * 0.3;
+        com.fantasy.music.entity.PlayRecord record = new com.fantasy.music.entity.PlayRecord();
+        record.setUserId(userId == null ? 0L : userId);
+        record.setSongId(id);
+        record.setSingerId(song.getArtistId());
+        record.setQuality("STANDARD");
+        record.setPlayedSeconds(played);
+        record.setIsValidPlay(valid);
+        record.setIsPreview(preview);
+        record.setSettled(false);
+        try {
+            playRecordMapper.insert(record);
+        } catch (Exception e) {
+            log.warn("[播放流水] 写入失败 userId={} songId={}：{}", userId, id, e.getMessage());
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("valid", valid);
+        result.put("playedSeconds", played);
+        result.put("duration", duration);
         return result;
     }
 

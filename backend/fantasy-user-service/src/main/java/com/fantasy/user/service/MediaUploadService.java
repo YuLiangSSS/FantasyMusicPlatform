@@ -50,6 +50,7 @@ public class MediaUploadService {
             "chat", "creator/chat",
             "moment", "creator/moment",
             "report", "creator/report",
+            "playlist", "library/playlist-cover",
             "admin-avatar", "admin/avatar",
             "admin-cover", "admin/cover",
             "admin-ad", "admin/ad");

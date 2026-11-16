@@ -4,6 +4,8 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 
+import java.util.List;
+
 @Data
 public class PlaylistCreateRequest {
 
@@ -15,4 +17,12 @@ public class PlaylistCreateRequest {
     private String description;
 
     private Boolean isPublic = true;
+
+    /** 封面（本地图片上传返回的 URL，可选；不传则取首曲封面） */
+    @Size(max = 255, message = "封面地址过长")
+    private String coverUrl;
+
+    /** 标签（最多 3 个，SRS PL-03） */
+    @Size(max = 3, message = "最多设置 3 个标签")
+    private List<String> tags;
 }

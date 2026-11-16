@@ -20,6 +20,8 @@ public class JwtUtil {
     public static final String CLAIM_USER_ID = "uid";
     public static final String CLAIM_USERNAME = "username";
     public static final String CLAIM_ROLE = "role";
+    /** 令牌版本号（改密后自增，旧 JWT 立即失效） */
+    public static final String CLAIM_TOKEN_VERSION = "tv";
 
     /** 历史示例密钥（已随仓库公开，只用于拒绝，不再作为可用默认值） */
     public static final String LEGACY_DEFAULT_SECRET = "fantasy-music-platform-secret-key-2026-please-change-me";
@@ -48,16 +50,23 @@ public class JwtUtil {
         this.prefix = properties.getPrefix();
     }
 
-    /** 签发 token，返回 jti 用于登出黑名单 */
-    public String createToken(Long userId, String username, String role, String jti) {
+    /** 签发 token，返回 jti 用于登出黑名单（tokenVersion 写入 tv 声明） */
+    public String createToken(Long userId, String username, String role, String jti, Integer tokenVersion) {
+        return createToken(userId, username, role, jti, tokenVersion, expireMillis);
+    }
+
+    /** 签发 token，可自定义有效期（毫秒）：记住登录 30 天 / 后台 8 小时 */
+    public String createToken(Long userId, String username, String role, String jti,
+                              Integer tokenVersion, long customExpireMillis) {
         Date now = new Date();
-        Date exp = new Date(now.getTime() + expireMillis);
+        Date exp = new Date(now.getTime() + customExpireMillis);
         return Jwts.builder()
                 .id(jti)
                 .subject(String.valueOf(userId))
                 .claim(CLAIM_USER_ID, userId)
                 .claim(CLAIM_USERNAME, username)
                 .claim(CLAIM_ROLE, role == null ? "USER" : role)
+                .claim(CLAIM_TOKEN_VERSION, tokenVersion == null ? 0 : tokenVersion)
                 .issuedAt(now)
                 .expiration(exp)
                 .signWith(key)
@@ -65,7 +74,7 @@ public class JwtUtil {
     }
 
     public String createToken(Long userId, String username, String role) {
-        return createToken(userId, username, role, UUID.randomUUID().toString().replace("-", ""));
+        return createToken(userId, username, role, UUID.randomUUID().toString().replace("-", ""), 0);
     }
 
     /** 解析 token，失败返回 null */
@@ -85,6 +94,8 @@ public class JwtUtil {
             user.setRole(claims.get(CLAIM_ROLE, String.class));
             user.setJti(claims.getId());
             user.setExpireAt(claims.getExpiration() == null ? 0 : claims.getExpiration().getTime());
+            Number tv = claims.get(CLAIM_TOKEN_VERSION, Number.class);
+            user.setTokenVersion(tv == null ? 0 : tv.intValue());
             return user;
         } catch (Exception e) {
             return null;
