@@ -8,6 +8,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -146,5 +147,15 @@ public class PayProperties {
         private String privateKey;
         private String notifyUrl;
         private String gateway = "https://api.mch.weixin.qq.com";
+        /**
+         * 微信侧实际扣款金额（元）。
+         *
+         * <p>星币充值走微信支付时统一按这个金额下单，订单本身仍按套餐金额记录
+         * （星币数量、退款、对账都以订单为准）。用于演示 / 验收场景：
+         * 充多少星币都只付 0.1 元。</p>
+         *
+         * <p>设为 0 或负数即关闭，恢复「按订单金额收款」。生产请务必设为 0。</p>
+         */
+        private BigDecimal payAmountYuan = new BigDecimal("0.1");
     }
 }

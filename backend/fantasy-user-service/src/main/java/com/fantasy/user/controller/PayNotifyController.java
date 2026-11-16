@@ -121,8 +121,11 @@ public class PayNotifyController {
             // 非成功状态（如用户取消）只记录，不改订单
             return wechatOk();
         }
-        BigDecimal amount = BigDecimal.valueOf(payload.path("amount").path("payer_total").asLong(
-                payload.path("amount").path("total").asLong(0)))
+        // 用订单总金额 total 校验（与下单金额同口径）；payer_total 是用户实付，
+        // 用了立减金时会比 total 小，拿它校验会把正常支付误判成金额不匹配
+        JsonNode amountNode = payload.path("amount");
+        long amountFen = amountNode.path("total").asLong(amountNode.path("payer_total").asLong(0));
+        BigDecimal amount = BigDecimal.valueOf(amountFen)
                 .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
         if (!StringUtils.hasText(outTradeNo) || !outTradeNo.startsWith("COIN")) {
             log.warn("[微信回调] 非星币充值单，忽略 outTradeNo={}", outTradeNo);

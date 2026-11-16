@@ -164,12 +164,17 @@ public class WalletServiceImpl implements WalletService {
                         "微信支付未配置（需要商户号、APIv3 密钥与商户证书），请先用支付宝或模拟充值");
             }
             String wxSubject = "幻乐星币充值 " + order.getCoins() + " 星币";
-            String codeUrl = wxpayPayService.nativePay(order.getOrderNo(), order.getAmount(), wxSubject);
+            // 微信侧统一按固定小额下单（演示模式，默认 0.1 元）；星币仍按订单套餐到账
+            BigDecimal wxPayAmount = wxpayPayService.payAmount(order.getAmount());
+            String codeUrl = wxpayPayService.nativePay(order.getOrderNo(), wxPayAmount, wxSubject);
             result.put("payMethod", METHOD_WXPAY);
             result.put("status", STATUS_PENDING);
             result.put("qrCode", codeUrl);
             result.put("qrMode", "NATIVE_WX");
             result.put("payUrl", null);
+            // 前端据此显示「实际支付金额」并提示演示模式
+            result.put("payAmount", wxPayAmount);
+            result.put("fixedPayAmount", wxpayPayService.fixedPayAmount() != null);
             return result;
         }
         if (!alipayPayService.isEnabled()) {
@@ -209,9 +214,9 @@ public class WalletServiceImpl implements WalletService {
             return false;
         }
         // 金额必须与订单一致：否则用 0.01 元的小额通知换整笔星币
-        if (amount == null || order.getAmount() == null || order.getAmount().compareTo(amount) != 0) {
-            log.warn("[星币充值回调] 金额不匹配，已拒绝 orderNo={} 订单金额={} 通知金额={}",
-                    orderNo, order.getAmount(), amount);
+        if (!amountMatches(order, amount, channel)) {
+            log.warn("[星币充值回调] 金额不匹配，已拒绝 orderNo={} 订单金额={} 通知金额={} 渠道={}",
+                    orderNo, order.getAmount(), amount, channel);
             return false;
         }
         if (STATUS_PAID.equals(order.getStatus())) {
@@ -334,6 +339,26 @@ public class WalletServiceImpl implements WalletService {
         return data;
     }
 
+    /**
+     * 支付金额校验：默认必须与订单金额一致，否则用 0.01 元的小额通知换整笔星币。
+     *
+     * <p>微信支付演示模式例外：实际只扣固定小额（默认 0.1 元），
+     * 此时允许通知金额等于该固定金额，星币仍按订单套餐发放。</p>
+     */
+    private boolean amountMatches(CoinOrder order, BigDecimal paid, String channel) {
+        if (paid == null || order.getAmount() == null) {
+            return false;
+        }
+        if (order.getAmount().compareTo(paid) == 0) {
+            return true;
+        }
+        if (METHOD_WXPAY.equals(channel)) {
+            BigDecimal fixed = wxpayPayService.fixedPayAmount();
+            return fixed != null && fixed.compareTo(paid) == 0;
+        }
+        return false;
+    }
+
     private boolean settleRechargeInternal(CoinOrder order, String tradeNo, String channel) {
         int updated = coinOrderMapper.update(null, new LambdaUpdateWrapper<CoinOrder>()
                 .eq(CoinOrder::getId, order.getId())
@@ -450,13 +475,18 @@ public class WalletServiceImpl implements WalletService {
                     + balance(userId) + "，需要 " + order.getCoins() + "）");
         }
 
+        // 微信演示模式下实收只有固定小额，退款也必须按实收金额退，否则微信会报「退款金额超过订单金额」
+        BigDecimal channelRefundAmount = METHOD_WXPAY.equals(channel)
+                ? wxpayPayService.payAmount(order.getAmount())
+                : order.getAmount();
+
         PayRefund refund = new PayRefund();
         refund.setRefundNo(REFUND_PREFIX + LocalDateTime.now().format(TIME_FMT)
                 + String.format("%04d", ThreadLocalRandom.current().nextInt(10000)));
         refund.setOrderNo(order.getOrderNo());
         refund.setUserId(userId);
         refund.setChannel(channel);
-        refund.setAmount(order.getAmount());
+        refund.setAmount(channelRefundAmount);
         refund.setCoins(order.getCoins());
         refund.setReason(StringUtils.hasText(reason) ? reason.trim() : "用户申请退款");
         refund.setStatus(PayRefund.STATUS_PENDING);
@@ -482,7 +512,7 @@ public class WalletServiceImpl implements WalletService {
                 case METHOD_ALIPAY -> alipayPayService.refund(order.getOrderNo(), refund.getRefundNo(),
                         order.getAmount(), refund.getReason());
                 case METHOD_WXPAY -> wxpayPayService.refund(order.getOrderNo(), refund.getRefundNo(),
-                        order.getAmount(), refund.getReason());
+                        channelRefundAmount, refund.getReason());
                 default -> "MOCK-" + refund.getRefundNo();
             };
         } catch (Exception e) {
@@ -506,7 +536,7 @@ public class WalletServiceImpl implements WalletService {
         update.setStatus(STATUS_REFUNDED);
         coinOrderMapper.updateById(update);
         log.info("[退款成功] userId={} orderNo={} refundNo={} channel={} amount={} coins={}",
-                userId, order.getOrderNo(), refund.getRefundNo(), channel, order.getAmount(), order.getCoins());
+                userId, order.getOrderNo(), refund.getRefundNo(), channel, refund.getAmount(), order.getCoins());
         return refundCard(refund);
     }
 
