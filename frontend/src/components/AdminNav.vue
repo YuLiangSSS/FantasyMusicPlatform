@@ -31,6 +31,10 @@ const route = useRoute()
       <AppIcon name="gem" :size="14" />
       广告管理
     </router-link>
+    <router-link to="/admin/notices" class="admin-link" :class="{ active: route.name === 'admin-notices' }">
+      <AppIcon name="bell" :size="14" />
+      公告管理
+    </router-link>
     <router-link to="/admin/withdrawals" class="admin-link" :class="{ active: route.name === 'admin-withdrawals' }">
       <AppIcon name="gem" :size="14" />
       提现审核

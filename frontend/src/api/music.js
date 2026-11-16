@@ -35,6 +35,8 @@ export const musicApi = {
   replyTip: (id, content) => http.post(`/music/tips/${id}/reply`, { content }),
   /** 看广告免费听（SRS VIP-05） */
   nextAd: () => http.get('/music/ads/next'),
+  /** 首页展示用：当前可投放的广告列表（公开，未登录也可查看） */
+  adList: () => http.get('/music/ads/list'),
   unlockByAd: (data) => http.post('/music/ads/unlock', data),
   adUnlockInfo: (songId) => http.get('/music/ads/unlocked', { params: { songId } }),
   /** 用户主页：音乐人资料 + 已发布作品 + 歌手动态 */

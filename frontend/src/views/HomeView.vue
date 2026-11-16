@@ -3,16 +3,18 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { musicApi } from '@/api/music'
 import { libraryApi } from '@/api/library'
+import { notificationApi } from '@/api/notification'
 import { usePlayerStore } from '@/stores/player'
 import { useLibraryStore } from '@/stores/library'
 import { usePreviewStore } from '@/stores/preview'
 import { useUserStore } from '@/stores/user'
 import { useToastStore } from '@/stores/toast'
-import { formatCount, greeting, initialOf } from '@/utils/format'
+import { formatCount, greeting, initialOf, relativeTime } from '@/utils/format'
 import StarField from '@/components/StarField.vue'
 import SongRow from '@/components/SongRow.vue'
 import SongCard from '@/components/SongCard.vue'
 import AppIcon from '@/components/AppIcon.vue'
+import BaseModal from '@/components/BaseModal.vue'
 
 const router = useRouter()
 const player = usePlayerStore()
@@ -36,6 +38,20 @@ const totalSongs = ref(0)
 const artistTotal = ref(0)
 const activeBanner = ref(0)
 const hotRef = ref(null)
+
+/** 首页广告与公告（公开，登录/未登录都可见） */
+const homeAds = ref([])
+const homeNotices = ref([])
+const noticesOpen = ref(false)
+const activeNotice = ref(null)
+
+const noticeTypeText = {
+  system: '公告',
+  activity: '活动',
+  audit: '审核',
+  vip: '会员',
+  interact: '互动'
+}
 
 const guess = ref({ songs: [], source: 'HOT', genres: [], page: 1, total: 0, hasMore: false, cached: false })
 const guessLoading = ref(false)
@@ -216,8 +232,36 @@ async function load() {
 
 let bannerTimer = null
 
+/** 加载首页广告与公告（公开接口，失败静默，不阻塞首页） */
+async function loadPromos() {
+  const [ads, notices] = await Promise.all([
+    musicApi.adList().catch(() => []),
+    notificationApi.activeNotices().catch(() => [])
+  ])
+  homeAds.value = Array.isArray(ads) ? ads.slice(0, 6) : []
+  homeNotices.value = Array.isArray(notices) ? notices.slice(0, 5) : []
+}
+
+function openNotice(notice) {
+  activeNotice.value = notice
+  noticesOpen.value = true
+}
+
+function closeNotice() {
+  noticesOpen.value = false
+}
+
+function openAd(ad, event) {
+  if (!ad?.linkUrl) {
+    event?.preventDefault()
+    return
+  }
+  // 有跳转地址时放行 <a> 默认行为打开新窗口；这里只兜底阻止冒泡
+}
+
 onMounted(async () => {
   await load()
+  loadPromos()
   if (userStore.isLoggedIn) loadGuess()
   await nextTick()
   bannerTimer = setInterval(() => {
@@ -311,6 +355,50 @@ onBeforeUnmount(() => {
         </div>
       </div>
     </section>
+
+    <!-- 平台公告 + 广告位（公开展示） -->
+    <div v-if="homeNotices.length || homeAds.length" class="container promo-wrap">
+      <section v-if="homeNotices.length" class="notice-bar glass" aria-label="平台公告">
+        <span class="notice-bar-label">
+          <AppIcon name="bell" :size="15" />
+          平台公告
+        </span>
+        <button class="notice-bar-main" type="button" @click="openNotice(homeNotices[0])">
+          <span class="notice-type">{{ noticeTypeText[homeNotices[0].noticeType] || '公告' }}</span>
+          <span class="notice-title">{{ homeNotices[0].title }}</span>
+          <span class="notice-content">{{ homeNotices[0].content }}</span>
+        </button>
+        <button
+          v-if="homeNotices.length > 1"
+          class="notice-bar-more"
+          type="button"
+          @click="openNotice(homeNotices[0]); noticesOpen = true"
+        >
+          查看全部 {{ homeNotices.length }} 条
+          <AppIcon name="chevron-right" :size="14" />
+        </button>
+      </section>
+
+      <section v-if="homeAds.length" class="ad-strip" aria-label="推广广告">
+        <a
+          v-for="ad in homeAds"
+          :key="ad.id"
+          class="ad-card"
+          :href="ad.linkUrl || undefined"
+          :target="ad.linkUrl ? '_blank' : undefined"
+          :rel="ad.linkUrl ? 'noopener noreferrer' : undefined"
+          @click="openAd(ad, $event)"
+        >
+          <img v-if="ad.coverUrl" :src="ad.coverUrl" :alt="ad.title" />
+          <span v-else class="ad-cover-fallback">{{ ad.title }}</span>
+          <span class="ad-overlay">
+            <span class="ad-tag">广告</span>
+            <strong class="ad-title">{{ ad.title }}</strong>
+            <span v-if="ad.advertiser" class="ad-advertiser">{{ ad.advertiser }}</span>
+          </span>
+        </a>
+      </section>
+    </div>
 
     <div class="container">
       <section ref="hotRef" class="section fade-up">
@@ -530,12 +618,267 @@ onBeforeUnmount(() => {
         <p class="faint">音乐是宇宙留给人间的回声 · 课程实践项目</p>
       </footer>
     </div>
+
+    <BaseModal
+      :model-value="noticesOpen"
+      title="平台公告"
+      :subtitle="homeNotices.length ? `共 ${homeNotices.length} 条生效中的公告` : ''"
+      width="520px"
+      @update:model-value="noticesOpen = $event"
+    >
+      <div class="notice-modal-list">
+        <article
+          v-for="notice in homeNotices"
+          :key="notice.id"
+          class="notice-modal-item"
+          :class="{ active: activeNotice && activeNotice.id === notice.id }"
+          @click="activeNotice = notice"
+        >
+          <div class="notice-modal-head">
+            <span class="notice-type">{{ noticeTypeText[notice.noticeType] || '公告' }}</span>
+            <strong>{{ notice.title }}</strong>
+          </div>
+          <p class="notice-modal-content">{{ notice.content }}</p>
+          <span v-if="notice.publishTime" class="notice-modal-time">{{ relativeTime(notice.publishTime) }}</span>
+        </article>
+      </div>
+    </BaseModal>
   </div>
 </template>
 
 <style scoped>
 .home {
   padding-top: 0;
+}
+
+/* ------------------------------------------------------------ 公告 / 广告（首页公开区） */
+.promo-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: -46px;
+  margin-bottom: 30px;
+  position: relative;
+  z-index: 3;
+}
+
+.notice-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.notice-bar-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--cyan);
+}
+
+.notice-bar-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  color: var(--text-dim);
+  font-size: 13px;
+  overflow: hidden;
+}
+
+.notice-bar-main:hover .notice-title {
+  color: var(--text);
+}
+
+.notice-type {
+  flex-shrink: 0;
+  padding: 1px 8px;
+  border-radius: 99px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--violet);
+  background: rgba(167, 139, 250, 0.12);
+  border: 1px solid rgba(167, 139, 250, 0.3);
+}
+
+.notice-title {
+  flex-shrink: 0;
+  max-width: 40%;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.notice-content {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-faint);
+}
+
+.notice-bar-more {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 12px;
+  color: var(--cyan);
+}
+
+.ad-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 14px;
+}
+
+.ad-card {
+  position: relative;
+  display: block;
+  aspect-ratio: 16 / 7;
+  border-radius: var(--radius);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.03);
+  transition: transform 0.25s var(--ease), border-color 0.25s var(--ease);
+}
+
+.ad-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(125, 211, 252, 0.4);
+}
+
+.ad-card img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.ad-cover-fallback {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 12px;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-dim);
+}
+
+.ad-overlay {
+  position: absolute;
+  inset: auto 0 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 24px 12px 10px;
+  background: linear-gradient(to top, rgba(5, 6, 13, 0.9), transparent);
+}
+
+.ad-tag {
+  align-self: flex-start;
+  padding: 1px 7px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  color: #cbd5e1;
+  background: rgba(0, 0, 0, 0.5);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.ad-title {
+  font-size: 13.5px;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ad-advertiser {
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.65);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.notice-modal-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+.notice-modal-item {
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.03);
+  cursor: pointer;
+  transition: border-color 0.2s var(--ease);
+}
+
+.notice-modal-item.active,
+.notice-modal-item:hover {
+  border-color: rgba(125, 211, 252, 0.4);
+}
+
+.notice-modal-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.notice-modal-content {
+  margin: 8px 0 0;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--text-dim);
+  white-space: pre-wrap;
+}
+
+.notice-modal-time {
+  display: inline-block;
+  margin-top: 8px;
+  font-size: 11.5px;
+  color: var(--text-faint);
+}
+
+@media (max-width: 760px) {
+  .promo-wrap {
+    margin-top: -20px;
+    gap: 12px;
+  }
+
+  .notice-bar {
+    flex-wrap: wrap;
+  }
+
+  .notice-title {
+    max-width: 100%;
+  }
+
+  .notice-content {
+    display: none;
+  }
+
+  .ad-strip {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 10px;
+  }
 }
 
 /* ------------------------------------------------------------ Hero */
