@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { socialApi } from '@/api/social'
+import { musicApi } from '@/api/music'
 import { userApi } from '@/api/user'
 import { useToastStore } from '@/stores/toast'
 import AppIcon from '@/components/AppIcon.vue'
@@ -17,6 +18,9 @@ const tab = ref('friends')
 const summary = ref({ following: 0, followers: 0, friends: 0, unread: 0 })
 const lists = ref({ friends: [], following: [], followers: [], sessions: [] })
 const followingSet = ref(new Set())
+/** 关注的歌手：走曲库的 cre_singer_follow，和用户关注不是一套表 */
+const artists = ref([])
+const busyArtistId = ref(null)
 
 /* ---- 聊天 ---- */
 const chatPeer = ref(null)
@@ -42,15 +46,54 @@ const tabs = [
   { key: 'sessions', label: '私信' }
 ]
 
+/**
+ * 顶部四个数字，点一下切到对应 tab。
+ *
+ * <p>「关注」= 关注的人 + 关注的歌手：歌手关注落在曲库的 cre_singer_follow，
+ * 不并进来就会出现「关注了歌手却显示 0 关注」。好友仍是互相关注（双向）。</p>
+ */
+const stats = computed(() => [
+  { key: 'friends', label: '好友', value: Number(summary.value.friends || 0), tab: 'friends' },
+  {
+    key: 'following',
+    label: '关注',
+    value: Number(summary.value.following || 0) + artists.value.length,
+    tab: 'following'
+  },
+  { key: 'followers', label: '粉丝', value: Number(summary.value.followers || 0), tab: 'followers' },
+  { key: 'unread', label: '未读私信', value: Number(summary.value.unread || 0), tab: 'sessions' }
+])
+
+/** 关注 tab 下列表和歌手都没有内容才算空 */
+const listEmpty = computed(
+  () => !currentList.value.length && !(tab.value === 'following' && artists.value.length)
+)
+
+const emptyText = computed(() => {
+  if (tab.value === 'friends') return '还没有好友，互相关注后就会出现在这里'
+  if (tab.value === 'following') return '还没有关注任何人或歌手'
+  if (tab.value === 'sessions') return '还没有私信，点好友右侧的「私信」开始聊天'
+  return '还没有粉丝'
+})
+
+/** 点顶部数字：直接切到对应列表 */
+function switchTab(key) {
+  if (tabs.some((item) => item.key === key)) {
+    tab.value = key
+  }
+}
+
 async function loadAll() {
   loading.value = true
   try {
-    const [sum, friends, following, followers, sessions] = await Promise.all([
+    const [sum, friends, following, followers, sessions, followedArtists] = await Promise.all([
       socialApi.summary(),
       socialApi.friends(),
       socialApi.following(),
       socialApi.followers(),
-      socialApi.sessions()
+      socialApi.sessions(),
+      // 歌手关注在曲库服务，单独兜底：挂了不影响用户关注 / 好友 / 私信
+      musicApi.followingArtists().catch(() => [])
     ])
     summary.value = sum || summary.value
     lists.value = {
@@ -59,6 +102,7 @@ async function loadAll() {
       followers: Array.isArray(followers) ? followers : [],
       sessions: Array.isArray(sessions) ? sessions : []
     }
+    artists.value = Array.isArray(followedArtists) ? followedArtists : []
     followingSet.value = new Set(lists.value.following.map((item) => item.userId))
   } catch (e) {
     toast.error(e.message || '好友数据加载失败')
@@ -107,6 +151,26 @@ async function toggleFollow(item) {
   } catch (e) {
     toast.error(e.message || '操作失败')
   }
+}
+
+/** 在「关注」列表里直接取消关注歌手 */
+async function unfollowArtist(item) {
+  if (busyArtistId.value) return
+  busyArtistId.value = item.id
+  try {
+    await musicApi.unfollowArtist(item.id)
+    artists.value = artists.value.filter((a) => a.id !== item.id)
+    toast.success(`已取消关注 ${item.name}`)
+  } catch (e) {
+    toast.error(e.message || '取消关注失败，请重试')
+  } finally {
+    busyArtistId.value = null
+  }
+}
+
+/** 点歌手进歌手主页 */
+function openArtist(item) {
+  router.push(`/artist/${item.id}`)
 }
 
 /** 搜人：按用户 ID（8 位数字）或用户名 / 昵称搜索 */
@@ -278,10 +342,18 @@ onMounted(async () => {
       </p>
 
       <div class="social-stats glass">
-        <span><strong>{{ summary.friends }}</strong> 好友</span>
-        <span><strong>{{ summary.following }}</strong> 关注</span>
-        <span><strong>{{ summary.followers }}</strong> 粉丝</span>
-        <span><strong>{{ summary.unread }}</strong> 未读私信</span>
+        <button
+          v-for="item in stats"
+          :key="item.key"
+          type="button"
+          class="social-stat"
+          :class="{ active: tab === item.tab }"
+          :title="`查看${item.label}`"
+          @click="switchTab(item.tab)"
+        >
+          <strong>{{ item.value }}</strong>
+          {{ item.label }}
+        </button>
       </div>
 
       <!-- 搜索结果：有关键字时用结果代替下面的标签页列表 -->
@@ -331,56 +403,93 @@ onMounted(async () => {
         </div>
 
         <p v-if="loading" class="social-empty">加载中…</p>
-        <p v-else-if="!currentList.length" class="social-empty">
-          {{ tab === 'friends' ? '还没有好友，互相关注后就会出现在这里'
-            : tab === 'following' ? '还没有关注任何人'
-            : tab === 'sessions' ? '还没有私信，点好友右侧的「私信」开始聊天'
-            : '还没有粉丝' }}
-        </p>
-        <!-- 私信会话（SVC-08 会话表）：最后一条 + 未读 + 置顶/免打扰 -->
-        <ul v-else-if="tab === 'sessions'" class="social-list glass">
-          <li v-for="item in currentList" :key="'s-' + item.userId" class="social-row session-row">
-            <span class="social-avatar" @click="openChat(item)">
-              <img v-if="item.avatar" :src="item.avatar" :alt="item.nickname" />
-              <AppIcon v-else name="user" :size="16" />
-            </span>
-            <div class="social-main session-main" @click="openChat(item)">
-              <strong>
-                {{ item.nickname }}
-                <span v-if="item.pinned" class="session-badge">置顶</span>
-                <span v-if="item.muted" class="session-badge muted">免打扰</span>
-              </strong>
-              <span class="social-meta">
-                <em>{{ item.lastFromMe ? '我：' : '' }}{{ item.lastContent || '还没有消息' }}</em>
+        <template v-else>
+          <!-- 关注的歌手（cre_singer_follow）：单独分组，和下面的用户关注区分开 -->
+          <section v-if="tab === 'following' && artists.length" class="social-group">
+            <p class="social-group-title">
+              歌手
+              <em>{{ artists.length }}</em>
+            </p>
+            <ul class="social-list glass">
+              <li v-for="item in artists" :key="'artist-' + item.id" class="social-row">
+                <span class="social-avatar">
+                  <img v-if="item.avatarUrl" :src="item.avatarUrl" :alt="item.name" />
+                  <AppIcon v-else name="music" :size="16" />
+                </span>
+                <div class="social-main social-main-click" @click="openArtist(item)">
+                  <strong>
+                    {{ item.name }}
+                    <span v-if="item.genre" class="social-tag artist">{{ item.genre }}</span>
+                  </strong>
+                  <span class="social-meta">
+                    <em>{{ item.followerCount || 0 }} 粉丝</em>
+                    <em v-if="item.region">{{ item.region }}</em>
+                  </span>
+                </div>
+                <button
+                  class="social-btn"
+                  :disabled="busyArtistId === item.id"
+                  title="点击取消关注"
+                  @click="unfollowArtist(item)"
+                >
+                  {{ busyArtistId === item.id ? '处理中…' : '已关注' }}
+                </button>
+              </li>
+            </ul>
+          </section>
+
+          <p v-if="listEmpty" class="social-empty">{{ emptyText }}</p>
+          <!-- 私信会话（SVC-08 会话表）：最后一条 + 未读 + 置顶/免打扰 -->
+          <ul v-else-if="tab === 'sessions'" class="social-list glass">
+            <li v-for="item in currentList" :key="'s-' + item.userId" class="social-row session-row">
+              <span class="social-avatar" @click="openChat(item)">
+                <img v-if="item.avatar" :src="item.avatar" :alt="item.nickname" />
+                <AppIcon v-else name="user" :size="16" />
               </span>
-              <em class="session-time">{{ (item.lastTime || '').slice(5, 16) }}</em>
-            </div>
-            <span v-if="item.unread" class="session-unread">{{ item.unread > 99 ? '99+' : item.unread }}</span>
-            <button class="social-btn" @click.stop="togglePin(item)">{{ item.pinned ? '取消置顶' : '置顶' }}</button>
-            <button class="social-btn" @click.stop="toggleMute(item)">{{ item.muted ? '取消免打扰' : '免打扰' }}</button>
-            <button class="social-btn primary" @click.stop="openChat(item)">私信</button>
-          </li>
-        </ul>
-        <ul v-else class="social-list glass">
-          <li v-for="item in currentList" :key="item.userId" class="social-row">
-            <span class="social-avatar">
-              <img v-if="item.avatar" :src="item.avatar" :alt="item.nickname" />
-              <AppIcon v-else name="user" :size="16" />
-            </span>
-            <div class="social-main">
-              <strong>{{ item.nickname }}</strong>
-              <span class="social-meta">
-                <em>@{{ item.username }}</em>
-                <em class="social-no">ID {{ item.userNo || '—' }}</em>
-              </span>
-            </div>
-            <span v-if="item.friend" class="social-tag">好友</span>
-            <button class="social-btn" @click="toggleFollow(item)">
-              {{ followingSet.has(item.userId) ? '取消关注' : '关注' }}
-            </button>
-            <button class="social-btn primary" @click="openChat(item)">私信</button>
-          </li>
-        </ul>
+              <div class="social-main session-main" @click="openChat(item)">
+                <strong>
+                  {{ item.nickname }}
+                  <span v-if="item.pinned" class="session-badge">置顶</span>
+                  <span v-if="item.muted" class="session-badge muted">免打扰</span>
+                </strong>
+                <span class="social-meta">
+                  <em>{{ item.lastFromMe ? '我：' : '' }}{{ item.lastContent || '还没有消息' }}</em>
+                </span>
+                <em class="session-time">{{ (item.lastTime || '').slice(5, 16) }}</em>
+              </div>
+              <span v-if="item.unread" class="session-unread">{{ item.unread > 99 ? '99+' : item.unread }}</span>
+              <button class="social-btn" @click.stop="togglePin(item)">{{ item.pinned ? '取消置顶' : '置顶' }}</button>
+              <button class="social-btn" @click.stop="toggleMute(item)">{{ item.muted ? '取消免打扰' : '免打扰' }}</button>
+              <button class="social-btn primary" @click.stop="openChat(item)">私信</button>
+            </li>
+          </ul>
+          <template v-else>
+            <p v-if="tab === 'following' && artists.length" class="social-group-title">
+              用户
+              <em>{{ currentList.length }}</em>
+            </p>
+            <ul class="social-list glass">
+              <li v-for="item in currentList" :key="item.userId" class="social-row">
+                <span class="social-avatar">
+                  <img v-if="item.avatar" :src="item.avatar" :alt="item.nickname" />
+                  <AppIcon v-else name="user" :size="16" />
+                </span>
+                <div class="social-main">
+                  <strong>{{ item.nickname }}</strong>
+                  <span class="social-meta">
+                    <em>@{{ item.username }}</em>
+                    <em class="social-no">ID {{ item.userNo || '—' }}</em>
+                  </span>
+                </div>
+                <span v-if="item.friend" class="social-tag">好友</span>
+                <button class="social-btn" @click="toggleFollow(item)">
+                  {{ followingSet.has(item.userId) ? '取消关注' : '关注' }}
+                </button>
+                <button class="social-btn primary" @click="openChat(item)">私信</button>
+              </li>
+            </ul>
+          </template>
+        </template>
       </template>
     </div>
 
@@ -470,8 +579,29 @@ onMounted(async () => {
 .social-myid span { opacity: 0.75; margin-left: 8px; }
 .social-result-head { display: flex; align-items: baseline; gap: 10px; font-size: 13px; margin-bottom: 8px; }
 .social-result-head em { font-style: normal; opacity: 0.6; }
-.social-stats { display: flex; gap: 24px; padding: 14px 18px; font-size: 13px; margin-bottom: 14px; }
+.social-stats { display: flex; gap: 6px; flex-wrap: wrap; padding: 12px 12px; font-size: 13px; margin-bottom: 14px; }
 .social-stats strong { color: #f0c878; font-size: 18px; margin-right: 4px; }
+/* 四个数字都是按钮：点一下切到对应列表 */
+.social-stat {
+  display: inline-flex; align-items: baseline; gap: 2px;
+  padding: 5px 12px; border-radius: 10px;
+  border: 1px solid transparent; background: transparent;
+  color: inherit; font: inherit; font-size: 13px; cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+.social-stat:hover { border-color: rgba(240, 200, 120, 0.45); background: rgba(240, 200, 120, 0.08); }
+.social-stat.active { border-color: rgba(240, 200, 120, 0.75); background: rgba(240, 200, 120, 0.12); }
+/* 关注列表里的歌手分组 */
+.social-group { margin-bottom: 14px; }
+.social-group-title {
+  display: flex; align-items: baseline; gap: 8px;
+  margin: 0 0 6px; padding: 0 4px;
+  font-size: 12.5px; letter-spacing: 0.04em; opacity: 0.75;
+}
+.social-group-title em { font-style: normal; opacity: 0.7; }
+.social-main-click { cursor: pointer; }
+.social-main-click:hover strong { color: #f0c878; }
+.social-tag.artist { color: #8fd6ff; border-color: rgba(143, 214, 255, 0.5); margin-left: 6px; }
 .social-tabs { display: flex; gap: 8px; margin-bottom: 12px; }
 .social-tab {
   padding: 6px 16px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.16);
@@ -524,4 +654,10 @@ onMounted(async () => {
 .chat-report:hover { opacity: 0.9; }
 .chat-image-btn { display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; border-radius: 10px; cursor: pointer; }
 .chat-image-input { display: none; }
+
+/* 窄屏：四个数字排成 2x2，避免出现「3 个一行 + 1 个掉下来」的别扭换行 */
+@media (max-width: 480px) {
+  .social-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+  .social-stat { justify-content: flex-start; justify-self: start; }
+}
 </style>
