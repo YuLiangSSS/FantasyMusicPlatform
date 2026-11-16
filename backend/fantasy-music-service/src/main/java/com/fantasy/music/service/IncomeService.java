@@ -82,8 +82,8 @@ public class IncomeService {
 
     /** 会员费收入折算：1 元 = 100 星币（与钱包充值口径一致） */
     private static final long COINS_PER_YUAN = 100;
-    /** 每条广告观看折算的广告收入（星币） */
-    private static final long AD_COIN_PER_VIEW = 1;
+    /** 每条广告有效播放折算的广告收入：0.1 元 = 10 星币 */
+    private static final long AD_COIN_PER_VIEW = 10;
 
     private static final DateTimeFormatter MONTH_FMT = DateTimeFormatter.ofPattern("yyyy-MM");
     private static final DateTimeFormatter BATCH_FMT = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");

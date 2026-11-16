@@ -26,11 +26,11 @@ public interface ShareStatMapper {
             """)
     BigDecimal memberRevenueYuan(@Param("month") String month);
 
-    /** 当月广告观看次数（每条观看按 1 星币广告收入计） */
+    /** 当月广告有效播放次数（满 15 秒，每条按 0.1 元 = 10 星币广告收入计） */
     @Select("""
             SELECT COUNT(*)
-            FROM t_ad_view_record
-            WHERE DATE_FORMAT(create_time, '%Y-%m') = #{month}
+            FROM t_ad_play_record
+            WHERE counted = 1 AND DATE_FORMAT(create_time, '%Y-%m') = #{month}
             """)
     long adViewCount(@Param("month") String month);
 

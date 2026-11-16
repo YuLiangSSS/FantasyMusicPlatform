@@ -224,7 +224,8 @@ public class DashboardService {
         BigDecimal recharge = nz(dashboardMapper.revenueRecharge(fromDateTime));
         BigDecimal tip = coinsToYuan(dashboardMapper.revenueTipCoins(fromDateTime));
         BigDecimal purchase = coinsToYuan(dashboardMapper.revenuePurchaseCoins(fromDateTime));
-        BigDecimal ad = coinsToYuan(dashboardMapper.revenueAdViews(fromDateTime));
+        BigDecimal ad = BigDecimal.valueOf(dashboardMapper.revenueAdPlays(fromDateTime))
+                .multiply(BigDecimal.valueOf(0.1)).setScale(2, java.math.RoundingMode.HALF_UP);
         BigDecimal total = vip.add(recharge).add(tip).add(purchase).add(ad);
         // 平台净收入：会员/充值全额归平台；打赏、广告平台分成 50%；购曲平台分成 30%
         BigDecimal netVip = vip;
@@ -239,7 +240,7 @@ public class DashboardService {
         items.add(revenueItem("recharge", "星币充值", recharge, netRecharge, total, netTotal, "充值订单实付金额（100% 归平台）"));
         items.add(revenueItem("tip", "打赏收入", tip, netTip, total, netTotal, "打赏流水折算，平台分成 50%"));
         items.add(revenueItem("purchase", "单曲购买", purchase, netPurchase, total, netTotal, "收费单曲成交折算，平台分成 30%"));
-        items.add(revenueItem("ad", "广告收入", ad, netAd, total, netTotal, "广告观看折算，平台分成 50%"));
+        items.add(revenueItem("ad", "广告收入", ad, netAd, total, netTotal, "广告有效播放（满15秒）× 0.1 元，平台分成 50%"));
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("range", key);

@@ -65,9 +65,9 @@ public interface DashboardMapper extends BaseMapper<StatDaily> {
     @Select("SELECT COALESCE(SUM(price_coin), 0) FROM t_song_purchase WHERE create_time >= #{from}")
     long revenuePurchaseCoins(@Param("from") String from);
 
-    /** 区间内广告观看次数（每条按 1 星币广告收入折算） */
-    @Select("SELECT COUNT(*) FROM t_ad_view_record WHERE create_time >= #{from}")
-    long revenueAdViews(@Param("from") String from);
+    /** 区间内广告有效播放次数（满 15 秒，每条有效播放按 0.1 元广告收入计） */
+    @Select("SELECT COUNT(*) FROM t_ad_play_record WHERE counted = 1 AND create_time >= #{from}")
+    long revenueAdPlays(@Param("from") String from);
 
     // ---------------------------------------------------------------- 播放质量（有效播放 / 完播率）
 

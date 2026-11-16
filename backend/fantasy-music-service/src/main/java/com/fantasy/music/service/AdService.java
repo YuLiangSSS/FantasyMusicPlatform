@@ -222,6 +222,8 @@ public class AdService {
             row.put("completionRate", attempts == 0 ? 0 : Math.round(plays * 1000.0 / attempts) / 10.0);
             row.put("clicks", clicks);
             row.put("ctr", attempts == 0 ? 0 : Math.round(clicks * 1000.0 / attempts) / 10.0);
+            // 一次有效播放 = 0.1 元广告收入
+            row.put("revenueYuan", Math.round(plays * 10.0) / 100.0);
             rows.add(row);
             totalPlays += plays;
             totalAttempts += attempts;
@@ -237,6 +239,7 @@ public class AdService {
         result.put("completionRate", totalAttempts == 0 ? 0
                 : Math.round(totalPlays * 1000.0 / totalAttempts) / 10.0);
         result.put("totalClicks", totalClicks);
+        result.put("totalRevenueYuan", Math.round(totalPlays * 10.0) / 100.0);
         result.put("ctr", totalAttempts == 0 ? 0
                 : Math.round(totalClicks * 1000.0 / totalAttempts) / 10.0);
         return result;

@@ -84,6 +84,11 @@ onMounted(load)
           <strong>{{ data.ctr || 0 }}%</strong>
           <span class="faint">点击 / 播放尝试</span>
         </div>
+        <div class="stat-card glass">
+          <em>累计广告收入</em>
+          <strong>¥{{ Number(data.totalRevenueYuan || 0).toFixed(2) }}</strong>
+          <span class="faint">有效播放 × 0.1 元</span>
+        </div>
       </section>
 
       <section class="panel glass">
@@ -106,6 +111,7 @@ onMounted(load)
                 <th class="num">完播率</th>
                 <th class="num">点击</th>
                 <th class="num">CTR</th>
+                <th class="num">收入(元)</th>
                 <th class="sm-hide">视频</th>
               </tr>
             </thead>
@@ -131,6 +137,7 @@ onMounted(load)
                 <td class="num">{{ row.completionRate }}%</td>
                 <td class="num">{{ row.clicks || 0 }}</td>
                 <td class="num">{{ row.ctr || 0 }}%</td>
+                <td class="num">{{ Number(row.revenueYuan || 0).toFixed(2) }}</td>
                 <td class="sm-hide">
                   <a v-if="row.videoUrl" :href="row.videoUrl" target="_blank" rel="noopener" class="video-link">查看</a>
                   <span v-else class="faint">仅图片</span>
