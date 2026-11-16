@@ -214,6 +214,7 @@ bash /root/apply-migrations.sh /opt/fantasy/migrations             # 执行 + �
 | `20261129-srs-2-11-report-verify-merge.sql` | SRS ADM-06 举报处理：`t_report` 状态扩展 `VERIFYING`（核实中）/ `MERGED`（已合并），新增 `merge_into_id` 记录并入的主工单。ALTER 不幂等，请用 `scripts\apply-migrations.ps1` 执行 | SRS ADM-06 举报处理（核实 / 合并） |
 | `20261130-reward-account.sql` | SRS 2.12 / SET-02 收益独立记账：新增签到收益账户 `t_reward_account`（余额 / 累计获得）与流水 `t_reward_tx`（签到入账 / 提现扣减）；`t_coin_order` 增加 `account_type`（WALLET 星币钱包 / REWARD 签到收益）。ALTER 不幂等，请用 `scripts\apply-migrations.ps1` 执行 | 签到收益与提现和星币钱包分离 |
 | `20261130-singer-follow.sql` | 音乐人主页关注：新增 `cre_singer_follow`（`user_id` + `singer_id` 唯一键，关注关系幂等），粉丝数累计在 `cre_singer_info.follower_count`。纯新增表，可重复执行（服务启动时也会自动建） | 音乐人主页关注歌手 |
+| `20261206-singer-follow-unify.sql` | 关注歌手与关注账号统一：为历史 `cre_singer_follow` 中绑定平台账号的歌手补一条 `t_user_follow`，同一个人不再在两套表里各存一份。`INSERT IGNORE` + 唯一键，可重复执行 | 关注列表不再出现同名两行 |
 | `20261201-tip-gift-message.sql` | SRS SET-01 送礼播报：`t_tip` 增加 `from_user_name`（送礼人昵称快照）、`reply_content` / `reply_by` / `reply_by_name` / `reply_time`（歌手或送礼人的感谢回复），并加 `idx_time` 支持全站播报查询。ALTER 不幂等，请用 `scripts\apply-migrations.ps1` 执行 | 送礼播报与感谢回复 |
 | `20261202-ad-video-stats.sql` | SRS ADM-05 广告视频与播放统计：`t_ad_material` 增加 `video_url`（后台本地上传广告视频）；新增 `t_ad_play_record`（每次播放记尝试，`counted=1` 表示满 15 秒的有效播放），用于广告数据面板与每周均衡投放。ALTER 不幂等，请用 `scripts\apply-migrations.ps1` 执行 | 广告视频、有效播放统计与每周均衡 |
 | `20261203-report-evidence.sql` | SRS SOC-05 举报举证：`t_report` 增加 `evidence_urls`（最多 3 张截图，逗号分隔）。ALTER 不幂等，请用 `scripts\apply-migrations.ps1` 执行 | 举报举证材料 |
