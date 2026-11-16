@@ -118,8 +118,18 @@ function cancelExit() {
   startTimer()
 }
 
-async function submit() {
-  if (!ad.value || !props.songId) return
+/** 点击广告详情：先上报点击（CTR），再打开跳转地址 */
+async function openAdLink() {
+  if (!ad.value?.linkUrl) return
+  try {
+    await musicApi.clickAd({ adId: ad.value.id, songId: props.songId ? Number(props.songId) : null })
+  } catch {
+    // 点击上报失败不影响打开链接
+  }
+  window.open(ad.value.linkUrl, '_blank', 'noopener')
+}
+
+async function submit() {  if (!ad.value || !props.songId) return
   if (!canSubmit.value) {
     toast.info(`还需观看 ${Math.max(0, minWatch.value - elapsed.value)} 秒`)
     return
@@ -201,6 +211,9 @@ onBeforeUnmount(() => {
           <template v-else>观看完成，可以领取奖励啦</template>
         </p>
         <p class="ad-tip faint">未满 {{ minWatch }} 秒退出将不计入广告播放、也无法领取奖励。</p>
+        <button v-if="ad.linkUrl" class="btn btn-ghost btn-sm ad-link-btn" @click="openAdLink">
+          了解广告详情
+        </button>
       </template>
     </div>
     <template #footer>
@@ -314,5 +327,9 @@ onBeforeUnmount(() => {
 .ad-tip {
   font-size: 11.5px;
   text-align: center;
+}
+
+.ad-link-btn {
+  align-self: center;
 }
 </style>

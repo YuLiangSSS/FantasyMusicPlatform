@@ -218,6 +218,7 @@ bash /root/apply-migrations.sh /opt/fantasy/migrations             # 执行 + �
 | `20261202-ad-video-stats.sql` | SRS ADM-05 广告视频与播放统计：`t_ad_material` 增加 `video_url`（后台本地上传广告视频）；新增 `t_ad_play_record`（每次播放记尝试，`counted=1` 表示满 15 秒的有效播放），用于广告数据面板与每周均衡投放。ALTER 不幂等，请用 `scripts\apply-migrations.ps1` 执行 | 广告视频、有效播放统计与每周均衡 |
 | `20261203-report-evidence.sql` | SRS SOC-05 举报举证：`t_report` 增加 `evidence_urls`（最多 3 张截图，逗号分隔）。ALTER 不幂等，请用 `scripts\apply-migrations.ps1` 执行 | 举报举证材料 |
 | `20261204-notification-recall.sql` | SRS MSG-01 单条消息撤回：`t_notification` 增加 `is_recalled` 与 `recall_time`。ALTER 不幂等，请用 `scripts\apply-migrations.ps1` 执行 | 消息单条撤回 |
+| `20261205-ad-click.sql` | SRS ADM-05 广告点击统计：新增 `t_ad_click_record`（广告/用户/歌曲/时间），广告数据面板据此计算点击与 CTR。纯新增表，可重复执行 | 广告点击与 CTR 统计 |
 
 执行完再更新中央建库脚本：`scripts\export-db.ps1 -SchemaOnly`（本机 DB 要先同步执行同一份迁移）。
 

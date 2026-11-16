@@ -54,6 +54,12 @@ public class AdController {
         return Result.success("已解锁，可畅听 1 小时", adService.unlock(UserContext.requireUserId(), request));
     }
 
+    /** 广告点击上报（用于 CTR 统计；点击跳转前调用） */
+    @PostMapping("/click")
+    public Result<Map<String, Object>> click(@RequestBody AdExitRequest request) {
+        return Result.success(adService.recordClick(UserContext.requireUserId(), request.getAdId(), request.getSongId()));
+    }
+
     /** 中途退出广告上报：未满 15 秒只记尝试，满 15 秒计一次有效播放 */
     @PostMapping("/exit")
     public Result<Map<String, Object>> exit(@RequestBody AdExitRequest request) {

@@ -9,6 +9,7 @@ import com.fantasy.music.dto.AdUnlockRequest;
 import com.fantasy.music.entity.AdMaterial;
 import com.fantasy.music.entity.AdPlayRecord;
 import com.fantasy.music.entity.AdViewRecord;
+import com.fantasy.music.mapper.AdClickRecordMapper;
 import com.fantasy.music.mapper.AdMaterialMapper;
 import com.fantasy.music.mapper.AdPlayRecordMapper;
 import com.fantasy.music.mapper.AdViewRecordMapper;
@@ -51,6 +52,7 @@ public class AdService {
     private final AdMaterialMapper adMapper;
     private final AdViewRecordMapper viewMapper;
     private final AdPlayRecordMapper playMapper;
+    private final AdClickRecordMapper clickMapper;
 
     // ---------------------------------------------------------------- 用户侧
 
@@ -172,6 +174,23 @@ public class AdService {
         playMapper.insert(record);
     }
 
+    /** 广告点击上报（用于 CTR = 点击 / 播放尝试） */
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> recordClick(Long userId, Long adId, Long songId) {
+        if (adId == null || userId == null) {
+            throw new BizException("广告ID不能为空");
+        }
+        com.fantasy.music.entity.AdClickRecord record = new com.fantasy.music.entity.AdClickRecord();
+        record.setAdId(adId);
+        record.setUserId(userId);
+        record.setSongId(songId);
+        clickMapper.insert(record);
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("adId", adId);
+        result.put("counted", true);
+        return result;
+    }
+
     /** 广告数据面板：每条广告本周 / 累计有效播放、尝试次数、平均观看时长、完播率 */
     public Map<String, Object> stats() {
         List<AdMaterial> ads = adMapper.selectList(new LambdaQueryWrapper<AdMaterial>()
@@ -182,11 +201,13 @@ public class AdService {
         long totalPlays = 0;
         long totalAttempts = 0;
         long totalWeekly = 0;
+        long totalClicks = 0;
         for (AdMaterial ad : ads) {
             long plays = playMapper.countedPlays(ad.getId());
             long attempts = playMapper.attempts(ad.getId());
             long weekly = weeklyCount(ad.getId(), weekStart);
             double avg = playMapper.avgWatchedSeconds(ad.getId());
+            long clicks = clickMapper.clicks(ad.getId());
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("adId", ad.getId());
             row.put("title", ad.getTitle());
@@ -198,10 +219,13 @@ public class AdService {
             row.put("attempts", attempts);
             row.put("avgWatchedSeconds", Math.round(avg * 10) / 10.0);
             row.put("completionRate", attempts == 0 ? 0 : Math.round(plays * 1000.0 / attempts) / 10.0);
+            row.put("clicks", clicks);
+            row.put("ctr", attempts == 0 ? 0 : Math.round(clicks * 1000.0 / attempts) / 10.0);
             rows.add(row);
             totalPlays += plays;
             totalAttempts += attempts;
             totalWeekly += weekly;
+            totalClicks += clicks;
         }
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("weekStart", weekStart.toLocalDate().toString());
@@ -211,6 +235,9 @@ public class AdService {
         result.put("totalWeeklyPlays", totalWeekly);
         result.put("completionRate", totalAttempts == 0 ? 0
                 : Math.round(totalPlays * 1000.0 / totalAttempts) / 10.0);
+        result.put("totalClicks", totalClicks);
+        result.put("ctr", totalAttempts == 0 ? 0
+                : Math.round(totalClicks * 1000.0 / totalAttempts) / 10.0);
         return result;
     }
 

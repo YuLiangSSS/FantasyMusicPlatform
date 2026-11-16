@@ -40,6 +40,8 @@ export const musicApi = {
   unlockByAd: (data) => http.post('/music/ads/unlock', data),
   /** 中途退出广告上报（未满15秒只记尝试，满15秒计有效播放） */
   exitAd: (data) => http.post('/music/ads/exit', data),
+  /** 广告点击上报（CTR 统计） */
+  clickAd: (data) => http.post('/music/ads/click', data),
   adUnlockInfo: (songId) => http.get('/music/ads/unlocked', { params: { songId } }),
   /** 用户主页：音乐人资料 + 已发布作品 + 歌手动态 */
   userActivities: (userId) => http.get(`/music/users/${userId}/activities`)

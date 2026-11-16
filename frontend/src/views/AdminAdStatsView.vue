@@ -74,6 +74,16 @@ onMounted(load)
           <strong>{{ data.completionRate || 0 }}%</strong>
           <span class="faint">有效播放 / 尝试</span>
         </div>
+        <div class="stat-card glass">
+          <em>广告点击</em>
+          <strong>{{ data.totalClicks || 0 }}</strong>
+          <span class="faint">点击详情次数</span>
+        </div>
+        <div class="stat-card glass">
+          <em>整体 CTR</em>
+          <strong>{{ data.ctr || 0 }}%</strong>
+          <span class="faint">点击 / 播放尝试</span>
+        </div>
       </section>
 
       <section class="panel glass">
@@ -94,6 +104,8 @@ onMounted(load)
                 <th class="num">尝试</th>
                 <th class="num">平均观看</th>
                 <th class="num">完播率</th>
+                <th class="num">点击</th>
+                <th class="num">CTR</th>
                 <th class="sm-hide">视频</th>
               </tr>
             </thead>
@@ -117,6 +129,8 @@ onMounted(load)
                 <td class="num">{{ row.attempts }}</td>
                 <td class="num">{{ row.avgWatchedSeconds }}s</td>
                 <td class="num">{{ row.completionRate }}%</td>
+                <td class="num">{{ row.clicks || 0 }}</td>
+                <td class="num">{{ row.ctr || 0 }}%</td>
                 <td class="sm-hide">
                   <a v-if="row.videoUrl" :href="row.videoUrl" target="_blank" rel="noopener" class="video-link">查看</a>
                   <span v-else class="faint">仅图片</span>
@@ -172,7 +186,6 @@ onMounted(load)
   gap: 12px;
   margin-bottom: 16px;
 }
-
 .stat-card {
   border-radius: 16px;
   padding: 14px 16px;

@@ -384,6 +384,24 @@ CREATE TABLE `t_achievement` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
+-- Table structure for table `t_ad_click_record`
+--
+
+DROP TABLE IF EXISTS `t_ad_click_record`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `t_ad_click_record` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `ad_id` bigint unsigned NOT NULL COMMENT '广告ID',
+  `user_id` bigint unsigned NOT NULL COMMENT '点击用户ID',
+  `song_id` bigint unsigned DEFAULT NULL COMMENT '点击时所在歌曲ID',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_ad_time` (`ad_id`,`create_time`)
+) ENGINE=InnoDB AUTO_INCREMENT=2 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='广告点击记录';
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
 -- Table structure for table `t_ad_material`
 --
 
@@ -1081,7 +1099,7 @@ CREATE TABLE `t_share_rule` (
   `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_rule_type` (`rule_type`)
-) ENGINE=InnoDB AUTO_INCREMENT=31 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='收益分成规则';
+) ENGINE=InnoDB AUTO_INCREMENT=39 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='收益分成规则';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -1563,4 +1581,4 @@ CREATE TABLE `t_withdraw_apply` (
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 
--- Dump completed on 2026-11-16  3:52:50
+-- Dump completed on 2026-11-16  3:58:04
