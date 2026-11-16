@@ -30,6 +30,9 @@ public interface NotificationService {
     /** 删除自己的一条消息（逻辑删除，删除后不再出现在消息中心） */
     void delete(Long userId, Long id);
 
+    /** 撤回消息：发送者 2 分钟内可撤回，管理员可撤回任意消息 */
+    void recall(Long userId, Long id, boolean admin);
+
     /** 当前用户仍在有效期内的平台公告列表 */
     List<NotificationVO> validAnnouncements(Long userId);
 

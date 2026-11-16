@@ -118,6 +118,11 @@ public class ReportServiceImpl implements ReportService {
         report.setTargetId(request.getTargetId());
         report.setReason(reason);
         report.setDetail(detail);
+        // 举证材料（SRS SOC-05）：最多 3 张，只保留有效地址
+        java.util.List<String> evidence = request.getEvidenceUrls() == null ? java.util.List.of()
+                : request.getEvidenceUrls().stream().filter(StringUtils::hasText)
+                .map(String::trim).limit(3).toList();
+        report.setEvidenceUrls(evidence.isEmpty() ? null : String.join(",", evidence));
         report.setStatus(STATUS_PENDING);
         fillTargetSnapshot(report, userId);
 
@@ -369,6 +374,10 @@ public class ReportServiceImpl implements ReportService {
         vo.setReason(report.getReason());
         vo.setReasonText(REASON_TEXT.getOrDefault(report.getReason(), report.getReason()));
         vo.setDetail(report.getDetail());
+        vo.setEvidenceUrls(StringUtils.hasText(report.getEvidenceUrls())
+                ? java.util.Arrays.stream(report.getEvidenceUrls().split(","))
+                .map(String::trim).filter(StringUtils::hasText).toList()
+                : java.util.List.of());
         vo.setStatus(report.getStatus());
         vo.setStatusText(STATUS_TEXT.getOrDefault(report.getStatus(), report.getStatus()));
         vo.setHandlerId(report.getHandlerId());

@@ -72,6 +72,13 @@ public class NotificationController {
         return Result.success("消息已删除", null);
     }
 
+    /** 撤回消息（发送者 2 分钟内可撤回，管理员可撤回任意消息） */
+    @PostMapping("/{id}/recall")
+    public Result<Void> recall(@PathVariable Long id) {
+        notificationService.recall(UserContext.requireUserId(), id, UserContext.isAdmin());
+        return Result.success("消息已撤回", null);
+    }
+
     /** 当前用户的有效期内平台公告 */
     @GetMapping("/announcements")
     public Result<List<NotificationVO>> announcements() {

@@ -47,6 +47,9 @@ public class Report {
     /** 补充说明 */
     private String detail;
 
+    /** 举证材料图片地址，逗号分隔（最多 3 张） */
+    private String evidenceUrls;
+
     /** 处理状态：PENDING / VERIFYING / ACCEPTED / REJECTED / MERGED */
     private String status;
 

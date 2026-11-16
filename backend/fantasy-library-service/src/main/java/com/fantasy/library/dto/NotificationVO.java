@@ -49,5 +49,10 @@ public class NotificationVO {
     /** 公告过期时间（null 表示永不过期） */
     private LocalDateTime expireTime;
 
+    /** 是否已撤回（撤回后前端展示占位文案） */
+    private Boolean isRecalled;
+
+    private java.time.LocalDateTime recallTime;
+
     private LocalDateTime createTime;
 }

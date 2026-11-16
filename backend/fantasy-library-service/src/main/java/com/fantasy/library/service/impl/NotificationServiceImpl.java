@@ -151,6 +151,30 @@ public class NotificationServiceImpl implements NotificationService {
     }
 
     @Override
+    public void recall(Long userId, Long id, boolean admin) {
+        Notification notification = notificationMapper.selectById(id);
+        if (notification == null || Boolean.TRUE.equals(notification.getIsDeleted())) {
+            throw new BizException(ErrorCode.NOT_FOUND);
+        }
+        if (!admin && !Objects.equals(notification.getSenderId(), userId)) {
+            throw new BizException(403, "只能撤回自己发送的消息");
+        }
+        if (Boolean.TRUE.equals(notification.getIsRecalled())) {
+            return;
+        }
+        if (!admin && notification.getCreateTime() != null
+                && notification.getCreateTime().isBefore(LocalDateTime.now().minusMinutes(2))) {
+            throw new BizException("超过 2 分钟的消息不能撤回");
+        }
+        Notification update = new Notification();
+        update.setId(id);
+        update.setIsRecalled(true);
+        update.setRecallTime(LocalDateTime.now());
+        notificationMapper.updateById(update);
+        log.info("[消息中心] 撤回消息 userId={} notificationId={} admin={}", userId, id, admin);
+    }
+
+    @Override
     public List<NotificationVO> validAnnouncements(Long userId) {
         List<Notification> records = notificationMapper.selectList(new LambdaQueryWrapper<Notification>()
                 .eq(Notification::getReceiverId, userId)
@@ -435,6 +459,8 @@ public class NotificationServiceImpl implements NotificationService {
             vo.setSongId(notification.getSongId());
             vo.setIsRead(Boolean.TRUE.equals(notification.getIsRead()));
             vo.setExpireTime(notification.getExpireTime());
+            vo.setIsRecalled(Boolean.TRUE.equals(notification.getIsRecalled()));
+            vo.setRecallTime(notification.getRecallTime());
             vo.setCreateTime(notification.getCreateTime());
 
             UserVO sender = notification.getSenderId() == null ? null : users.get(notification.getSenderId());

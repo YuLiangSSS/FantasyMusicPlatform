@@ -236,6 +236,11 @@ onMounted(() => {
                 <span class="type-tag">{{ typeText(record.targetType) }}</span>
                 <span class="title">{{ record.targetTitle || `#${record.targetId}` }}</span>
                 <p v-if="record.detail" class="detail">{{ record.detail }}</p>
+                <div v-if="record.evidenceUrls && record.evidenceUrls.length" class="evidence-list">
+                  <a v-for="(img, i) in record.evidenceUrls" :key="img" :href="img" target="_blank" rel="noopener">
+                    <img :src="img" :alt="`举证材料 ${i + 1}`" />
+                  </a>
+                </div>
               </td>
               <td>{{ record.reasonText }}</td>
               <td class="sm-hide">{{ record.reporterName || record.reporterId }}</td>
@@ -483,6 +488,20 @@ onMounted(() => {
   color: var(--text-faint);
   max-width: 320px;
   word-break: break-all;
+}
+
+.evidence-list {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.evidence-list img {
+  width: 56px;
+  height: 56px;
+  border-radius: 8px;
+  object-fit: cover;
+  border: 1px solid var(--line);
 }
 
 .status {

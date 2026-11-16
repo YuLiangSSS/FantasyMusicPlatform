@@ -60,6 +60,12 @@ public class Notification {
     /** 是否已删除（逻辑删除，接收人删除后不再出现在消息中心） */
     private Boolean isDeleted;
 
+    /** 是否已撤回（发送者 2 分钟内可撤回） */
+    private Boolean isRecalled;
+
+    /** 撤回时间 */
+    private LocalDateTime recallTime;
+
     /** 过期时间（公告有效期，null 表示永不过期） */
     private LocalDateTime expireTime;
 

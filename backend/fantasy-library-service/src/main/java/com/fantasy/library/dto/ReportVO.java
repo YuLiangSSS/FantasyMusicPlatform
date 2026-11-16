@@ -19,6 +19,8 @@ public class ReportVO {
     /** 原因中文（例如「侵权 / 版权问题」） */
     private String reasonText;
     private String detail;
+    /** 举证材料图片地址（最多 3 张） */
+    private java.util.List<String> evidenceUrls;
     private String status;
     /** 状态中文（待处理 / 已受理 / 已驳回） */
     private String statusText;

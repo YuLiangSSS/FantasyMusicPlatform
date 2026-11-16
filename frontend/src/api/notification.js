@@ -15,6 +15,8 @@ export const notificationApi = {
   markAllRead: (params) => http.post('/library/notifications/read-all', null, { params }),
   /** 删除一条消息（逻辑删除） */
   remove: (id) => http.delete(`/library/notifications/${id}`),
+  /** 撤回一条消息（发送者 2 分钟内可撤回） */
+  recall: (id) => http.post(`/library/notifications/${id}/recall`),
   /** 有效期内的平台公告（按当前登录用户收件箱） */
   announcements: () => http.get('/library/notifications/announcements'),
   /** 首页展示用：当前生效中的平台公告（公开，未登录也可查看） */

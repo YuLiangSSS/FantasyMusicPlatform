@@ -751,6 +751,8 @@ CREATE TABLE `t_notification` (
   `song_id` bigint unsigned DEFAULT NULL COMMENT '关联歌曲ID（用于跳转歌曲页面）',
   `is_read` tinyint(1) NOT NULL DEFAULT '0' COMMENT '是否已读',
   `is_deleted` tinyint(1) NOT NULL DEFAULT '0' COMMENT '是否已删除（逻辑删除）',
+  `is_recalled` tinyint(1) NOT NULL DEFAULT '0' COMMENT '是否已撤回',
+  `recall_time` datetime DEFAULT NULL COMMENT '撤回时间',
   `expire_time` datetime DEFAULT NULL COMMENT '过期时间（公告有效期，NULL 表示永不过期）',
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -969,6 +971,7 @@ CREATE TABLE `t_report` (
   `target_user_id` bigint unsigned DEFAULT NULL COMMENT '被举报对象作者ID',
   `reason` varchar(24) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '举报原因：INFRINGE/PORN/ABUSE/SPAM/ILLEGAL/OTHER',
   `detail` varchar(500) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '补充说明',
+  `evidence_urls` varchar(1000) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '举证材料图片地址，逗号分隔（最多 3 张）',
   `status` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'PENDING' COMMENT '状态：PENDING待处理/VERIFYING核实中/ACCEPTED已受理/REJECTED已驳回/MERGED已合并',
   `handler_id` bigint unsigned DEFAULT NULL COMMENT '处理人ID',
   `handle_note` varchar(500) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '处理备注',
@@ -980,7 +983,7 @@ CREATE TABLE `t_report` (
   KEY `idx_status_id` (`status`,`id`),
   KEY `idx_reporter_time` (`reporter_id`,`create_time`),
   KEY `idx_target` (`target_type`,`target_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=43 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='内容举报工单';
+) ENGINE=InnoDB AUTO_INCREMENT=44 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='内容举报工单';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -1560,4 +1563,4 @@ CREATE TABLE `t_withdraw_apply` (
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 
--- Dump completed on 2026-11-16  3:47:19
+-- Dump completed on 2026-11-16  3:52:50

@@ -32,6 +32,10 @@ const markingAll = ref(false)
 const deleteOpen = ref(false)
 const deleteTarget = ref(null)
 const deleting = ref(false)
+/* 撤回消息（SRS MSG-01）：发送者 2 分钟内 / 管理员任意消息 */
+const recallOpen = ref(false)
+const recallTarget = ref(null)
+const recalling = ref(false)
 
 const isAdmin = computed(() => userStore.user?.role === 'ADMIN')
 const showPublisher = ref(false)
@@ -146,8 +150,39 @@ async function confirmDelete() {
   }
 }
 
-async function markAllRead() {
-  if (markingAll.value) return
+/** 能否撤回：管理员任意消息；发送者本人 2 分钟内 */
+function canRecall(item) {
+  if (item.isRecalled) return false
+  if (isAdmin.value) return true
+  if (!item.senderId || Number(item.senderId) !== Number(userStore.user?.id)) return false
+  const time = new Date(String(item.createTime || '').replace(' ', 'T')).getTime()
+  return Number.isFinite(time) && Date.now() - time <= 2 * 60 * 1000
+}
+
+function askRecall(item) {
+  recallTarget.value = item
+  recallOpen.value = true
+}
+
+async function confirmRecall() {
+  const target = recallTarget.value
+  if (!target || recalling.value) return
+  recalling.value = true
+  try {
+    await notificationApi.recall(target.id)
+    target.isRecalled = true
+    target.recallTime = new Date().toISOString()
+    recallOpen.value = false
+    recallTarget.value = null
+    toast.success('消息已撤回')
+  } catch (e) {
+    toast.error(e?.message || '撤回失败')
+  } finally {
+    recalling.value = false
+  }
+}
+
+async function markAllRead() {  if (markingAll.value) return
   markingAll.value = true
   try {
     await notificationApi.markAllRead(activeTab.value ? { category: activeTab.value } : undefined)
@@ -460,12 +495,23 @@ onMounted(() => {
                 </p>
                 <span class="msg-time">{{ relativeTime(item.createTime) }}</span>
               </div>
-              <p v-if="item.content" class="msg-content">{{ item.content }}</p>
+              <p v-if="item.isRecalled" class="msg-content recalled">该消息已撤回</p>
+              <p v-else-if="item.content" class="msg-content">{{ item.content }}</p>
               <p v-if="item.songTitle" class="msg-song">
                 <AppIcon name="music" :size="13" />
                 来自歌曲「{{ item.songTitle }}」
               </p>
             </div>
+
+            <button
+              v-if="canRecall(item)"
+              class="msg-recall"
+              type="button"
+              title="撤回这条消息"
+              @click.stop="askRecall(item)"
+            >
+              撤回
+            </button>
 
             <button
               class="msg-delete"
@@ -492,6 +538,16 @@ onMounted(() => {
         </button>
       </div>
     </div>
+
+    <ConfirmDialog
+      v-model="recallOpen"
+      title="撤回消息"
+      message="撤回后消息内容会显示为「该消息已撤回」，确定撤回吗？"
+      confirm-text="撤回"
+      danger
+      :loading="recalling"
+      @confirm="confirmRecall"
+    />
 
     <ConfirmDialog
       v-model="deleteOpen"
@@ -805,6 +861,23 @@ onMounted(() => {
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+
+.msg-content.recalled {
+  color: var(--text-faint);
+  font-style: italic;
+}
+
+.msg-recall {
+  position: absolute;
+  top: 14px;
+  right: 40px;
+  font-size: 11.5px;
+  color: #ffd9a8;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: rgba(251, 191, 36, 0.12);
+  border: 1px solid rgba(251, 191, 36, 0.28);
 }
 
 .msg-song {
