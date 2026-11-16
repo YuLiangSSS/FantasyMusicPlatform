@@ -398,6 +398,12 @@ export const usePlayerStore = defineStore('player', {
       )
     },
 
+    /** 广告解锁 / 购买成功后清除试听限制，避免继续被当成「试听结束」拦截 */
+    clearPreviewBlock() {
+      this.previewLimit = 0
+      this.previewEnded = false
+    },
+
     /** 保存当前播放进度（节流调用 + 暂停时调用，失败静默） */
     saveProgress() {
       const song = this.current

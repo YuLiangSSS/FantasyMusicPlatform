@@ -264,6 +264,7 @@ async function buySong() {
   try {
     const data = await musicApi.purchase(song.value.id)
     purchased.value = true
+    player.clearPreviewBlock()
     toast.success(`购买成功，已解锁《${song.value.title}》${data?.balance != null ? '，余额 ' + data.balance + ' 星币' : ''}`)
   } catch (e) {
     toast.error(e?.message || '购买失败，请稍后再试')

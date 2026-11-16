@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { musicApi } from '@/api/music'
 import { useToastStore } from '@/stores/toast'
+import { usePlayerStore } from '@/stores/player'
 import ConfirmDialog from './ConfirmDialog.vue'
 
 const props = defineProps({
@@ -12,6 +13,7 @@ const props = defineProps({
 
 const emit = defineEmits(['update:modelValue', 'unlocked'])
 const toast = useToastStore()
+const player = usePlayerStore()
 
 const ad = ref(null)
 const loading = ref(false)
@@ -125,6 +127,7 @@ async function submit() {
       watchedSeconds: Math.max(MIN_WATCH, elapsed.value)
     })
     claimed.value = true
+    player.clearPreviewBlock()
     toast.success(`已解锁《${props.songTitle || ''}》，1 小时内可畅听`)
     emit('unlocked', data)
     closeNow()
