@@ -52,6 +52,7 @@ public class RewardAccountService {
     private final RewardTxMapper txMapper;
     private final CoinOrderMapper coinOrderMapper;
     private final WalletService walletService;
+    private final com.fantasy.user.mapper.UserThirdAccountMapper thirdAccountMapper;
 
     /** 签到收益余额 */
     public long balance(Long userId) {
@@ -118,6 +119,13 @@ public class RewardAccountService {
             throw new BizException(400, "提现数量必须是 " + WITHDRAW_STEP_COINS + " 星币的整数倍");
         }
         String payChannel = normalizeChannel(channel);
+        // 提现前必须已绑定收款账户（SVC-01），未绑定直接拒绝
+        Long accounts = thirdAccountMapper.selectCount(
+                new LambdaQueryWrapper<com.fantasy.user.entity.UserThirdAccount>()
+                        .eq(com.fantasy.user.entity.UserThirdAccount::getUserId, userId));
+        if (accounts == null || accounts == 0) {
+            throw new BizException(400, "请先在个人中心绑定收款账户后再申请提现");
+        }
         ensureAccount(userId);
         if (accountMapper.addBalance(userId, -coins) == 0) {
             throw new BizException(400, "签到收益余额不足（充值星币不能提现）");

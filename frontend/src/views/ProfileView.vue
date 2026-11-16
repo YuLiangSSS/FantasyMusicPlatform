@@ -335,6 +335,15 @@ async function doWithdraw() {
     toast.error('签到收益余额不足（充值星币不能提现）')
     return
   }
+  // 提现前先确认已绑定收款账户；没有则提醒并滚动到绑定表单
+  if (!payoutAccounts.value.length) await loadPayoutAccounts()
+  if (!payoutAccounts.value.length) {
+    toast.error('请先绑定收款账户，再申请提现')
+    setTimeout(() => {
+      document.getElementById('payout-card')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }, 100)
+    return
+  }
   withdrawPending.value = coins
   withdrawConfirmOpen.value = true
 }
@@ -934,7 +943,7 @@ onMounted(async () => {
             </div>
           </section>
           <!-- 收款账户绑定 -->
-          <section class="form-card glass">
+          <section id="payout-card" class="form-card glass">
             <header class="form-head">
               <div>
                 <h3>收款账户</h3>
