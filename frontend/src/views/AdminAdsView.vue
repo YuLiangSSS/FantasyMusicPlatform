@@ -172,13 +172,19 @@ onMounted(load)
         <p class="eyebrow">ADMIN · 广告投放</p>
         <h1>广告管理</h1>
         <p class="sub">
-          投放给「看广告免费听」使用的广告素材：用户观看满 15 秒即可免费听该收费单曲 1 小时，同一首歌每天最多 3 次。
+          投放给「看广告免费听」使用的广告素材：会员歌曲用户观看满 15 秒即可免费听 1 小时（满 15 秒才计一次有效播放）。
         </p>
       </div>
-      <button class="btn btn-primary btn-sm" @click="openCreate">
-        <AppIcon name="plus" :size="14" />
-        新建广告
-      </button>
+      <div class="head-actions">
+        <router-link to="/admin/ad-stats" class="btn btn-ghost btn-sm">
+          <AppIcon name="chart" :size="14" />
+          广告数据
+        </router-link>
+        <button class="btn btn-primary btn-sm" @click="openCreate">
+          <AppIcon name="plus" :size="14" />
+          新建广告
+        </button>
+      </div>
     </header>
 
     <AdminNav />
@@ -205,9 +211,10 @@ onMounted(load)
               <th>广告</th>
               <th class="sm-hide">广告主</th>
               <th class="num">时长</th>
+              <th class="num">有效播放</th>
               <th class="num sm-hide">权重</th>
               <th class="sm-hide">类型</th>
-              <th class="num sm-hide">预算 / 观看</th>
+              <th class="num sm-hide">预算 / 解锁</th>
               <th class="sm-hide">投放期</th>
               <th>状态</th>
               <th class="ops">操作</th>
@@ -225,6 +232,7 @@ onMounted(load)
               </td>
               <td class="sm-hide">{{ row.advertiser || '—' }}</td>
               <td class="num">{{ row.durationSeconds }}s</td>
+              <td class="num">{{ formatCount(row.playCount || 0) }}</td>
               <td class="num sm-hide">{{ row.weight }}</td>
               <td class="sm-hide">{{ typeText[row.adType] || '激励视频' }}</td>
               <td class="num sm-hide">{{ row.budgetCoin ? formatCount(row.budgetCoin) : '不限' }} / {{ formatCount(row.viewCount || 0) }}</td>
@@ -350,6 +358,13 @@ onMounted(load)
   justify-content: space-between;
   gap: 18px;
   margin-bottom: 18px;
+  flex-wrap: wrap;
+}
+
+.head-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   flex-wrap: wrap;
 }
 
