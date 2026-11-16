@@ -8,8 +8,16 @@ export const musicApi = {
   lyric: (id) => http.get(`/music/songs/${id}/lyric`),
   related: (id, limit = 8) => http.get(`/music/songs/${id}/related`, { params: { limit } }),
   reportPlay: (id) => http.post(`/music/songs/${id}/play`),
+  /** 试听凭证签发（PLAY-03）：每日 5 次，返回 { previewLimit, ticket, remaining } */
+  preview: (id) => http.post(`/music/songs/${id}/preview`),
+  /** 播放流水上报（PLAY-02）：playedSeconds 为本次实际播放秒数，preview 标记是否试听 */
+  reportPlayRecord: (id, playedSeconds, preview = false) =>
+    http.post(`/music/songs/${id}/play-record`, null, {
+      params: { playedSeconds: Math.round(Number(playedSeconds) || 0), preview: Boolean(preview) }
+    }),
   hot: (limit = 12) => http.get('/music/recommend/hot', { params: { limit } }),
   newSongs: (limit = 12) => http.get('/music/recommend/new', { params: { limit } }),
+  /** 检索（PLAY-01）：支持 language / songLevel / sortType 可选筛选 */
   search: (params) => http.get('/music/search', { params }),
   hotKeywords: () => http.get('/music/search/hot-keywords'),
   suggest: (keyword) => http.get('/music/search/suggest', { params: { keyword } }),

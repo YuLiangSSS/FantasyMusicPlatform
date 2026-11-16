@@ -32,6 +32,15 @@ const isCurrent = computed(() => player.current?.id === props.song.id)
 const isPlaying = computed(() => isCurrent.value && player.playing)
 const favorited = computed(() => (props.local ? false : library.isFavorite(props.song.id)))
 
+/** PLAY-01：不可播放时的锁标识文案 */
+const songLevelText = computed(() => {
+  const level = props.song.songLevel
+  if (level === 3) return '已购可听'
+  if (level === 2) return '超级会员'
+  if (level === 1) return '会员'
+  return '不可播放'
+})
+
 const rankClass = computed(() => {
   if (!props.rank) return ''
   if (props.index === 0) return 'top-1'
@@ -82,10 +91,17 @@ function onAdd() {
       <div class="row-title">
         <strong>{{ song.title }}</strong>
         <span v-if="local" class="tag local-tag">本地</span>
-        <span v-else-if="song.songLevel === 2" class="tag level-tag is-svip">SVIP</span>
-        <span v-else-if="song.songLevel === 1" class="tag level-tag is-vip">VIP</span>
-        <span v-else-if="song.genre === '轻音乐'" class="tag">纯音乐</span>
-        <span v-else-if="song.tags && song.tags[0]" class="tag">{{ song.tags[0] }}</span>
+        <template v-else>
+          <span v-if="song.songLevel === 2" class="tag level-tag is-svip">SVIP</span>
+          <span v-else-if="song.songLevel === 1" class="tag level-tag is-vip">VIP</span>
+          <span v-else-if="song.genre === '轻音乐'" class="tag">纯音乐</span>
+          <span v-else-if="song.tags && song.tags[0]" class="tag">{{ song.tags[0] }}</span>
+          <!-- PLAY-01：不可直接播放时给出锁标识 -->
+          <span v-if="song.playable === false" class="tag lock-tag">
+            <AppIcon name="lock" :size="10" />
+            {{ songLevelText }}
+          </span>
+        </template>
       </div>
       <div class="row-sub">
         <template v-if="local">
@@ -492,5 +508,14 @@ function onAdd() {
   color: #e8cfff;
   border-color: rgba(216, 167, 255, 0.4);
   background: linear-gradient(120deg, rgba(216, 167, 255, 0.16), rgba(133, 230, 255, 0.1));
+}
+
+.lock-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: #f5d76e;
+  border-color: rgba(245, 215, 110, 0.35);
+  background: rgba(245, 215, 110, 0.1);
 }
 </style>

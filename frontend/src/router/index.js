@@ -48,6 +48,8 @@ const routes = [
   { path: '/admin/withdrawals', name: 'admin-withdrawals', component: () => import('@/views/AdminWithdrawalsView.vue'), meta: { requiresAuth: true, requiresAdmin: true } },
   { path: '/admin/audits', name: 'admin-audits', component: () => import('@/views/AdminAuditView.vue'), meta: { requiresAuth: true, requiresAdmin: true } },
   { path: '/setup', name: 'setup', component: () => import('@/views/SetupView.vue'), meta: { authLayout: true, setup: true } },
+  // ACC-02 独立后台登录页（不要求登录态，管理员登录后进入后台看板）
+  { path: '/admin/login', name: 'admin-login', component: () => import('@/views/AdminLoginView.vue'), meta: { authLayout: true } },
   { path: '/login', name: 'login', component: () => import('@/views/LoginView.vue'), meta: { authLayout: true } },
   { path: '/register', name: 'register', component: () => import('@/views/RegisterView.vue'), meta: { authLayout: true } },
   { path: '/:pathMatch(.*)*', name: 'notfound', component: () => import('@/views/NotFoundView.vue') }

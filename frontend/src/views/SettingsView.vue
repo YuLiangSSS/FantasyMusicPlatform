@@ -80,8 +80,16 @@ const notify = ref({
   notifyLike: true,
   notifyFollow: true,
   notifyMsg: true,
-  notifySystem: true
+  notifySystem: true,
+  preferredQuality: 'STANDARD'
 })
+/** 默认音质（ACC-03）：STANARD / HQ / LOSSLESS */
+const QUALITY_OPTIONS = [
+  { value: 'STANDARD', label: '标准音质', need: '' },
+  { value: 'HQ', label: '高品音质', need: 'VIP' },
+  { value: 'LOSSLESS', label: '无损音质', need: 'SVIP' }
+]
+const qualitySaving = ref(false)
 const notifyItems = [
   { key: 'notifyComment', icon: 'message', title: '评论与回复', desc: '有人评论我的歌单、或在评论区回复我时提醒我' },
   { key: 'notifyLike', icon: 'heart', title: '点赞', desc: '我的歌单、评论被其他听众点赞时提醒我' },
@@ -103,11 +111,33 @@ async function loadNotificationSettings() {
   notifyError.value = ''
   try {
     const data = await userApi.notificationSettings()
-    if (data) notify.value = { ...notify.value, ...pickFlags(data) }
+    if (data) {
+      notify.value = { ...notify.value, ...pickFlags(data) }
+      if (data.preferredQuality) notify.value.preferredQuality = data.preferredQuality
+    }
   } catch (e) {
     notifyError.value = e.message || '通知偏好加载失败'
   } finally {
     notifyLoading.value = false
+  }
+}
+
+/** 保存默认音质（ACC-03）：与通知偏好同一接口，payload 增加 preferredQuality */
+async function saveQuality(value) {
+  const previous = notify.value.preferredQuality
+  notify.value.preferredQuality = value
+  qualitySaving.value = true
+  notifyError.value = ''
+  try {
+    const data = await userApi.updateNotificationSettings({ preferredQuality: value })
+    if (data?.preferredQuality) notify.value.preferredQuality = data.preferredQuality
+    toast.success('默认音质已保存')
+  } catch (e) {
+    notify.value.preferredQuality = previous
+    notifyError.value = e.message || '保存失败，请稍后再试'
+    toast.error(notifyError.value)
+  } finally {
+    qualitySaving.value = false
   }
 }
 
@@ -194,8 +224,9 @@ function maskEmail(email) {
 
 function validatePassword() {
   if (passwordSet.value && !passwordForm.oldPassword) return '请输入原密码'
-  if (passwordForm.newPassword.length < 6 || passwordForm.newPassword.length > 32) {
-    return '新密码长度需为 6-32 位'
+  // ACC-04：8-20 位且同时包含字母和数字
+  if (!/^(?=.*[A-Za-z])(?=.*\d)[\S]{8,20}$/.test(passwordForm.newPassword)) {
+    return '新密码需为 8-20 位，且同时包含字母和数字'
   }
   if (passwordSet.value && passwordForm.newPassword === passwordForm.oldPassword) return '新密码不能与原密码相同'
   if (passwordForm.newPassword !== passwordForm.confirm) return '两次输入的新密码不一致'
@@ -226,6 +257,59 @@ async function savePassword() {
     passwordError.value = e.message || '修改失败，请稍后再试'
   } finally {
     passwordSaving.value = false
+  }
+}
+
+/* -------------------------------------------------- 实名认证（ACC-05） */
+const realName = ref({ verified: false, realName: '', maskedIdCardNo: '' })
+const realNameLoading = ref(true)
+const realNameSaving = ref(false)
+const realNameError = ref('')
+const realNameForm = reactive({ realName: '', idCardNo: '' })
+
+async function loadRealName() {
+  realNameLoading.value = true
+  try {
+    const data = await userApi.realNameStatus()
+    realName.value = {
+      verified: Boolean(data?.verified),
+      realName: data?.realName || '',
+      maskedIdCardNo: data?.maskedIdCardNo || ''
+    }
+  } catch (e) {
+    realNameError.value = e.message || '实名状态加载失败'
+  } finally {
+    realNameLoading.value = false
+  }
+}
+
+async function submitRealName() {
+  realNameError.value = ''
+  const name = realNameForm.realName.trim()
+  const idCard = realNameForm.idCardNo.trim()
+  if (!name) {
+    realNameError.value = '请输入真实姓名'
+    return
+  }
+  if (!/^\d{17}[\dXx]$/.test(idCard)) {
+    realNameError.value = '请输入正确的 18 位身份证号'
+    return
+  }
+  realNameSaving.value = true
+  try {
+    const data = await userApi.submitRealName({ realName: name, idCardNo: idCard })
+    realName.value = {
+      verified: Boolean(data?.verified ?? true),
+      realName: data?.realName || name,
+      maskedIdCardNo: data?.maskedIdCardNo || ''
+    }
+    realNameForm.realName = ''
+    realNameForm.idCardNo = ''
+    toast.success('实名认证成功')
+  } catch (e) {
+    realNameError.value = e.message || '实名认证失败'
+  } finally {
+    realNameSaving.value = false
   }
 }
 
@@ -308,7 +392,7 @@ async function submitBinding(channel) {
 }
 
 onMounted(async () => {
-  await Promise.all([userStore.fetchMe(), loadNotificationSettings()])
+  await Promise.all([userStore.fetchMe(), loadNotificationSettings(), loadRealName()])
 })
 
 onBeforeUnmount(() => {
@@ -396,7 +480,7 @@ onBeforeUnmount(() => {
                     class="input"
                     :type="showPassword.newPassword ? 'text' : 'password'"
                     autocomplete="new-password"
-                    placeholder="6-32 位"
+                    placeholder="8-20 位，含字母和数字"
                   />
                   <button class="eye" type="button" @click="showPassword.newPassword = !showPassword.newPassword">
                     <AppIcon :name="showPassword.newPassword ? 'eye-off' : 'eye'" :size="16" />
@@ -501,6 +585,49 @@ onBeforeUnmount(() => {
           </section>
 
           <section class="card glass">
+            <header class="card-head">
+              <div class="card-title">
+                <span class="card-icon"><AppIcon name="shield" :size="17" /></span>
+                <div>
+                  <h3>实名认证</h3>
+                  <p>绑定收款账户前需完成实名，收款人姓名须与实名一致</p>
+                </div>
+              </div>
+            </header>
+
+            <div v-if="realNameLoading" class="notify-skeleton">
+              <div class="skeleton notify-skeleton-row" />
+            </div>
+            <template v-else>
+              <div v-if="realName.verified" class="realname-verified">
+                <span class="realname-badge"><AppIcon name="shield" :size="16" /> 已实名</span>
+                <div class="realname-info">
+                  <strong>{{ realName.realName }}</strong>
+                  <em>{{ realName.maskedIdCardNo }}</em>
+                </div>
+              </div>
+              <div v-else class="form-grid">
+                <div class="field">
+                  <label class="field-label">真实姓名</label>
+                  <input v-model="realNameForm.realName" class="input" maxlength="30" placeholder="与身份证一致" autocomplete="off" />
+                </div>
+                <div class="field">
+                  <label class="field-label">身份证号</label>
+                  <input v-model="realNameForm.idCardNo" class="input" maxlength="18" placeholder="18 位身份证号" autocomplete="off" />
+                </div>
+              </div>
+
+              <p v-if="realNameError" class="form-error">{{ realNameError }}</p>
+
+              <div v-if="!realName.verified" class="form-actions">
+                <button class="btn btn-primary btn-sm" :disabled="realNameSaving" @click="submitRealName">
+                  {{ realNameSaving ? '提交中…' : '提交实名认证' }}
+                </button>
+              </div>
+            </template>
+          </section>
+
+          <section class="card glass">
             <header class="card-head with-actions">
               <div class="card-title">
                 <span class="card-icon"><AppIcon name="bell" :size="17" /></span>
@@ -539,6 +666,24 @@ onBeforeUnmount(() => {
             </div>
 
             <p v-if="notifyError" class="form-error">{{ notifyError }}</p>
+
+            <div class="quality-row">
+              <div class="quality-text">
+                <strong><AppIcon name="disc" :size="15" /> 默认音质</strong>
+                <p>播放时优先使用的音质档位；会员专享音质需对应会员身份</p>
+              </div>
+              <select
+                class="input quality-select"
+                :value="notify.preferredQuality"
+                :disabled="qualitySaving || notifyLoading"
+                @change="saveQuality($event.target.value)"
+              >
+                <option v-for="q in QUALITY_OPTIONS" :key="q.value" :value="q.value">
+                  {{ q.label }}{{ q.need ? '（' + q.need + '）' : '（免费）' }}
+                </option>
+              </select>
+            </div>
+
             <p class="notify-foot">
               <AppIcon name="shield" :size="13" />
               偏好设置实时保存；关闭后仍可在消息中心查看历史记录。
@@ -875,6 +1020,86 @@ onBeforeUnmount(() => {
   color: var(--text-faint);
 }
 
+.quality-row {
+  margin-top: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.025);
+  flex-wrap: wrap;
+}
+
+.quality-text {
+  min-width: 0;
+}
+
+.quality-text strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.quality-text p {
+  margin-top: 5px;
+  font-size: 11.5px;
+  color: var(--text-faint);
+}
+
+.quality-select {
+  width: auto;
+  min-width: 160px;
+  flex-shrink: 0;
+}
+
+.realname-verified {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 18px;
+  border-radius: 12px;
+  border: 1px solid rgba(125, 211, 252, 0.22);
+  background: rgba(125, 211, 252, 0.06);
+}
+
+.realname-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--green);
+  background: rgba(74, 222, 128, 0.1);
+  border: 1px solid rgba(74, 222, 128, 0.28);
+}
+
+.realname-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.realname-info strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.realname-info em {
+  font-style: normal;
+  font-size: 12px;
+  color: var(--text-faint);
+  word-break: break-all;
+}
+
 .foot-note {
   display: flex;
   align-items: center;
@@ -918,6 +1143,18 @@ onBeforeUnmount(() => {
 
   .form-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .quality-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .quality-select {
+    width: 100%;
+    min-width: 0;
   }
 }
 </style>

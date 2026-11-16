@@ -224,11 +224,15 @@ export const usePlayerStore = defineStore('player', {
       if (audioEl) {
         audioEl.pause()
         this.saveProgress()
+        // PLAY-02：暂停时上报播放流水（fail-silent）
+        this.reportPlayFlow()
       }
     },
 
     next(auto = false) {
       if (!this.queue.length) return
+      // PLAY-02：切歌前上报上一首播放流水（fail-silent）
+      this.reportPlayFlow()
       if (auto && this.playMode === 'single') {
         this.seek(0)
         this.ensureAudio().play().catch(() => {})
@@ -260,6 +264,8 @@ export const usePlayerStore = defineStore('player', {
         this.seek(0)
         return
       }
+      // PLAY-02：切歌前上报上一首播放流水（fail-silent）
+      this.reportPlayFlow()
       let prevIndex = this.currentIndex - 1
       if (prevIndex < 0) prevIndex = this.queue.length - 1
       this.currentIndex = prevIndex
@@ -364,6 +370,8 @@ export const usePlayerStore = defineStore('player', {
           } else {
             useToastStore().info('会员专属歌曲，先免费试听 30 秒，开通 VIP 畅听完整版')
           }
+          // PLAY-03：试听开始时尽量走 preview 计数（每日 5 次），失败静默不影响原流程
+          this.countPreview(song)
         }
       } catch {
         this.previewLimit = 0
@@ -371,6 +379,29 @@ export const usePlayerStore = defineStore('player', {
       if (getToken()) {
         libraryApi.recordPlay({ songId: song.id, isCompleted: false, playDuration: 0 }).catch(() => {})
       }
+    },
+
+    /**
+     * 试听计数（PLAY-03）：调用 preview 接口签发凭证并扣减每日次数。
+     * 返回的 previewLimit 优先用于覆盖播放器试听边界；接口报错（如次数用完）时 toast 提示。
+     */
+    countPreview(song) {
+      if (!song || song.isLocal) return Promise.resolve()
+      return musicApi
+        .preview(song.id)
+        .then((data) => {
+          if (data?.previewLimit && Number(data.previewLimit) > 0) {
+            this.previewLimit = Number(data.previewLimit)
+          }
+          return data
+        })
+        .catch((e) => {
+          const message = e?.message || ''
+          if (message.includes('用完') || message.includes('限量') || message.includes('试听')) {
+            useToastStore().info(message, 4000)
+          }
+          return null
+        })
     },
 
     /**
@@ -444,6 +475,18 @@ export const usePlayerStore = defineStore('player', {
       libraryApi
         .recordPlay({ songId: song.id, isCompleted: true, playDuration: Math.round(this.currentTime) })
         .catch(() => {})
+      // PLAY-02：上报播放流水（实际播放秒数 + 是否试听），失败静默
+      this.reportPlayFlow()
+    },
+
+    /** 播放流水上报（PLAY-02）：fail-silent，避免影响播放主流程 */
+    reportPlayFlow() {
+      const song = this.current
+      if (!song || song.isLocal || !getToken()) return
+      const played = Math.round(this.currentTime)
+      if (played <= 0) return
+      const isPreview = this.previewLimit > 0 && played >= this.previewLimit - 1
+      musicApi.reportPlayRecord(song.id, played, isPreview).catch(() => {})
     },
 
     handleEnded() {

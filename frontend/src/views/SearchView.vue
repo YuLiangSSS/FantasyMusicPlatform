@@ -25,6 +25,33 @@ const result = ref({ songs: [], artists: [], albums: [], total: 0 })
 const hotKeywords = ref([])
 const history = ref(JSON.parse(localStorage.getItem('fantasy_search_history') || '[]'))
 
+// PLAY-01：检索筛选（语种 / 曲目级别 / 排序）
+const language = ref('')
+const songLevel = ref('')
+const sortType = ref('')
+const LANGUAGE_OPTIONS = [
+  { value: '', label: '全部语种' },
+  { value: '国语', label: '国语' },
+  { value: '粤语', label: '粤语' },
+  { value: '英语', label: '英语' },
+  { value: '日语', label: '日语' },
+  { value: '韩语', label: '韩语' },
+  { value: '纯音乐', label: '纯音乐' }
+]
+const LEVEL_OPTIONS = [
+  { value: '', label: '全部级别' },
+  { value: '0', label: '免费' },
+  { value: '1', label: '会员' },
+  { value: '2', label: '超级会员' },
+  { value: '3', label: '收费单曲' }
+]
+const SORT_OPTIONS = [
+  { value: '', label: '默认排序' },
+  { value: 'hot', label: '最热' },
+  { value: 'new', label: '最新' }
+]
+const hasFilter = computed(() => Boolean(language.value || songLevel.value || sortType.value))
+
 const tabs = [
   { key: 'all', label: '综合' },
   { key: 'song', label: '单曲' },
@@ -56,7 +83,10 @@ async function runSearch(reset = true) {
       keyword: keywordAtRequest,
       type: type.value,
       page: page.value,
-      size
+      size,
+      ...(language.value ? { language: language.value } : {}),
+      ...(songLevel.value !== '' ? { songLevel: Number(songLevel.value) } : {}),
+      ...(sortType.value ? { sortType: sortType.value } : {})
     })
     if (seq !== searchSeq) return
     if (reset) {
@@ -101,6 +131,18 @@ function changeTab(key) {
 function loadMore() {
   page.value += 1
   runSearch(false)
+}
+
+/** 筛选变化：重置到第 1 页重新检索 */
+function onFilterChange() {
+  if (hasKeyword.value) runSearch(true)
+}
+
+function resetFilters() {
+  language.value = ''
+  songLevel.value = ''
+  sortType.value = ''
+  onFilterChange()
 }
 
 function playSong(song) {
@@ -187,6 +229,28 @@ onMounted(async () => {
             {{ tab.label }}
           </button>
         </nav>
+
+        <div v-if="hasKeyword" class="filter-bar">
+          <label class="filter-item">
+            <span>语种</span>
+            <select v-model="language" class="filter-select" @change="onFilterChange">
+              <option v-for="opt in LANGUAGE_OPTIONS" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
+            </select>
+          </label>
+          <label class="filter-item">
+            <span>级别</span>
+            <select v-model="songLevel" class="filter-select" @change="onFilterChange">
+              <option v-for="opt in LEVEL_OPTIONS" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
+            </select>
+          </label>
+          <label class="filter-item">
+            <span>排序</span>
+            <select v-model="sortType" class="filter-select" @change="onFilterChange">
+              <option v-for="opt in SORT_OPTIONS" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
+            </select>
+          </label>
+          <button v-if="hasFilter" class="btn btn-ghost btn-sm filter-reset" @click="resetFilters">重置</button>
+        </div>
       </header>
 
       <div v-if="loading && !result.songs.length" class="loading-block">
@@ -403,6 +467,48 @@ onMounted(async () => {
   background: var(--accent-gradient);
 }
 
+.filter-bar {
+  margin-top: 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.filter-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--text-faint);
+}
+
+.filter-select {
+  height: 34px;
+  padding: 0 30px 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background-color: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  font-size: 12.5px;
+  appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, rgba(255, 255, 255, 0.45) 50%),
+    linear-gradient(135deg, rgba(255, 255, 255, 0.45) 50%, transparent 50%);
+  background-position: calc(100% - 16px) 50%, calc(100% - 11px) 50%;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+  cursor: pointer;
+}
+
+.filter-select:focus {
+  border-color: rgba(167, 139, 250, 0.5);
+  outline: none;
+}
+
+.filter-reset {
+  height: 34px;
+}
+
 .loading-block {
   padding: 90px 0;
   display: flex;
@@ -607,6 +713,23 @@ onMounted(async () => {
 
   .album-grid {
     grid-template-columns: repeat(2, 1fr);
+  }
+
+  .filter-bar {
+    gap: 8px;
+  }
+
+  .filter-item {
+    flex: 1 1 30%;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 5px;
+    min-width: 0;
+  }
+
+  .filter-select {
+    width: 100%;
+    font-size: 16px;
   }
 }
 </style>

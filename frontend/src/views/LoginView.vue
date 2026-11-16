@@ -23,6 +23,7 @@ const error = ref('')
 const showPassword = ref(false)
 
 const form = ref({ account: '', password: '' })
+const rememberMe = ref(false)
 const forgot = ref({ account: '', newPassword: '', confirm: '' })
 
 const {
@@ -58,6 +59,11 @@ const {
 
 function afterLogin() {
   library.loadAll(true)
+  // 管理员登录后直接进入运营后台（ACC-01）
+  if (userStore.isAdmin) {
+    router.replace('/admin/dashboard')
+    return
+  }
   const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/'
   router.replace(redirect)
 }
@@ -83,7 +89,8 @@ async function submit() {
   try {
     await userStore.login({
       account: form.value.account.trim(),
-      password: form.value.password
+      password: form.value.password,
+      rememberMe: rememberMe.value
     })
     toast.success(`欢迎回来，${userStore.displayName}`)
     afterLogin()
@@ -159,8 +166,8 @@ async function submitForgot() {
     error.value = '请输入发送到绑定邮箱的 6 位验证码'
     return
   }
-  if (forgot.value.newPassword.length < 6) {
-    error.value = '新密码至少 6 位'
+  if (!/^(?=.*[A-Za-z])(?=.*\d)[\S]{8,20}$/.test(forgot.value.newPassword)) {
+    error.value = '新密码需为 8-20 位，且同时包含字母和数字'
     return
   }
   if (forgot.value.newPassword !== forgot.value.confirm) {
@@ -234,6 +241,11 @@ async function submitForgot() {
               </button>
             </div>
           </div>
+
+          <label class="remember-row">
+            <input v-model="rememberMe" type="checkbox" />
+            <span>记住登录（30 天内免登录）</span>
+          </label>
         </template>
 
         <template v-else-if="loginMode === 'sms'">
@@ -401,7 +413,7 @@ async function submitForgot() {
         <p v-if="forgotCodeError" class="auth-error">{{ forgotCodeError }}</p>
         <div class="field">
           <label class="field-label">新密码</label>
-          <input v-model="forgot.newPassword" class="input" type="password" placeholder="至少 6 位" />
+          <input v-model="forgot.newPassword" class="input" type="password" placeholder="8-20 位，含字母和数字" />
         </div>
         <div class="field">
           <label class="field-label">确认新密码</label>
@@ -489,6 +501,24 @@ async function submitForgot() {
 .code-row {
   display: flex;
   gap: 10px;
+}
+
+.remember-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: -6px;
+  font-size: 12.5px;
+  color: var(--text-dim);
+  cursor: pointer;
+  user-select: none;
+}
+
+.remember-row input {
+  width: 15px;
+  height: 15px;
+  accent-color: #a78bfa;
+  flex-shrink: 0;
 }
 
 .code-row .input {

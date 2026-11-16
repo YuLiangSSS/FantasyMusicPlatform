@@ -952,7 +952,7 @@ onMounted(async () => {
             <header class="form-head">
               <div>
                 <h3>收款账户</h3>
-                <p>绑定支付宝 / 微信 / 银行卡收款账户（最多 5 个，账号脱敏展示）</p>
+                <p>绑定支付宝 / 微信 / 银行卡收款账户（每渠道仅一个，账号脱敏展示）</p>
               </div>
               <AppIcon name="user" :size="18" class="form-icon" />
             </header>
@@ -969,6 +969,11 @@ onMounted(async () => {
               </li>
             </ul>
             <p v-else class="wallet-empty">还没有绑定收款账户</p>
+
+            <p class="payout-tip">
+              <AppIcon name="shield" :size="13" />
+              需先完成实名认证，收款人姓名须与实名一致；每个渠道仅可绑定一个账户。
+            </p>
 
             <div class="payout-form">
               <select v-model="payoutForm.channel" class="wallet-select" aria-label="收款渠道">
@@ -1765,6 +1770,8 @@ select.input {
 .payout-meta em { font-style: normal; font-size: 11.5px; opacity: 0.55; }
 .payout-badge { flex-shrink: 0; font-size: 11px; padding: 2px 8px; border-radius: 999px; background: rgba(110, 231, 168, 0.16); color: #6ee7a8; }
 .payout-remove { color: var(--text-faint, rgba(255, 255, 255, 0.5)); }
+.payout-tip { display: flex; align-items: flex-start; gap: 7px; margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; font-size: 11.5px; line-height: 1.6; color: var(--text-faint); background: rgba(125, 211, 252, 0.06); border: 1px solid rgba(125, 211, 252, 0.18); }
+.payout-tip :deep(svg) { flex-shrink: 0; margin-top: 1px; color: var(--cyan); }
 .payout-form { display: flex; flex-wrap: wrap; gap: 8px; }
 .payout-form .wallet-input { flex: 1; min-width: 130px; }
 .payout-form .wallet-select { flex-shrink: 0; }

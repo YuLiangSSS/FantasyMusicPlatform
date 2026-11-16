@@ -29,6 +29,20 @@ const sleepOpen = ref(false)
 const adOpen = ref(false)
 const previewPromptOpen = ref(false)
 
+/* --------------------------------------------- PLAY-04 歌词增强 */
+/** 三句紧凑模式 */
+const lyricCompact = ref(false)
+/** 歌词字号：-1 小 / 0 中 / 1 大 */
+const lyricScale = ref(0)
+/** 歌词偏移（毫秒）：正值让歌词提前显示 */
+const lyricOffset = ref(0)
+const lyricFontSize = computed(() => {
+  const sizes = { '-1': '13px', 0: '15px', 1: '18px' }
+  return sizes[lyricScale.value] || '15px'
+})
+/** 分享歌词卡片 */
+const shareOpen = ref(false)
+
 const song = computed(() => player.current)
 /** 本地导入歌曲：不显示收藏 / 添加到歌单 / 论坛入口，无歌词 */
 const isLocal = computed(() => Boolean(song.value?.isLocal))
@@ -42,7 +56,7 @@ const adAvailable = computed(() => {
   return false
 })
 const favorited = computed(() => (song.value && !isLocal.value ? library.isFavorite(song.value.id) : false))
-const activeIndex = computed(() => activeLyricIndex(player.lyric, player.currentTime))
+const activeIndex = computed(() => activeLyricIndex(player.lyric, player.currentTime - lyricOffset.value / 1000))
 const modeIcon = computed(() =>
   player.playMode === 'single' ? 'repeat-one' : player.playMode === 'shuffle' ? 'shuffle' : 'repeat'
 )
@@ -69,7 +83,7 @@ function scrollToActive() {
 }
 
 watch(activeIndex, () => {
-  if (player.fullscreen && player.playing) scrollToActive()
+  if (player.fullscreen && player.playing && !lyricCompact.value) scrollToActive()
 })
 
 watch(
@@ -165,6 +179,44 @@ function onKeydown(event) {
   } else if (event.code === 'ArrowLeft') {
     player.seek(player.currentTime - 5)
   }
+}
+
+/** PLAY-04 三句紧凑模式：仅显示当前句 + 上下各一句 */
+const compactLines = computed(() => {
+  const lyrics = player.lyric || []
+  if (!lyrics.length) return []
+  const center = Math.max(0, activeIndex.value)
+  const start = Math.max(0, center - 1)
+  const end = Math.min(lyrics.length, center + 2)
+  const result = []
+  for (let i = start; i < end; i++) {
+    result.push({ index: i, text: lyrics[i].text, time: lyrics[i].time, rel: i - center })
+  }
+  return result
+})
+
+function adjustOffset(deltaMs) {
+  const next = Math.max(-5000, Math.min(5000, lyricOffset.value + deltaMs))
+  lyricOffset.value = next
+}
+
+function adjustScale(delta) {
+  lyricScale.value = Math.max(-1, Math.min(1, lyricScale.value + delta))
+}
+
+/** 分享卡片当前歌词：优先当前句，没有则取第一句 */
+const shareLyricText = computed(() => {
+  const lyrics = player.lyric || []
+  if (!lyrics.length) return '♪'
+  const idx = activeIndex.value >= 0 ? activeIndex.value : 0
+  return lyrics[idx]?.text || '♪'
+})
+
+function openShare() {
+  shareOpen.value = true
+}
+function closeShare() {
+  shareOpen.value = false
 }
 
 onMounted(() => {
@@ -273,9 +325,50 @@ onBeforeUnmount(() => {
       <section class="fp-lyric glass">
         <div class="lyric-head">
           <h3>歌词</h3>
-          <span v-if="player.lyricLoading" class="faint">加载中…</span>
+          <div class="lyric-tools">
+            <button
+              class="lyric-tool"
+              :class="{ active: lyricCompact }"
+              title="三句紧凑模式"
+              @click="lyricCompact = !lyricCompact"
+            >
+              {{ lyricCompact ? '三句' : '全屏' }}
+            </button>
+            <div class="lyric-tool-group" title="歌词字号">
+              <button class="lyric-tool" :disabled="lyricScale <= -1" @click="adjustScale(-1)">A−</button>
+              <button class="lyric-tool" :disabled="lyricScale >= 1" @click="adjustScale(1)">A+</button>
+            </div>
+            <div class="lyric-tool-group" title="歌词偏移">
+              <button class="lyric-tool" @click="adjustOffset(-500)">−0.5s</button>
+              <span class="lyric-offset">{{ (lyricOffset / 1000).toFixed(1) }}s</span>
+              <button class="lyric-tool" @click="adjustOffset(500)">+0.5s</button>
+            </div>
+            <button v-if="player.lyric.length && !isLocal" class="lyric-tool" title="分享歌词" @click="openShare">
+              分享
+            </button>
+          </div>
         </div>
-        <div v-if="player.lyric.length" ref="lyricRef" class="lyric-scroll" :class="{ paused: !player.playing }">
+
+        <!-- 三句紧凑模式 -->
+        <div v-if="lyricCompact && player.lyric.length" class="lyric-compact" :style="{ '--lyric-font-size': lyricFontSize }">
+          <p
+            v-for="line in compactLines"
+            :key="line.index"
+            class="lyric-line compact-line"
+            :class="{ active: line.rel === 0, passed: line.rel < 0 }"
+            @click="player.seek(line.time)"
+          >
+            {{ line.text }}
+          </p>
+        </div>
+
+        <div
+          v-else-if="player.lyric.length"
+          ref="lyricRef"
+          class="lyric-scroll"
+          :class="{ paused: !player.playing }"
+          :style="{ '--lyric-font-size': lyricFontSize }"
+        >
           <div class="lyric-spacer" />
           <p
             v-for="(line, index) in player.lyric"
@@ -384,6 +477,20 @@ onBeforeUnmount(() => {
 
     <AdUnlockDialog v-model="adOpen" :song-id="song?.id" :song-title="song?.title || ''" />
     <PreviewUpsellDialog v-model="previewPromptOpen" :song="song" />
+
+    <!-- PLAY-04 歌词分享卡片（可截图） -->
+    <div v-if="shareOpen" class="lyric-share-mask" @click.self="closeShare">
+      <div class="lyric-share">
+        <div class="lyric-share-card">
+          <p class="share-brand">幻乐 · FANTASY MUSIC</p>
+          <p class="share-lyric">{{ shareLyricText }}</p>
+          <p class="share-song">{{ song?.title }} — {{ song?.artistName }}</p>
+          <img v-if="song?.coverUrl" class="share-cover" :src="song.coverUrl" :alt="song?.title" />
+        </div>
+        <p class="share-tip">长按保存 / 截图分享</p>
+        <button class="btn btn-ghost btn-sm share-close" @click="closeShare">关闭</button>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -730,6 +837,182 @@ onBeforeUnmount(() => {
   font-weight: 500;
 }
 
+.lyric-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.lyric-tool-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.lyric-tool {
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  color: var(--text-dim);
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.04);
+  white-space: nowrap;
+  transition: color 0.2s, border-color 0.2s, background 0.2s;
+}
+
+.lyric-tool:hover:not(:disabled) {
+  color: var(--text);
+  border-color: rgba(167, 139, 250, 0.4);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.lyric-tool.active {
+  color: var(--cyan);
+  border-color: rgba(125, 211, 252, 0.4);
+  background: rgba(125, 211, 252, 0.1);
+}
+
+.lyric-tool:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.lyric-offset {
+  font-size: 11px;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+  min-width: 34px;
+  text-align: center;
+}
+
+.lyric-compact {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 28px;
+  text-align: center;
+}
+
+.compact-line {
+  max-width: 100%;
+  width: 100%;
+  padding: 10px 0;
+  text-align: center;
+  transform-origin: center;
+}
+
+.compact-line.passed {
+  opacity: 0.6;
+}
+
+.compact-line.active {
+  transform: scale(1.06);
+}
+
+.lyric-share-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 260;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(4, 6, 13, 0.72);
+  backdrop-filter: blur(6px);
+}
+
+.lyric-share {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  max-width: 360px;
+  width: 100%;
+}
+
+.lyric-share-card {
+  position: relative;
+  width: 100%;
+  padding: 34px 28px 30px;
+  border-radius: 20px;
+  background: linear-gradient(155deg, #1a1f36, #0d1020 70%);
+  border: 1px solid rgba(167, 139, 250, 0.28);
+  box-shadow: 0 30px 80px -30px #000;
+  text-align: center;
+  overflow: hidden;
+}
+
+.share-brand {
+  font-size: 9px;
+  letter-spacing: 0.28em;
+  color: var(--text-faint);
+  text-transform: uppercase;
+}
+
+.share-lyric {
+  margin-top: 26px;
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.7;
+  background: linear-gradient(115deg, #a5e5ff, #d8caff 60%, #f9a8d4);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  word-break: break-word;
+}
+
+.share-song {
+  margin-top: 20px;
+  font-size: 12.5px;
+  color: var(--text-dim);
+}
+
+.share-cover {
+  width: 64px;
+  height: 64px;
+  border-radius: 12px;
+  object-fit: cover;
+  margin-top: 18px;
+  box-shadow: 0 10px 26px -10px #000;
+}
+
+.share-tip {
+  font-size: 12px;
+  color: var(--text-faint);
+}
+
+.share-close {
+  min-width: 100px;
+}
+
+@media (max-width: 640px) {
+  .lyric-head {
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 16px 18px 10px;
+  }
+
+  .lyric-tools {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .lyric-tool {
+    height: 30px;
+    font-size: 11px;
+  }
+
+  .lyric-compact {
+    padding: 0 18px;
+  }
+}
+
 .lyric-scroll {
   flex: 1;
   overflow-y: auto;
@@ -750,7 +1033,7 @@ onBeforeUnmount(() => {
 .lyric-line {
   padding: 11px 0;
   max-width: 620px;
-  font-size: 15px;
+  font-size: var(--lyric-font-size, 15px);
   line-height: 1.6;
   color: rgba(255, 255, 255, 0.46);
   cursor: pointer;

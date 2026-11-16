@@ -11,6 +11,7 @@ import SongRow from '@/components/SongRow.vue'
 import BaseModal from '@/components/BaseModal.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import ImageUploadInput from '@/components/ImageUploadInput.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -22,11 +23,16 @@ const playlist = ref(null)
 const songs = ref([])
 const loading = ref(true)
 const editOpen = ref(false)
-const editForm = ref({ name: '', description: '', isPublic: true })
+const editForm = ref({ name: '', description: '', isPublic: true, coverUrl: '', tagsText: '' })
 const saving = ref(false)
 const confirmRemove = ref(null)
 const confirmDelete = ref(false)
 const deleting = ref(false)
+
+/* PL-04 批量导入歌曲 */
+const importOpen = ref(false)
+const importText = ref('')
+const importing = ref(false)
 
 // SVC-04：歌单收藏 + 歌单内排序
 const favorited = ref(false)
@@ -80,9 +86,20 @@ function openEdit() {
   editForm.value = {
     name: playlist.value.name,
     description: playlist.value.description || '',
-    isPublic: playlist.value.isPublic
+    isPublic: playlist.value.isPublic,
+    coverUrl: playlist.value.coverUrl || '',
+    tagsText: (playlist.value.tags || []).join(', ')
   }
   editOpen.value = true
+}
+
+/** 标签解析：逗号 / 顿号 / 回车分隔，最多 3 个 */
+function parseTags(text) {
+  return String(text || '')
+    .split(/[,，、\n]/)
+    .map((t) => t.trim())
+    .filter(Boolean)
+    .slice(0, 3)
 }
 
 async function saveEdit() {
@@ -95,7 +112,9 @@ async function saveEdit() {
     playlist.value = await libraryApi.updatePlaylist(playlistId.value, {
       name: editForm.value.name.trim(),
       description: editForm.value.description.trim(),
-      isPublic: editForm.value.isPublic
+      isPublic: editForm.value.isPublic,
+      coverUrl: editForm.value.coverUrl || '',
+      tags: parseTags(editForm.value.tagsText)
     })
     await library.loadPlaylists()
     toast.success('歌单已更新')
@@ -104,6 +123,27 @@ async function saveEdit() {
     toast.error(e.message || '更新失败')
   } finally {
     saving.value = false
+  }
+}
+
+/** 批量导入歌曲（PL-04）：逗号 / 换行分隔的歌曲 ID */
+async function submitImport() {
+  if (!importText.value.trim()) {
+    toast.info('请输入要导入的歌曲 ID')
+    return
+  }
+  importing.value = true
+  try {
+    const data = await libraryApi.importPlaylistSongs(playlistId.value, importText.value.trim())
+    const added = data?.added || 0
+    toast.success(added > 0 ? `已导入 ${added} 首歌曲` : '歌曲已在该歌单中')
+    importOpen.value = false
+    importText.value = ''
+    await load()
+  } catch (e) {
+    toast.error(e.message || '导入失败')
+  } finally {
+    importing.value = false
   }
 }
 
@@ -226,6 +266,10 @@ onMounted(load)
                 <AppIcon name="edit" :size="15" />
                 编辑
               </button>
+              <button class="btn btn-ghost" @click="importOpen = true">
+                <AppIcon name="upload" :size="15" />
+                批量导入
+              </button>
               <button class="btn btn-ghost danger" @click="confirmDelete = true">
                 <AppIcon name="trash" :size="15" />
                 删除
@@ -290,6 +334,14 @@ onMounted(load)
           <label class="field-label">歌单简介</label>
           <textarea v-model="editForm.description" class="input" rows="3" maxlength="200" />
         </div>
+        <div class="field">
+          <label class="field-label">歌单封面</label>
+          <ImageUploadInput v-model="editForm.coverUrl" kind="playlist" />
+        </div>
+        <div class="field">
+          <label class="field-label">标签（最多 3 个，逗号或回车分隔）</label>
+          <input v-model="editForm.tagsText" class="input" maxlength="60" placeholder="例如：深夜, 治愈, 星海" />
+        </div>
         <label class="switch-row">
           <input v-model="editForm.isPublic" type="checkbox" />
           <span>公开歌单</span>
@@ -299,6 +351,27 @@ onMounted(load)
         <button class="btn btn-ghost btn-sm" @click="editOpen = false">取消</button>
         <button class="btn btn-primary btn-sm" :disabled="saving" @click="saveEdit">
           {{ saving ? '保存中…' : '保存' }}
+        </button>
+      </template>
+    </BaseModal>
+
+    <BaseModal v-model="importOpen" title="批量导入歌曲" width="440px">
+      <div class="edit-form">
+        <div class="field">
+          <label class="field-label">歌曲 ID 列表</label>
+          <textarea
+            v-model="importText"
+            class="input"
+            rows="5"
+            placeholder="输入逗号或换行分隔的歌曲 ID，例如：&#10;1001, 1002&#10;1003"
+          />
+        </div>
+        <p class="import-tip">粘贴在曲库中的歌曲 ID，已存在的歌曲会自动跳过。</p>
+      </div>
+      <template #footer>
+        <button class="btn btn-ghost btn-sm" @click="importOpen = false">取消</button>
+        <button class="btn btn-primary btn-sm" :disabled="importing" @click="submitImport">
+          {{ importing ? '导入中…' : '开始导入' }}
         </button>
       </template>
     </BaseModal>
@@ -584,6 +657,12 @@ onMounted(load)
   width: 16px;
   height: 16px;
   accent-color: #a78bfa;
+}
+
+.import-tip {
+  font-size: 11.5px;
+  color: var(--text-faint);
+  line-height: 1.6;
 }
 
 @media (max-width: 860px) {

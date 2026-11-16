@@ -1,8 +1,10 @@
 import http from './http'
 
 export const libraryApi = {
-  toggleFavorite: (songId) => http.post(`/library/favorites/${songId}/toggle`),
-  favorite: (songId) => http.post(`/library/favorites/${songId}`),
+  toggleFavorite: (songId, sourceScene) =>
+    http.post(`/library/favorites/${songId}/toggle`, null, { params: sourceScene ? { sourceScene } : {} }),
+  favorite: (songId, sourceScene) =>
+    http.post(`/library/favorites/${songId}`, null, { params: sourceScene ? { sourceScene } : {} }),
   unfavorite: (songId) => http.delete(`/library/favorites/${songId}`),
   favoriteList: (params) => http.get('/library/favorites', { params }),
   favoriteIds: () => http.get('/library/favorites/ids'),
@@ -15,6 +17,8 @@ export const libraryApi = {
   playlistSongs: (id) => http.get(`/library/playlists/${id}/songs`),
   addSongs: (id, songIds) => http.post(`/library/playlists/${id}/songs`, { songIds }),
   removeSong: (id, songId) => http.delete(`/library/playlists/${id}/songs/${songId}`),
+  /** 批量导入歌曲（PL-04）：粘贴逗号/换行分隔的歌曲 ID */
+  importPlaylistSongs: (id, text) => http.post(`/library/playlists/${id}/import`, { text }),
   // SVC-04：歌单收藏 + 歌单内排序
   favoritePlaylist: (id) => http.post(`/library/playlists/${id}/favorite`),
   unfavoritePlaylist: (id) => http.delete(`/library/playlists/${id}/favorite`),
@@ -28,6 +32,10 @@ export const libraryApi = {
   stats: () => http.get('/library/stats'),
   recordPlay: (data) => http.post('/library/history', data),
   recentPlays: (limit = 20) => http.get('/library/history/recent', { params: { limit } }),
+  /** 播放历史管理（PLAY-06）：分页 + 时间范围 + 是否听完筛选 */
+  getHistory: (params) => http.get('/library/history', { params }),
+  deleteHistory: (id) => http.delete(`/library/history/${id}`),
+  clearHistory: () => http.delete('/library/history'),
 
   /** 播放进度持久化（SVC-03）：保存/最近一条/指定歌曲 */
   saveProgress: (data) => http.put('/library/progress', data),
@@ -48,5 +56,7 @@ export const libraryApi = {
   weeklyReportHistory: (params) => http.get('/library/report/history', { params }),
   dislike: (songId) => http.post(`/library/dislikes/${songId}`),
   undoDislike: (songId) => http.delete(`/library/dislikes/${songId}`),
-  dislikeIds: () => http.get('/library/dislikes/ids')
+  dislikeIds: () => http.get('/library/dislikes/ids'),
+  /** 屏蔽列表（PL-02）：被屏蔽歌曲 + 恢复入口 */
+  blockedDislikes: () => http.get('/library/dislikes/blocked')
 }

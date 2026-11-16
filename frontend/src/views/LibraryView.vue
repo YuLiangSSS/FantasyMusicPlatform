@@ -16,6 +16,7 @@ import PlaylistCard from '@/components/PlaylistCard.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import BaseModal from '@/components/BaseModal.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
+import ImageUploadInput from '@/components/ImageUploadInput.vue'
 
 const router = useRouter()
 const userStore = useUserStore()
@@ -33,6 +34,7 @@ const tabs = [
   { key: 'discover', label: '发现歌单' },
   { key: 'purchased', label: '已购单曲' },
   { key: 'recent', label: '最近播放' },
+  { key: 'blocked', label: '屏蔽管理' },
   { key: 'downloads', label: '我的下载' },
   { key: 'local', label: '本地音乐' }
 ]
@@ -44,6 +46,21 @@ const favoritesLoading = ref(false)
 const recent = ref([])
 const recentLoading = ref(false)
 const stats = ref({ favoriteCount: 0, playlistCount: 0, playlistSongCount: 0 })
+
+/* ------------------------------------------------------------ 播放历史管理（PLAY-06） */
+const historyItems = ref([])
+const historyTotal = ref(0)
+const historyPage = ref(1)
+const historySize = 20
+const historyLoading = ref(false)
+const historyFilters = ref({ fromDate: '', toDate: '' })
+const historyDeletingId = ref(null)
+const historyClearing = ref(false)
+
+/* ------------------------------------------------------------ 屏蔽管理（PL-01/02） */
+const blockedList = ref([])
+const blockedLoading = ref(false)
+const blockedLoaded = ref(false)
 
 /* ------------------------------------------------------------ 我的下载（离线有效期） */
 const downloads = ref([])
@@ -118,6 +135,12 @@ function selectTab(key) {
   if (key === 'discover' && !discoverPlaylists.value.length && !discoverLoading.value) {
     loadDiscover()
   }
+  if (key === 'recent' && !historyItems.value.length && !historyLoading.value) {
+    loadHistory(true)
+  }
+  if (key === 'blocked' && !blockedLoaded.value && !blockedLoading.value) {
+    loadBlocked()
+  }
 }
 
 async function loadDiscover() {
@@ -147,7 +170,7 @@ async function loadFavoritePlaylists() {
 }
 
 const createOpen = ref(false)
-const createForm = ref({ name: '', description: '', isPublic: true })
+const createForm = ref({ name: '', description: '', isPublic: true, coverUrl: '', tagsText: '' })
 const creating = ref(false)
 
 const fileInput = ref(null)
@@ -191,6 +214,101 @@ async function loadRecent() {
     recent.value = []
   } finally {
     recentLoading.value = false
+  }
+}
+
+/** 播放历史分页加载（PLAY-06）：支持时间范围筛选 */
+async function loadHistory(reset = true) {
+  historyLoading.value = true
+  if (reset) historyPage.value = 1
+  const { fromDate, toDate } = historyFilters.value
+  try {
+    const data = await libraryApi.getHistory({
+      page: historyPage.value,
+      size: historySize,
+      ...(fromDate ? { fromDate } : {}),
+      ...(toDate ? { toDate } : {})
+    })
+    const records = data?.records || []
+    historyItems.value = reset ? records : [...historyItems.value, ...records]
+    historyTotal.value = data?.total || 0
+  } catch (e) {
+    if (reset) historyItems.value = []
+    toast.error(e.message || '播放历史加载失败')
+  } finally {
+    historyLoading.value = false
+  }
+}
+
+async function loadMoreHistory() {
+  historyPage.value += 1
+  await loadHistory(false)
+}
+
+async function deleteHistoryItem(item) {
+  if (historyDeletingId.value) return
+  historyDeletingId.value = item.id
+  try {
+    await libraryApi.deleteHistory(item.id)
+    historyItems.value = historyItems.value.filter((it) => it.id !== item.id)
+    historyTotal.value = Math.max(0, historyTotal.value - 1)
+    toast.success('已删除播放记录')
+  } catch (e) {
+    toast.error(e.message || '删除失败')
+  } finally {
+    historyDeletingId.value = null
+  }
+}
+
+async function clearAllHistory() {
+  if (historyClearing.value) return
+  historyClearing.value = true
+  try {
+    await libraryApi.clearHistory()
+    historyItems.value = []
+    historyTotal.value = 0
+    toast.success('播放历史已清空')
+  } catch (e) {
+    toast.error(e.message || '清空失败')
+  } finally {
+    historyClearing.value = false
+  }
+}
+
+function playHistoryItem(item) {
+  player.playQueue(
+    historyItems.value.map((it) => ({
+      id: it.songId,
+      title: it.title,
+      artistName: it.artistName,
+      coverUrl: it.coverUrl
+    })),
+    Math.max(historyItems.value.findIndex((it) => it.id === item.id), 0)
+  )
+}
+
+/** 屏蔽列表加载（PL-02） */
+async function loadBlocked() {
+  blockedLoading.value = true
+  try {
+    blockedList.value = (await libraryApi.blockedDislikes()) || []
+    blockedLoaded.value = true
+  } catch (e) {
+    blockedList.value = []
+    toast.error(e.message || '屏蔽列表加载失败')
+  } finally {
+    blockedLoading.value = false
+  }
+}
+
+async function restoreBlocked(item) {
+  const songId = item.songId || item.id
+  try {
+    await libraryApi.undoDislike(songId)
+    blockedList.value = blockedList.value.filter((it) => (it.songId || it.id) !== songId)
+    toast.success('已恢复该歌曲')
+  } catch (e) {
+    toast.error(e.message || '恢复失败')
   }
 }
 
@@ -330,8 +448,17 @@ function openPlaylist(playlist) {
 }
 
 function openCreate() {
-  createForm.value = { name: '', description: '', isPublic: true }
+  createForm.value = { name: '', description: '', isPublic: true, coverUrl: '', tagsText: '' }
   createOpen.value = true
+}
+
+/** 标签输入解析：逗号 / 顿号 / 回车分隔，最多 3 个（PL-03） */
+function parseTags(text) {
+  return String(text || '')
+    .split(/[,，、\n]/)
+    .map((t) => t.trim())
+    .filter(Boolean)
+    .slice(0, 3)
 }
 
 async function submitCreate() {
@@ -345,7 +472,9 @@ async function submitCreate() {
     const playlist = await library.createPlaylist({
       name,
       description: createForm.value.description.trim(),
-      isPublic: createForm.value.isPublic
+      isPublic: createForm.value.isPublic,
+      coverUrl: createForm.value.coverUrl || '',
+      tags: parseTags(createForm.value.tagsText)
     })
     toast.success('歌单创建成功')
     createOpen.value = false
@@ -607,21 +736,60 @@ watch(activeTab, (tab) => {
         />
       </section>
 
-      <!-- 最近播放 -->
+      <!-- 最近播放（PLAY-06 播放历史管理） -->
       <section v-else-if="activeTab === 'recent'" class="tab-panel">
-        <div v-if="recentLoading" class="panel-loading">
+        <div class="history-toolbar">
+          <div class="history-filters">
+            <label class="history-filter">
+              <span>从</span>
+              <input v-model="historyFilters.fromDate" type="date" class="input history-date" @change="loadHistory(true)" />
+            </label>
+            <label class="history-filter">
+              <span>到</span>
+              <input v-model="historyFilters.toDate" type="date" class="input history-date" @change="loadHistory(true)" />
+            </label>
+            <button class="btn btn-ghost btn-sm" @click="loadHistory(true)">刷新</button>
+          </div>
+          <button class="btn btn-ghost btn-sm history-clear" :disabled="historyClearing || !historyItems.length" @click="clearAllHistory">
+            <AppIcon name="trash" :size="14" />
+            {{ historyClearing ? '清空中…' : '清空全部' }}
+          </button>
+        </div>
+
+        <div v-if="historyLoading && !historyItems.length" class="panel-loading">
           <div v-for="i in 5" :key="i" class="skeleton row-skeleton" />
         </div>
-        <template v-else-if="recent.length">
-          <div class="panel-meta">按最近播放时间排序，最多展示 30 首</div>
+        <template v-else-if="historyItems.length">
+          <div class="panel-meta">共 {{ historyTotal }} 条播放记录</div>
           <div class="song-list">
-            <SongRow
-              v-for="(song, index) in recent"
-              :key="song.id"
-              :song="song"
-              :index="index"
-              @play="playRecent"
-            />
+            <div v-for="item in historyItems" :key="item.id" class="history-row">
+              <button class="history-play" :aria-label="`播放 ${item.title}`" @click="playHistoryItem(item)">
+                <img v-if="item.coverUrl" :src="item.coverUrl" :alt="item.title" loading="lazy" />
+                <span class="dl-play"><AppIcon name="play" :size="14" /></span>
+              </button>
+              <div class="history-info" @click="playHistoryItem(item)">
+                <strong>{{ item.title }}</strong>
+                <em>
+                  {{ item.artistName || '未知歌手' }}
+                  <span v-if="item.completed" class="history-done">已听完</span>
+                  <span v-else-if="item.playDuration">已听 {{ item.playDuration }}s</span>
+                  <span class="history-time">{{ (item.createTime || '').replace('T', ' ').slice(5, 16) }}</span>
+                </em>
+              </div>
+              <button
+                class="btn btn-ghost btn-sm history-del"
+                :disabled="historyDeletingId === item.id"
+                @click="deleteHistoryItem(item)"
+              >
+                <AppIcon name="trash" :size="14" />
+                删除
+              </button>
+            </div>
+          </div>
+          <div v-if="historyItems.length < historyTotal" class="load-more">
+            <button class="btn btn-ghost btn-sm" :disabled="historyLoading" @click="loadMoreHistory">
+              {{ historyLoading ? '加载中…' : '加载更多' }}
+            </button>
           </div>
         </template>
         <EmptyState
@@ -632,6 +800,34 @@ watch(activeTab, (tab) => {
         >
           <router-link to="/" class="btn btn-primary btn-sm">去听第一首</router-link>
         </EmptyState>
+      </section>
+
+      <!-- 屏蔽管理（PL-01/02） -->
+      <section v-else-if="activeTab === 'blocked'" class="tab-panel">
+        <div v-if="blockedLoading" class="panel-loading">
+          <div v-for="i in 4" :key="i" class="skeleton row-skeleton" />
+        </div>
+        <template v-else-if="blockedList.length">
+          <div class="panel-meta">共 {{ blockedList.length }} 首被屏蔽的歌曲 · 恢复后重新出现在推荐与搜索中</div>
+          <div class="song-list">
+            <div v-for="item in blockedList" :key="item.songId || item.id" class="history-row">
+              <div class="history-play static">
+                <img v-if="item.coverUrl" :src="item.coverUrl" :alt="item.title" loading="lazy" />
+              </div>
+              <div class="history-info">
+                <strong>{{ item.title || '歌曲 ' + (item.songId || item.id) }}</strong>
+                <em>{{ item.artistName || '未知歌手' }}</em>
+              </div>
+              <button class="btn btn-ghost btn-sm" @click="restoreBlocked(item)">恢复</button>
+            </div>
+          </div>
+        </template>
+        <EmptyState
+          v-else
+          icon="shield"
+          title="没有被屏蔽的歌曲"
+          description="在推荐或歌曲页点「不感兴趣」，被屏蔽的歌曲会出现在这里，可随时恢复。"
+        />
       </section>
 
       <!-- 已购单曲（SRS VIP-03）：付费单曲买过就永久拥有 -->
@@ -813,6 +1009,14 @@ watch(activeTab, (tab) => {
         <div class="field">
           <label class="field-label">歌单简介</label>
           <textarea v-model="createForm.description" class="input" rows="3" maxlength="200" placeholder="写点什么，让这个歌单更有故事" />
+        </div>
+        <div class="field">
+          <label class="field-label">歌单封面</label>
+          <ImageUploadInput v-model="createForm.coverUrl" kind="playlist" />
+        </div>
+        <div class="field">
+          <label class="field-label">标签（最多 3 个，逗号或回车分隔）</label>
+          <input v-model="createForm.tagsText" class="input" maxlength="60" placeholder="例如：深夜, 治愈, 星海" />
         </div>
         <label class="switch-row">
           <input v-model="createForm.isPublic" type="checkbox" />
@@ -1376,4 +1580,135 @@ watch(activeTab, (tab) => {
   gap: 8px;
   font-size: 13px;
   opacity: 0.85;
+}
+
+/* ------------------------------------------------------------ 播放历史 / 屏蔽 */
+.history-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 0 8px 14px;
+}
+
+.history-filters {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.history-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-faint);
+}
+
+.history-date {
+  height: 34px;
+  padding: 0 10px;
+  width: 150px;
+}
+
+.history-clear {
+  color: #fca5a5;
+}
+
+.history-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  transition: background 0.2s ease;
+}
+
+.history-row:hover {
+  background: var(--surface-glass);
+}
+
+.history-play {
+  position: relative;
+  width: 46px;
+  height: 46px;
+  flex-shrink: 0;
+  border: none;
+  border-radius: 10px;
+  padding: 0;
+  overflow: hidden;
+  cursor: pointer;
+  background: var(--surface-glass);
+}
+
+.history-play.static {
+  cursor: default;
+}
+
+.history-play img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.history-info {
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.history-play.static + .history-info {
+  cursor: default;
+}
+
+.history-info strong {
+  display: block;
+  font-size: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.history-info em {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-style: normal;
+  font-size: 12px;
+  color: var(--text-faint);
+  margin-top: 3px;
+}
+
+.history-done {
+  color: var(--green);
+}
+
+.history-time {
+  color: var(--text-faint);
+}
+
+.history-del {
+  flex-shrink: 0;
+  color: var(--text-faint);
+}
+
+@media (max-width: 640px) {
+  .history-filter {
+    flex: 1 1 40%;
+  }
+
+  .history-date {
+    width: 100%;
+  }
+
+  .history-row {
+    gap: 10px;
+  }
+
+  .history-del {
+    padding: 0 8px;
+  }
 }</style>
