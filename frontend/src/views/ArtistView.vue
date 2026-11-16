@@ -135,7 +135,7 @@ async function loadMoments() {
   }
 }
 
-/** 送礼播报（SRS SET-01）：最近打赏公开可见，歌手/送礼人可回复感谢 */
+/** 送礼播报（SRS SET-01）：最近打赏公开可见，只有歌手本人能回复感谢（接口用 canReply 控制） */
 const giftFeed = ref([])
 /** 送礼榜：按当前播报聚合送礼人星币，取前 3 名 */
 const weeklyTopGifters = computed(() => {
@@ -450,7 +450,7 @@ onBeforeUnmount(() => {
           </div>
         </section>
 
-        <!-- 送礼播报（SRS SET-01）：公开可见，歌手/送礼人可回复感谢 -->
+        <!-- 送礼播报（SRS SET-01）：公开可见，只有歌手本人能回复感谢 -->
         <section v-if="giftFeed.length" class="section gift-feed-section">
           <div class="section-head">
             <div>
