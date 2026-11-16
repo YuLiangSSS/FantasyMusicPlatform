@@ -14,4 +14,6 @@ public class ArtistDetail implements Serializable {
     private ArtistVO artist;
     private List<SongVO> hotSongs;
     private List<AlbumVO> albums;
+    /** 当前登录用户是否已关注该歌手；未登录时 false */
+    private Boolean following = false;
 }

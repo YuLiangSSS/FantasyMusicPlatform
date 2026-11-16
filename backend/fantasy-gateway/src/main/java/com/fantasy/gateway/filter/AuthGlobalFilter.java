@@ -219,6 +219,12 @@ public class AuthGlobalFilter implements GlobalFilter, Ordered {
             if (path.equals("/api/music/tips/summary") || path.equals("/api/music/ads/next")) {
                 return true;
             }
+            // 关注 / 取关歌手是写操作，必须带登录态：公开会被当成匿名，下游拿不到 userId。
+            // GET /api/music/artists/{id} 仍然公开（未登录只看歌手资料与粉丝数）
+            if (path.startsWith("/api/music/artists/") && path.endsWith("/follow")
+                    && !HttpMethod.GET.equals(method)) {
+                return false;
+            }
             // 曲库后台（/api/music/admin/**）、创作者中心（/api/music/creator/**）、
             // 收费单曲购买（/api/music/purchase/**）、打赏（/api/music/tips/**）
             // 与广告解锁（/api/music/ads/**）必须带登录态：

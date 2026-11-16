@@ -7,11 +7,14 @@ import com.fantasy.common.result.Result;
 import com.fantasy.common.security.UserContext;
 import com.fantasy.music.dto.AlbumDetail;
 import com.fantasy.music.dto.ArtistDetail;
+import com.fantasy.music.dto.FollowResult;
 import com.fantasy.music.dto.HomeResponse;
 import com.fantasy.music.dto.SearchResult;
 import com.fantasy.music.service.MusicService;
+import com.fantasy.music.service.SingerFollowService;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -32,6 +35,7 @@ import java.util.Map;
 public class MusicController {
 
     private final MusicService musicService;
+    private final SingerFollowService followService;
 
     @GetMapping("/home")
     public Result<HomeResponse> home() {
@@ -132,7 +136,22 @@ public class MusicController {
 
     @GetMapping("/artists/{id}")
     public Result<ArtistDetail> artist(@PathVariable Long id) {
-        return Result.success(musicService.artistDetail(id));
+        ArtistDetail detail = musicService.artistDetail(id);
+        // 公开接口带 token 时网关会转发身份，这里才能判断「我」是否已关注
+        detail.setFollowing(followService.isFollowing(id, UserContext.getUserId()));
+        return Result.success(detail);
+    }
+
+    /** 关注歌手：登录后调用，幂等 */
+    @PostMapping("/artists/{id}/follow")
+    public Result<FollowResult> followArtist(@PathVariable Long id) {
+        return Result.success(followService.follow(id, UserContext.getUserId()));
+    }
+
+    /** 取关歌手：登录后调用，幂等 */
+    @DeleteMapping("/artists/{id}/follow")
+    public Result<FollowResult> unfollowArtist(@PathVariable Long id) {
+        return Result.success(followService.unfollow(id, UserContext.getUserId()));
     }
 
     @GetMapping("/albums/{id}")

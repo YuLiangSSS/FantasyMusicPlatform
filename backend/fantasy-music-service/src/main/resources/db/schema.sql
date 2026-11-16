@@ -410,3 +410,17 @@ CREATE TABLE IF NOT EXISTS `music_song_ai_audit`
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4
   COLLATE = utf8mb4_unicode_ci COMMENT ='歌曲 AI 审核记录';
+
+-- 歌手关注关系：详情页「关注」按钮，粉丝数来自 cre_singer_info.follower_count
+CREATE TABLE IF NOT EXISTS `cre_singer_follow`
+(
+    `id`          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `user_id`     BIGINT UNSIGNED NOT NULL COMMENT '关注人（t_user.id）',
+    `singer_id`   BIGINT UNSIGNED NOT NULL COMMENT '被关注歌手（cre_singer_info.id）',
+    `create_time` DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_user_singer` (`user_id`, `singer_id`),
+    KEY `idx_singer_time` (`singer_id`, `create_time`)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_unicode_ci COMMENT ='歌手关注关系';

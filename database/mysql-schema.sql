@@ -24,6 +24,24 @@ CREATE DATABASE /*!32312 IF NOT EXISTS*/ `fantasy_music` /*!40100 DEFAULT CHARAC
 USE `fantasy_music`;
 
 --
+-- Table structure for table `cre_singer_follow`
+--
+
+DROP TABLE IF EXISTS `cre_singer_follow`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `cre_singer_follow` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `user_id` bigint unsigned NOT NULL COMMENT 'å…³æ³¨äººï¼ˆt_user.idï¼‰',
+  `singer_id` bigint unsigned NOT NULL COMMENT 'è¢«å…³æ³¨æ­Œæ‰‹ï¼ˆcre_singer_info.idï¼‰',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_user_singer` (`user_id`,`singer_id`),
+  KEY `idx_singer_time` (`singer_id`,`create_time`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='æ­Œæ‰‹å…³æ³¨å…³ç³»';
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
 -- Table structure for table `cre_singer_info`
 --
 
@@ -278,7 +296,7 @@ CREATE TABLE `rec_listen_report` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_user_week` (`user_id`,`week_start`),
   KEY `idx_user_time` (`user_id`,`create_time`)
-) ENGINE=InnoDB AUTO_INCREMENT=3 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='周听歌报告快照（SVC-10）';
+) ENGINE=InnoDB AUTO_INCREMENT=6 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='周听歌报告快照（SVC-10）';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -1038,7 +1056,7 @@ CREATE TABLE `t_share_rule` (
   `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_rule_type` (`rule_type`)
-) ENGINE=InnoDB AUTO_INCREMENT=19 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='收益分成规则';
+) ENGINE=InnoDB AUTO_INCREMENT=17 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='收益分成规则';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -1514,4 +1532,4 @@ CREATE TABLE `t_withdraw_apply` (
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 
--- Dump completed on 2026-11-16  1:32:21
+-- Dump completed on 2026-11-16  1:50:33
