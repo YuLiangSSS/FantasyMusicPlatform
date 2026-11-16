@@ -9,6 +9,9 @@ export const socialApi = {
   friends: () => http.get('/user/social/friends'),
   following: () => http.get('/user/social/following'),
   followers: () => http.get('/user/social/followers'),
+  /** 某个用户的关注 / 粉丝列表（主页点「关注」「粉丝」数字查看，userId 可以是自己） */
+  followingOf: (userId) => http.get(`/user/social/users/${userId}/following`),
+  followersOf: (userId) => http.get(`/user/social/users/${userId}/followers`),
   relation: (targetId) => http.get(`/user/social/relation/${targetId}`),
   /** 他人主页信息：关注/粉丝/好友数 + 与我的关系（评论区点昵称查看主页） */
   stats: (targetId) => http.get(`/user/social/stats/${targetId}`),

@@ -10,11 +10,13 @@ import { formatDate } from '@/utils/format'
 import { getApiBase, isApiBaseLocked, isNative } from '@/utils/platform'
 import QRCode from 'qrcode'
 import { walletApi } from '@/api/wallet'
+import { socialApi } from '@/api/social'
 import AppIcon from '@/components/AppIcon.vue'
 import SignInCard from '@/components/SignInCard.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
 import VipBadge from '@/components/VipBadge.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
+import FollowListModal from '@/components/FollowListModal.vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -37,6 +39,27 @@ const form = ref({
 
 const stats = computed(() => library.stats)
 const joinedAt = computed(() => formatDate(userStore.user?.createTime))
+
+/* ------------------------------------------------------------ 关注 / 粉丝 */
+const social = ref({ following: 0, followers: 0 })
+const followModal = ref({ open: false, tab: 'following' })
+
+async function loadSocial() {
+  try {
+    const data = await socialApi.summary()
+    social.value = {
+      following: Number(data?.following || 0),
+      followers: Number(data?.followers || 0)
+    }
+  } catch {
+    // 未登录或接口异常时保持原值
+  }
+}
+
+/** 点名片上的「关注」「粉丝」数字：打开列表弹窗 */
+function openFollows(tab) {
+  followModal.value = { open: true, tab }
+}
 /* ------------------------------------------------------------ 星币钱包 */
 const wallet = ref({ balance: 0, transactions: [] })
 /* SVC-06 交易：充值订单与退款 */
@@ -584,6 +607,7 @@ onMounted(async () => {
     setTimeout(() => document.getElementById('wallet-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300)
   }
   loadPayoutAccounts()
+  loadSocial()
   const user = await userStore.fetchMe()
   fillForm(user || userStore.user)
   library.loadStats()
@@ -633,6 +657,14 @@ onMounted(async () => {
               <strong>{{ stats.playlistSongCount }}</strong>
               <em>收录</em>
             </div>
+            <button type="button" class="stat-click" title="查看我关注的人" @click="openFollows('following')">
+              <strong>{{ social.following }}</strong>
+              <em>关注</em>
+            </button>
+            <button type="button" class="stat-click" title="查看我的粉丝" @click="openFollows('followers')">
+              <strong>{{ social.followers }}</strong>
+              <em>粉丝</em>
+            </button>
           </div>
 
           <div class="card-meta">
@@ -1077,6 +1109,14 @@ onMounted(async () => {
         </div>
       </div>
     </div>
+    <FollowListModal
+      v-model="followModal.open"
+      :user-id="userStore.user?.id"
+      :tab="followModal.tab"
+      :following-count="social.following"
+      :follower-count="social.followers"
+      @changed="loadSocial"
+    />
     <ConfirmDialog
       v-model="withdrawConfirmOpen"
       title="确认提现"
@@ -1178,8 +1218,8 @@ onMounted(async () => {
 
 .card-stats {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
   width: 100%;
   margin-top: 22px;
   padding: 16px 0;
@@ -1194,7 +1234,7 @@ onMounted(async () => {
 }
 
 .card-stats strong {
-  font-size: 18px;
+  font-size: 17px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
 }
@@ -1203,6 +1243,34 @@ onMounted(async () => {
   font-style: normal;
   font-size: 11px;
   color: var(--text-faint);
+}
+
+/* 关注 / 粉丝：可点开的统计项 */
+.stat-click {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 0;
+  border-radius: 10px;
+  background: transparent;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background 0.2s, border-color 0.2s, transform 0.2s;
+}
+
+.stat-click strong {
+  color: var(--cyan);
+}
+
+.stat-click:hover {
+  background: rgba(125, 211, 252, 0.08);
+  border-color: rgba(125, 211, 252, 0.22);
+  transform: translateY(-1px);
+}
+
+.stat-click:hover em {
+  color: var(--cyan);
 }
 
 .card-meta {

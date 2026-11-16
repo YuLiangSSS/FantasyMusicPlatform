@@ -16,6 +16,7 @@ import { useToastStore } from '@/stores/toast'
 import { formatCount, formatDate, relativeTime } from '@/utils/format'
 import AppIcon from '@/components/AppIcon.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import FollowListModal from '@/components/FollowListModal.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
 import VipBadge from '@/components/VipBadge.vue'
 
@@ -76,10 +77,26 @@ const isFriend = computed(() => stats.value?.friend === true)
 const followedBy = computed(() => stats.value?.followedBy === true)
 
 const statItems = computed(() => [
-  { label: '关注', value: formatCount(stats.value?.followingCount ?? 0) },
-  { label: '粉丝', value: formatCount(stats.value?.followerCount ?? 0) },
-  { label: '好友', value: formatCount(stats.value?.friendCount ?? 0) }
+  { key: 'following', label: '关注', value: formatCount(stats.value?.followingCount ?? 0), clickable: true },
+  { key: 'followers', label: '粉丝', value: formatCount(stats.value?.followerCount ?? 0), clickable: true },
+  { key: 'friends', label: '好友', value: formatCount(stats.value?.friendCount ?? 0), clickable: false }
 ])
+
+/* 点「关注」「粉丝」数字查看对应列表 */
+const followModal = ref({ open: false, tab: 'following' })
+
+function openFollows(tab) {
+  if (!stats.value) return
+  followModal.value = { open: true, tab }
+}
+
+async function reloadStats() {
+  try {
+    stats.value = (await socialApi.stats(userId.value)) || null
+  } catch {
+    // 关系刷新失败不打断页面
+  }
+}
 
 /** 时间轴事件统一结构：{ key, type, icon, time, ... } */
 const events = computed(() => {
@@ -336,10 +353,22 @@ onMounted(load)
               {{ signature || '这个人很神秘，还没有留下签名' }}
             </p>
             <div class="hero-stats">
-              <span v-for="item in statItems" :key="item.label" class="hero-stat">
-                <strong>{{ item.value }}</strong>
-                <em>{{ item.label }}</em>
-              </span>
+              <template v-for="item in statItems" :key="item.label">
+                <button
+                  v-if="item.clickable"
+                  type="button"
+                  class="hero-stat is-clickable"
+                  :title="`查看${item.label}列表`"
+                  @click="openFollows(item.key)"
+                >
+                  <strong>{{ item.value }}</strong>
+                  <em>{{ item.label }}</em>
+                </button>
+                <span v-else class="hero-stat">
+                  <strong>{{ item.value }}</strong>
+                  <em>{{ item.label }}</em>
+                </span>
+              </template>
             </div>
           </div>
           <div class="hero-actions">
@@ -509,6 +538,14 @@ onMounted(load)
         />
       </section>
     </div>
+    <FollowListModal
+      v-model="followModal.open"
+      :user-id="userId"
+      :tab="followModal.tab"
+      :following-count="Number(stats?.followingCount || 0)"
+      :follower-count="Number(stats?.followerCount || 0)"
+      @changed="reloadStats"
+    />
   </div>
 </template>
 
@@ -678,6 +715,27 @@ onMounted(load)
 
 .hero-stat em {
   font-style: normal;
+}
+
+/* 关注 / 粉丝可点开列表 */
+.hero-stat.is-clickable {
+  padding: 4px 10px;
+  margin: -4px -10px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  cursor: pointer;
+  transition: background 0.2s, border-color 0.2s;
+}
+
+.hero-stat.is-clickable:hover {
+  background: rgba(125, 211, 252, 0.08);
+  border-color: rgba(125, 211, 252, 0.22);
+}
+
+.hero-stat.is-clickable:hover em,
+.hero-stat.is-clickable:hover strong {
+  color: var(--cyan);
 }
 
 .hero-actions {
