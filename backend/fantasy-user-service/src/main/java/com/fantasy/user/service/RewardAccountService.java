@@ -44,6 +44,10 @@ public class RewardAccountService {
     private static final String TYPE_WITHDRAW = "WITHDRAW";
     private static final String PREFIX_WITHDRAW = "WD";
 
+    /** 提现门槛：起步 100 星币（≈1 元），且只能是 100 的整数倍 */
+    public static final long MIN_WITHDRAW_COINS = 100;
+    public static final long WITHDRAW_STEP_COINS = 100;
+
     private final RewardAccountMapper accountMapper;
     private final RewardTxMapper txMapper;
     private final CoinOrderMapper coinOrderMapper;
@@ -105,6 +109,13 @@ public class RewardAccountService {
     public CoinOrder withdraw(Long userId, long coins, String channel) {
         if (coins <= 0) {
             throw new BizException(400, "提现星币数量不合法");
+        }
+        if (coins < MIN_WITHDRAW_COINS) {
+            throw new BizException(400, "签到收益提现至少 " + MIN_WITHDRAW_COINS + " 星币（≈ "
+                    + coinsToYuan(MIN_WITHDRAW_COINS).toPlainString() + " 元）");
+        }
+        if (coins % WITHDRAW_STEP_COINS != 0) {
+            throw new BizException(400, "提现数量必须是 " + WITHDRAW_STEP_COINS + " 星币的整数倍");
         }
         String payChannel = normalizeChannel(channel);
         ensureAccount(userId);

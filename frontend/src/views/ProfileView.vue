@@ -14,6 +14,7 @@ import AppIcon from '@/components/AppIcon.vue'
 import SignInCard from '@/components/SignInCard.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
 import VipBadge from '@/components/VipBadge.vue'
+import ConfirmDialog from '@/components/ConfirmDialog.vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -43,8 +44,10 @@ const walletOrders = ref([])
 const refundDialog = ref({ orderId: null, reason: '' })
 const refundBusy = ref(false)
 const rechargeYuan = ref(6)
-const withdrawCoins = ref(600)
+const withdrawCoins = ref(100)
 const withdrawChannel = ref('ALIPAY')
+const withdrawConfirmOpen = ref(false)
+const withdrawPending = ref(0)
 const walletBusy = ref(false)
 const rechargeQr = ref({ text: '', yuan: 0, payUrl: '', channel: '', orderId: null })
 const qrCanvas = ref(null)
@@ -294,14 +297,30 @@ async function doWithdraw() {
     toast.error('请输入正确的提现星币数')
     return
   }
+  if (coins < 100) {
+    toast.error('签到收益提现至少 100 星币（≈ ¥1.00）')
+    return
+  }
+  if (coins % 100 !== 0) {
+    toast.error('提现数量必须是 100 星币的整数倍')
+    return
+  }
   if (coins > Number(reward.value.balance || 0)) {
     toast.error('签到收益余额不足（充值星币不能提现）')
     return
   }
+  withdrawPending.value = coins
+  withdrawConfirmOpen.value = true
+}
+
+/** 确认提现：扣签到收益余额并生成提现单 */
+async function confirmWithdraw() {
+  if (walletBusy.value || !withdrawPending.value) return
   walletBusy.value = true
   try {
-    await walletApi.withdraw(coins, withdrawChannel.value)
+    await walletApi.withdraw(withdrawPending.value, withdrawChannel.value)
     toast.success('提现申请已提交（从签到收益扣减），等待平台打款')
+    withdrawConfirmOpen.value = false
     await loadWallet()
   } catch (e) {
     toast.error(e.message || '提现失败')
@@ -801,8 +820,8 @@ onMounted(async () => {
             </div>
             <div class="wallet-row">
               <label for="wallet-withdraw-coins">签到收益提现</label>
-              <input id="wallet-withdraw-coins" name="withdrawCoins" v-model.number="withdrawCoins" type="number" min="1" step="100" class="wallet-input" />
-              <span class="wallet-unit">星币（可提 {{ reward.balance }}，≈¥{{ (Math.max(Number(withdrawCoins) || 0, 0) / 100).toFixed(2) }}）</span>
+              <input id="wallet-withdraw-coins" name="withdrawCoins" v-model.number="withdrawCoins" type="number" min="100" step="100" class="wallet-input" />
+              <span class="wallet-unit">星币（100 起提、100 的倍数；可提 {{ reward.balance }}，≈¥{{ (Math.max(Number(withdrawCoins) || 0, 0) / 100).toFixed(2) }}）</span>
               <select id="wallet-withdraw-channel" name="withdrawChannel" v-model="withdrawChannel" class="wallet-select">
                 <option value="ALIPAY">提到支付宝</option>
                 <option value="WXPAY">提到微信</option>
@@ -1058,6 +1077,14 @@ onMounted(async () => {
         </div>
       </div>
     </div>
+    <ConfirmDialog
+      v-model="withdrawConfirmOpen"
+      title="确认提现"
+      :message="`确认从签到收益提现 ${withdrawPending} 星币（≈ ¥${(withdrawPending / 100).toFixed(2)}）到${withdrawChannel === 'WXPAY' ? '微信' : '支付宝'}？提交后等待平台打款。`"
+      confirm-text="确认提现"
+      :loading="walletBusy"
+      @confirm="confirmWithdraw"
+    />
   </div>
 </template>
 
