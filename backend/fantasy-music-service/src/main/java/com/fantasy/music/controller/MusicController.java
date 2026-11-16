@@ -134,6 +134,17 @@ public class MusicController {
         return Result.success(musicService.artists(page, size, genre));
     }
 
+    /**
+     * 某人关注的歌手（不传 userId 就是自己）：个人中心「关注」里和用户列表一起展示。
+     *
+     * <p>放在 {@code /artists/{id}} 前面：静态路径比模板路径更具体，不会被当成 id。</p>
+     */
+    @GetMapping("/artists/following")
+    public Result<List<ArtistVO>> followingArtists(@RequestParam(required = false) Long userId) {
+        return Result.success(followService.followingArtists(
+                userId != null && userId > 0 ? userId : UserContext.getUserId()));
+    }
+
     @GetMapping("/artists/{id}")
     public Result<ArtistDetail> artist(@PathVariable Long id) {
         ArtistDetail detail = musicService.artistDetail(id);

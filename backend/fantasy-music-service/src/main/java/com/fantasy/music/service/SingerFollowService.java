@@ -3,6 +3,7 @@ package com.fantasy.music.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.fantasy.common.exception.BizException;
+import com.fantasy.common.model.ArtistVO;
 import com.fantasy.common.result.ErrorCode;
 import com.fantasy.music.dto.FollowResult;
 import com.fantasy.music.entity.SingerFollow;
@@ -15,6 +16,13 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
 /**
  * 关注 / 取关歌手。
  *
@@ -25,6 +33,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class SingerFollowService {
+
+    /** 关注歌手列表最多返回多少条，防止极端账号把接口拖慢 */
+    private static final int MAX_ARTISTS = 200;
 
     private final SingerFollowMapper followMapper;
     private final SingerInfoMapper singerMapper;
@@ -39,6 +50,69 @@ public class SingerFollowService {
                 .eq(SingerFollow::getUserId, userId)
                 .eq(SingerFollow::getSingerId, singerId));
         return count != null && count > 0;
+    }
+
+    /**
+     * 某人关注的歌手列表，按关注时间倒序（最新的在前）。
+     *
+     * <p>个人中心的「关注」里要能看到关注的歌手：用户主页只查 {@code t_user_follow}，
+     * 歌手是另一套关系，得单独取一次。</p>
+     *
+     * @param userId 为空（未登录）时抛 401
+     */
+    public List<ArtistVO> followingArtists(Long userId) {
+        if (userId == null) {
+            throw BizException.of(ErrorCode.UNAUTHORIZED);
+        }
+        List<SingerFollow> rows = followMapper.selectList(new LambdaQueryWrapper<SingerFollow>()
+                .eq(SingerFollow::getUserId, userId)
+                .orderByDesc(SingerFollow::getId)
+                .last("limit " + MAX_ARTISTS));
+        if (rows.isEmpty()) {
+            return new ArrayList<>();
+        }
+        // 保序去重：同一歌手理论上只有一条，重复数据也只展示一次
+        Set<Long> ids = new LinkedHashSet<>();
+        for (SingerFollow row : rows) {
+            if (row.getSingerId() != null) {
+                ids.add(row.getSingerId());
+            }
+        }
+        if (ids.isEmpty()) {
+            return new ArrayList<>();
+        }
+        Map<Long, SingerInfo> singers = new LinkedHashMap<>();
+        for (SingerInfo singer : singerMapper.selectBatchIds(ids)) {
+            singers.put(singer.getId(), singer);
+        }
+        List<ArtistVO> list = new ArrayList<>();
+        for (Long id : ids) {
+            SingerInfo singer = singers.get(id);
+            // 歌手被删 / 下架后不再出现在列表里
+            if (singer == null || "DISABLED".equalsIgnoreCase(singer.getStatus())) {
+                continue;
+            }
+            list.add(toArtistVO(singer));
+        }
+        return list;
+    }
+
+    private ArtistVO toArtistVO(SingerInfo singer) {
+        ArtistVO vo = new ArtistVO();
+        vo.setId(singer.getId());
+        vo.setUserId(singer.getUserId());
+        vo.setName(singer.getName());
+        vo.setAvatarUrl(singer.getAvatarUrl());
+        vo.setCoverUrl(singer.getCoverUrl());
+        vo.setBio(singer.getBio());
+        vo.setGenre(singer.getGenre());
+        vo.setRegion(singer.getRegion());
+        vo.setFollowerCount(singer.getFollowerCount() == null ? 0L : singer.getFollowerCount());
+        vo.setSongCount(singer.getSongCount() == null ? 0 : singer.getSongCount());
+        vo.setAlbumCount(singer.getAlbumCount() == null ? 0 : singer.getAlbumCount());
+        vo.setPinyin(singer.getPinyin());
+        vo.setInitials(singer.getInitials());
+        return vo;
     }
 
     /** 关注：幂等，重复点击不会把粉丝数加两次 */
