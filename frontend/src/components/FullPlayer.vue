@@ -143,7 +143,8 @@ function close() {
 /** 试听结束后点播放：弹出开通会员 / 看广告（收费单曲只提示购买） */
 function togglePlay() {
   const current = song.value
-  if (current && !isLocal.value && player.previewEnded && !player.playing) {
+  if (current && !isLocal.value && player.previewEnded && player.previewLimit > 0
+      && player.currentTime >= player.previewLimit - 0.5 && !player.playing) {
     previewPromptOpen.value = true
     return
   }
@@ -650,7 +651,10 @@ onBeforeUnmount(() => {
   margin-top: 22px;
   display: flex;
   justify-content: center;
-  gap: 12px;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: nowrap;
+  min-width: 0;
 }
 
 .fp-op {
@@ -658,8 +662,11 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 7px;
   height: 38px;
-  padding: 0 18px;
+  padding: 0 12px;
   border-radius: 99px;
+  font-size: 12.5px;
+  white-space: nowrap;
+  flex-shrink: 0;
   font-size: 13px;
   color: var(--text-dim);
   background: rgba(255, 255, 255, 0.06);

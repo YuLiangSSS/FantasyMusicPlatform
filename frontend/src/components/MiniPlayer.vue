@@ -36,7 +36,8 @@ const playLabel = computed(() => {
 const previewPromptOpen = ref(false)
 async function toggleOrStart() {
   if (song.value) {
-    if (player.previewEnded && !player.playing) {
+    if (player.previewEnded && player.previewLimit > 0
+        && player.currentTime >= player.previewLimit - 0.5 && !player.playing) {
       previewPromptOpen.value = true
       return
     }
