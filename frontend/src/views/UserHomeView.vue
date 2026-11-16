@@ -76,8 +76,13 @@ const following = computed(() => stats.value?.following === true)
 const isFriend = computed(() => stats.value?.friend === true)
 const followedBy = computed(() => stats.value?.followedBy === true)
 
+/** 该用户关注的歌手数（曲库 cre_singer_follow，和用户关注不是一套表） */
+const followedArtistCount = ref(0)
+/** 头部「关注」= 关注的人 + 关注的歌手，和弹窗里的数字保持一致 */
+const followingTotal = computed(() => Number(stats.value?.followingCount ?? 0) + followedArtistCount.value)
+
 const statItems = computed(() => [
-  { key: 'following', label: '关注', value: formatCount(stats.value?.followingCount ?? 0), clickable: true },
+  { key: 'following', label: '关注', value: formatCount(followingTotal.value), clickable: true },
   { key: 'followers', label: '粉丝', value: formatCount(stats.value?.followerCount ?? 0), clickable: true },
   { key: 'friends', label: '好友', value: formatCount(stats.value?.friendCount ?? 0), clickable: false }
 ])
@@ -91,11 +96,25 @@ function openFollows(tab) {
 }
 
 async function reloadStats() {
-  try {
-    stats.value = (await socialApi.stats(userId.value)) || null
-  } catch {
-    // 关系刷新失败不打断页面
-  }
+  // 关系与歌手关注一起刷新：弹窗里取关歌手后，头部的「关注」数字要跟着减
+  await Promise.all([
+    socialApi
+      .stats(userId.value)
+      .then((data) => {
+        stats.value = data || null
+      })
+      .catch(() => {
+        // 关系刷新失败不打断页面
+      }),
+    musicApi
+      .followingArtists(userId.value)
+      .then((list) => {
+        followedArtistCount.value = Array.isArray(list) ? list.length : 0
+      })
+      .catch(() => {
+        followedArtistCount.value = 0
+      })
+  ])
 }
 
 /** 时间轴事件统一结构：{ key, type, icon, time, ... } */
@@ -205,6 +224,7 @@ async function load() {
   error.value = ''
   profile.value = null
   stats.value = null
+  followedArtistCount.value = 0
   feed.value = { singer: null, songs: [], moments: [] }
   comments.value = []
   filter.value = 'all'
@@ -221,16 +241,9 @@ async function load() {
     loading.value = false
     return
   }
-  // 社交计数 / 曲库动态 / 乐评并行加载：单项失败不影响其它区块
+  // 社交计数（含关注的歌手）/ 曲库动态 / 乐评并行加载：单项失败不影响其它区块
   await Promise.all([
-    socialApi
-      .stats(id)
-      .then((data) => {
-        stats.value = data || null
-      })
-      .catch(() => {
-        stats.value = null
-      }),
+    reloadStats(),
     musicApi
       .userActivities(id)
       .then((data) => {
@@ -542,7 +555,7 @@ onMounted(load)
       v-model="followModal.open"
       :user-id="userId"
       :tab="followModal.tab"
-      :following-count="Number(stats?.followingCount || 0)"
+      :following-count="followingTotal"
       :follower-count="Number(stats?.followerCount || 0)"
       @changed="reloadStats"
     />

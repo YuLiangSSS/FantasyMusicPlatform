@@ -11,6 +11,7 @@ import { getApiBase, isApiBaseLocked, isNative } from '@/utils/platform'
 import QRCode from 'qrcode'
 import { walletApi } from '@/api/wallet'
 import { socialApi } from '@/api/social'
+import { musicApi } from '@/api/music'
 import AppIcon from '@/components/AppIcon.vue'
 import SignInCard from '@/components/SignInCard.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
@@ -41,20 +42,24 @@ const stats = computed(() => library.stats)
 const joinedAt = computed(() => formatDate(userStore.user?.createTime))
 
 /* ------------------------------------------------------------ 关注 / 粉丝 */
-const social = ref({ following: 0, followers: 0 })
+const social = ref({ following: 0, followers: 0, artists: 0 })
 const followModal = ref({ open: false, tab: 'following' })
 
 async function loadSocial() {
-  try {
-    const data = await socialApi.summary()
-    social.value = {
-      following: Number(data?.following || 0),
-      followers: Number(data?.followers || 0)
-    }
-  } catch {
-    // 未登录或接口异常时保持原值
+  // 歌手关注在曲库服务（cre_singer_follow），用户关注在 user 服务，两个接口各取一次
+  const [summary, followedArtists] = await Promise.all([
+    socialApi.summary().catch(() => null),
+    musicApi.followingArtists().catch(() => [])
+  ])
+  social.value = {
+    following: Number(summary?.following || 0),
+    followers: Number(summary?.followers || 0),
+    artists: Array.isArray(followedArtists) ? followedArtists.length : 0
   }
 }
+
+/** 名片上的「关注」= 关注的人 + 关注的歌手（点开能在同一个弹窗里看到两类） */
+const followingTotal = computed(() => social.value.following + social.value.artists)
 
 /** 点名片上的「关注」「粉丝」数字：打开列表弹窗 */
 function openFollows(tab) {
@@ -669,8 +674,8 @@ onMounted(async () => {
               <strong>{{ stats.playlistSongCount }}</strong>
               <em>收录</em>
             </div>
-            <button type="button" class="stat-click" title="查看我关注的人" @click="openFollows('following')">
-              <strong>{{ social.following }}</strong>
+            <button type="button" class="stat-click" title="查看我关注的人和歌手" @click="openFollows('following')">
+              <strong>{{ followingTotal }}</strong>
               <em>关注</em>
             </button>
             <button type="button" class="stat-click" title="查看我的粉丝" @click="openFollows('followers')">
@@ -1130,7 +1135,7 @@ onMounted(async () => {
       v-model="followModal.open"
       :user-id="userStore.user?.id"
       :tab="followModal.tab"
-      :following-count="social.following"
+      :following-count="followingTotal"
       :follower-count="social.followers"
       @changed="loadSocial"
     />

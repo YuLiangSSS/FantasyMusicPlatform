@@ -18,6 +18,8 @@ export const musicApi = {
   /** 关注 / 取关歌手（需登录），返回 { following, followerCount } */
   followArtist: (id) => http.post(`/music/artists/${id}/follow`),
   unfollowArtist: (id) => http.delete(`/music/artists/${id}/follow`),
+  /** 关注的歌手列表（按关注时间倒序）；userId 不传就是当前登录用户 */
+  followingArtists: (userId) => http.get('/music/artists/following', { params: userId ? { userId } : {} }),
   album: (id) => http.get(`/music/albums/${id}`),
   genres: () => http.get('/music/genres'),
   /** 收费单曲购买（SRS VIP-03） */
