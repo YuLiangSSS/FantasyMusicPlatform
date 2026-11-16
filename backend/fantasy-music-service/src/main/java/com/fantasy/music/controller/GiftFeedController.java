@@ -16,7 +16,7 @@ import java.util.Map;
  * 送礼播报（公开，SRS SET-01）。
  *
  * <p>打赏发生后其他访客也能在歌手主页 / 首页看到「谁送了什么礼物」，
- * 歌手或送礼人可以回复感谢（回复接口在 {@link TipController}）。</p>
+ * 只有歌手本人可以回复感谢（回复接口在 {@link TipController}，其他人 403）。</p>
  */
 @RestController
 @RequestMapping("/api/music/gifts")

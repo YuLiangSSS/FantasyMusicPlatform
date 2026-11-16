@@ -48,7 +48,7 @@ public class TipController {
         return Result.success(tipService.mine(UserContext.requireUserId(), page, size));
     }
 
-    /** 歌手 / 送礼人回复感谢（1~500 字，SRS SET-01 送礼播报） */
+    /** 歌手本人回复感谢（1~500 字，SRS SET-01 送礼播报）：送礼人与访客调用返回 403 */
     @PostMapping("/{id}/reply")
     public Result<Map<String, Object>> reply(@PathVariable Long id, @RequestBody(required = false) ReplyRequest request) {
         return Result.success("感谢已发送", tipService.reply(UserContext.requireUserId(), id,

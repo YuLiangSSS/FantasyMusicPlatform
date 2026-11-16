@@ -179,7 +179,7 @@ public class TipService {
      * 送礼播报：最近打赏记录（可按歌手过滤），公开给所有人看。
      *
      * <p>返回送礼人昵称、礼物、数量、留言、歌手与感谢回复；
-     * viewerId 非空时额外返回 canReply（歌手本人或送礼人可以回复感谢）。</p>
+     * viewerId 非空时额外返回 canReply（只有歌手本人为 true，前端据此决定是否显示「回复感谢」）。</p>
      */
     public List<Map<String, Object>> feed(Long singerId, int limit, Long viewerId) {
         int size = Math.min(Math.max(limit, 1), 50);
@@ -197,7 +197,7 @@ public class TipService {
         return rows;
     }
 
-    /** 歌手 / 送礼人回复感谢（1~500 字，可覆盖原回复） */
+    /** 歌手本人回复感谢（1~500 字，可覆盖原回复）：送礼人只能收感谢，不能自己回 */
     @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> reply(Long userId, Long tipId, String content) {
         if (userId == null) {
@@ -215,13 +215,11 @@ public class TipService {
             throw new BizException("感谢内容最多 500 字");
         }
         SingerInfo singer = singerMapper.selectById(tip.getSingerId());
-        boolean singerOwner = singer != null && userId.equals(singer.getUserId());
-        boolean sender = userId.equals(tip.getFromUserId());
-        if (!singerOwner && !sender) {
-            throw new BizException(403, "只有歌手本人或送礼人可以回复感谢");
+        if (singer == null || !userId.equals(singer.getUserId())) {
+            // 只有歌手账号（cre_singer_info.user_id）能回复；送礼人、路人一律 403
+            throw new BizException(403, "只有歌手本人可以回复感谢");
         }
-        String replyName = singerOwner ? singer.getName()
-                : (StringUtils.hasText(tip.getFromUserName()) ? tip.getFromUserName() : displayName(userId));
+        String replyName = singer.getName();
 
         Tip update = new Tip();
         update.setId(tip.getId());
@@ -252,8 +250,8 @@ public class TipService {
         row.put("replyContent", tip.getReplyContent());
         row.put("replyByName", tip.getReplyByName());
         row.put("replyTime", tip.getReplyTime());
-        boolean canReply = viewerId != null && (viewerId.equals(tip.getFromUserId())
-                || (singer != null && viewerId.equals(singer.getUserId())));
+        // 只有歌手本人能看到「回复感谢」按钮：送礼人、访客都不行
+        boolean canReply = viewerId != null && singer != null && viewerId.equals(singer.getUserId());
         row.put("canReply", canReply);
         return row;
     }
