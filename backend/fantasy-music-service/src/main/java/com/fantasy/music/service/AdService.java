@@ -53,6 +53,7 @@ public class AdService {
     private final AdViewRecordMapper viewMapper;
     private final AdPlayRecordMapper playMapper;
     private final AdClickRecordMapper clickMapper;
+    private final com.fantasy.music.mapper.MusicSongMapper songMapper;
 
     // ---------------------------------------------------------------- 用户侧
 
@@ -250,6 +251,18 @@ public class AdService {
         int watched = request.getWatchedSeconds() == null ? 0 : request.getWatchedSeconds();
         if (watched < MIN_WATCH_SECONDS) {
             throw new BizException("观看广告需满 " + MIN_WATCH_SECONDS + " 秒才能解锁");
+        }
+        // 仅会员歌曲（VIP/SVIP）支持广告解锁；收费单曲必须购买
+        com.fantasy.music.entity.MusicSong target = songMapper.selectById(request.getSongId());
+        if (target == null) {
+            throw new BizException("歌曲不存在或已下架");
+        }
+        int level = target.getSongLevel() == null ? 0 : target.getSongLevel();
+        if (level == 3) {
+            throw new BizException("收费单曲不支持看广告，请购买后畅听");
+        }
+        if (level == 0) {
+            throw new BizException("免费歌曲无需广告解锁");
         }
         LocalDate today = LocalDate.now();
         LocalDateTime dayStart = today.atStartOfDay();

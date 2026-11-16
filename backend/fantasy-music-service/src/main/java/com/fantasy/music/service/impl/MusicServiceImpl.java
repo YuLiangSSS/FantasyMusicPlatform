@@ -389,12 +389,9 @@ public class MusicServiceImpl implements MusicService {
                 }
             }
         } else if (level == 3) {
-            // 收费单曲：已购或「看完广告解锁」（1 小时有效）可完整播放，否则仅下发试听片段
+            // 收费单曲只能购买，不参与「看广告免费听」
             owned = purchaseService.owned(userId, id);
-            if (!owned) {
-                adUnlocked = adService.isUnlocked(userId, id);
-            }
-            preview = !owned && !adUnlocked;
+            preview = !owned;
         }
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("songId", id);

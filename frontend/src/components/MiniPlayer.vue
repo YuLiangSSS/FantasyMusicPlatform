@@ -7,6 +7,7 @@ import { useTogetherStore } from '@/stores/together'
 import { useToastStore } from '@/stores/toast'
 import { formatTime } from '@/utils/format'
 import AppIcon from './AppIcon.vue'
+import PreviewUpsellDialog from './PreviewUpsellDialog.vue'
 
 const player = usePlayerStore()
 const library = useLibraryStore()
@@ -31,9 +32,14 @@ const playLabel = computed(() => {
   return player.playing ? '暂停' : '播放'
 })
 
-/** 没有正在播放的歌时，点播放先放一首星选推荐 */
+/** 没有正在播放的歌时，点播放先放一首星选推荐；试听结束后提示开通会员/看广告 */
+const previewPromptOpen = ref(false)
 async function toggleOrStart() {
   if (song.value) {
+    if (player.previewEnded && !player.playing) {
+      previewPromptOpen.value = true
+      return
+    }
     player.toggle()
     return
   }
@@ -194,6 +200,8 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocumentClick))
       </div>
     </div>
   </transition>
+
+  <PreviewUpsellDialog v-model="previewPromptOpen" :song="song" />
 </template>
 
 <style scoped>

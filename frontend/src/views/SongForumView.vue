@@ -27,11 +27,10 @@ const purchased = ref(false)
 const adOpen = ref(false)
 const adUnlocked = ref(false)
 
-/** 是否展示「看广告免费听」：付费单曲未购买，或会员歌曲当前会员等级不够 */
+/** 是否展示「看广告免费听」：仅会员歌曲且当前会员等级不够（收费单曲只能购买） */
 const adAvailable = computed(() => {
   const level = song.value?.songLevel ?? 0
   if (adUnlocked.value) return false
-  if (level === 3) return !purchased.value
   if (level === 1) return vip.level < 1
   if (level === 2) return vip.level < 2
   return false
@@ -238,13 +237,12 @@ async function refreshOwned() {
     if (level === 3) {
       const ids = await musicApi.purchasedIds([song.value.id])
       purchased.value = Array.isArray(ids) && ids.map(Number).includes(Number(song.value.id))
-      if (purchased.value) return
-    } else {
-      // 会员歌曲：先刷新会员等级，等级足够则不需要广告
-      await vip.fetchStatus().catch(() => null)
-      if (level === 1 && vip.level >= 1) return
-      if (level === 2 && vip.level >= 2) return
+      return
     }
+    // 会员歌曲：先刷新会员等级，等级足够则不需要广告
+    await vip.fetchStatus().catch(() => null)
+    if (level === 1 && vip.level >= 1) return
+    if (level === 2 && vip.level >= 2) return
     const info = await musicApi.adUnlockInfo(song.value.id).catch(() => null)
     adUnlocked.value = !!info?.unlocked
   } catch {

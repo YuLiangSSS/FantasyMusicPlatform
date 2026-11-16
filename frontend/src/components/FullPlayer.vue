@@ -12,6 +12,7 @@ import { formatTime, formatCount } from '@/utils/format'
 import { formatFileSize } from '@/utils/localMusic'
 import AppIcon from './AppIcon.vue'
 import AdUnlockDialog from './AdUnlockDialog.vue'
+import PreviewUpsellDialog from './PreviewUpsellDialog.vue'
 
 const player = usePlayerStore()
 const library = useLibraryStore()
@@ -26,18 +27,19 @@ const lyricRef = ref(null)
 const barRef = ref(null)
 const sleepOpen = ref(false)
 const adOpen = ref(false)
+const previewPromptOpen = ref(false)
 
 const song = computed(() => player.current)
 /** 本地导入歌曲：不显示收藏 / 添加到歌单 / 论坛入口，无歌词 */
 const isLocal = computed(() => Boolean(song.value?.isLocal))
-/** 当前歌曲是否需要看广告：收费单曲或会员等级不够的会员歌 */
+/** 当前歌曲是否需要看广告：仅会员歌曲且等级不够（收费单曲只能购买） */
 const adAvailable = computed(() => {
   const current = song.value
   if (!current || isLocal.value) return false
   const level = current.songLevel ?? 0
-  if (level <= 0 || level > 3) return false
-  if (level === 3) return true
-  return vip.level < level
+  if (level === 1) return vip.level < 1
+  if (level === 2) return vip.level < 2
+  return false
 })
 const favorited = computed(() => (song.value && !isLocal.value ? library.isFavorite(song.value.id) : false))
 const activeIndex = computed(() => activeLyricIndex(player.lyric, player.currentTime))
@@ -138,13 +140,23 @@ function close() {
   player.closeFull()
 }
 
+/** 试听结束后点播放：弹出开通会员 / 看广告（收费单曲只提示购买） */
+function togglePlay() {
+  const current = song.value
+  if (current && !isLocal.value && player.previewEnded && !player.playing) {
+    previewPromptOpen.value = true
+    return
+  }
+  player.toggle()
+}
+
 function onKeydown(event) {
   if (!player.fullscreen) return
   const tag = event.target?.tagName
   if (tag === 'INPUT' || tag === 'TEXTAREA') return
   if (event.code === 'Space') {
     event.preventDefault()
-    player.toggle()
+    togglePlay()
   } else if (event.code === 'Escape') {
     close()
   } else if (event.code === 'ArrowRight') {
@@ -302,7 +314,7 @@ onBeforeUnmount(() => {
         <button class="fp-prev" title="上一首" @click="player.prev()">
           <AppIcon name="prev" :size="24" />
         </button>
-        <button class="fp-play" :title="player.playing ? '暂停' : '播放'" @click="player.toggle()">
+        <button class="fp-play" :title="player.playing ? '暂停' : '播放'" @click="togglePlay">
           <AppIcon :name="player.playing ? 'pause' : 'play'" :size="28" filled />
         </button>
         <button class="fp-next" title="下一首" @click="player.next()">
@@ -370,6 +382,7 @@ onBeforeUnmount(() => {
     </transition>
 
     <AdUnlockDialog v-model="adOpen" :song-id="song?.id" :song-title="song?.title || ''" />
+    <PreviewUpsellDialog v-model="previewPromptOpen" :song="song" />
   </div>
 </template>
 
