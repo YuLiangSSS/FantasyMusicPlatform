@@ -152,10 +152,10 @@ public class PayProperties {
          *
          * <p>星币充值走微信支付时统一按这个金额下单，订单本身仍按套餐金额记录
          * （星币数量、退款、对账都以订单为准）。用于演示 / 验收场景：
-         * 充多少星币都只付 0.1 元。</p>
+         * 充多少星币都只付 0.01 元（微信 Native 下单允许的最小金额）。</p>
          *
          * <p>设为 0 或负数即关闭，恢复「按订单金额收款」。生产请务必设为 0。</p>
          */
-        private BigDecimal payAmountYuan = new BigDecimal("0.1");
+        private BigDecimal payAmountYuan = new BigDecimal("0.01");
     }
 }

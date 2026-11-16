@@ -50,7 +50,7 @@ public class WxpayPayService {
     /**
      * 微信侧统一扣款金额（演示模式）。
      *
-     * <p>配置了正数就返回该金额：充多少星币都只付这一笔（默认 0.1 元）；
+     * <p>配置了正数就返回该金额：充多少星币都只付这一笔（默认 0.01 元）；
      * 返回 null 表示按订单金额正常收款（配置为 0 / 负数时）。</p>
      */
     public BigDecimal fixedPayAmount() {

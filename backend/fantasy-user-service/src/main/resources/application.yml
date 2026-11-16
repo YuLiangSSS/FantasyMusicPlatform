@@ -125,7 +125,7 @@ fantasy:
       gateway: ${FANTASY_PAY_WXPAY_GATEWAY:https://api.mch.weixin.qq.com}
       # 微信侧统一扣款金额（元）：充多少星币都只付这一笔，订单仍按套餐金额记录。
       # 设 0 关闭、恢复按订单金额收款；生产环境必须设 0。
-      pay-amount-yuan: ${FANTASY_PAY_WXPAY_PAY_AMOUNT_YUAN:0.1}
+      pay-amount-yuan: ${FANTASY_PAY_WXPAY_PAY_AMOUNT_YUAN:0.01}
 
 logging:
   level:

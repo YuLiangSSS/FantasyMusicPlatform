@@ -164,7 +164,7 @@ public class WalletServiceImpl implements WalletService {
                         "微信支付未配置（需要商户号、APIv3 密钥与商户证书），请先用支付宝或模拟充值");
             }
             String wxSubject = "幻乐星币充值 " + order.getCoins() + " 星币";
-            // 微信侧统一按固定小额下单（演示模式，默认 0.1 元）；星币仍按订单套餐到账
+            // 微信侧统一按固定小额下单（演示模式，默认 0.01 元）；星币仍按订单套餐到账
             BigDecimal wxPayAmount = wxpayPayService.payAmount(order.getAmount());
             String codeUrl = wxpayPayService.nativePay(order.getOrderNo(), wxPayAmount, wxSubject);
             result.put("payMethod", METHOD_WXPAY);
@@ -342,7 +342,7 @@ public class WalletServiceImpl implements WalletService {
     /**
      * 支付金额校验：默认必须与订单金额一致，否则用 0.01 元的小额通知换整笔星币。
      *
-     * <p>微信支付演示模式例外：实际只扣固定小额（默认 0.1 元），
+     * <p>微信支付演示模式例外：实际只扣固定小额（默认 0.01 元），
      * 此时允许通知金额等于该固定金额，星币仍按订单套餐发放。</p>
      */
     private boolean amountMatches(CoinOrder order, BigDecimal paid, String channel) {
