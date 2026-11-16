@@ -4,6 +4,7 @@ CREATE TABLE IF NOT EXISTS `t_favorite`
     `id`          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     `user_id`     BIGINT UNSIGNED NOT NULL COMMENT '用户ID',
     `song_id`     BIGINT UNSIGNED NOT NULL COMMENT '歌曲ID',
+    `source_scene` VARCHAR(20)    NOT NULL DEFAULT 'SEARCH' COMMENT '收藏来源场景：SEARCH/RECOMMEND/PLAYLIST/PLAYER/OTHER',
     `create_time` DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (`id`),
     UNIQUE KEY `uk_user_song` (`user_id`, `song_id`),
@@ -18,6 +19,7 @@ CREATE TABLE IF NOT EXISTS `t_playlist`
     `user_id`     BIGINT UNSIGNED NOT NULL COMMENT '创建者ID',
     `name`        VARCHAR(30)     NOT NULL COMMENT '歌单名',
     `description` VARCHAR(200)             DEFAULT NULL COMMENT '简介',
+    `tags`        VARCHAR(200)             DEFAULT NULL COMMENT '标签，逗号分隔，最多 3 个',
     `cover_url`   VARCHAR(255)             DEFAULT NULL COMMENT '封面',
     `is_public`   TINYINT(1)      NOT NULL DEFAULT 1 COMMENT '是否公开',
     `play_count`  BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '播放次数',
@@ -26,6 +28,7 @@ CREATE TABLE IF NOT EXISTS `t_playlist`
     `create_time` DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `update_time` DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_user_name` (`user_id`, `name`),
     KEY `idx_user` (`user_id`)
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4
@@ -100,6 +103,8 @@ CREATE TABLE IF NOT EXISTS `t_user_dislike`
     `user_id`     BIGINT UNSIGNED NOT NULL COMMENT '用户ID',
     `song_id`     BIGINT UNSIGNED NOT NULL COMMENT '歌曲ID',
     `artist_id`   BIGINT UNSIGNED          DEFAULT NULL COMMENT '歌手ID（提交时快照，用于歌手降权）',
+    `scope`       VARCHAR(16)     NOT NULL DEFAULT 'SONG' COMMENT '屏蔽作用域：SONG单曲/ARTIST歌手',
+    `expire_time` DATETIME                 DEFAULT NULL COMMENT '失效时间（NULL=永久屏蔽）',
     `create_time` DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (`id`),
     UNIQUE KEY `uk_user_song` (`user_id`, `song_id`),

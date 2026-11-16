@@ -219,6 +219,7 @@ bash /root/apply-migrations.sh /opt/fantasy/migrations             # 执行 + �
 | `20261203-report-evidence.sql` | SRS SOC-05 举报举证：`t_report` 增加 `evidence_urls`（最多 3 张截图，逗号分隔）。ALTER 不幂等，请用 `scripts\apply-migrations.ps1` 执行 | 举报举证材料 |
 | `20261204-notification-recall.sql` | SRS MSG-01 单条消息撤回：`t_notification` 增加 `is_recalled` 与 `recall_time`。ALTER 不幂等，请用 `scripts\apply-migrations.ps1` 执行 | 消息单条撤回 |
 | `20261205-ad-click.sql` | SRS ADM-05 广告点击统计：新增 `t_ad_click_record`（广告/用户/歌曲/时间），广告数据面板据此计算点击与 CTR。纯新增表，可重复执行 | 广告点击与 CTR 统计 |
+| `20261206-srs-2-3-2-5-gaps.sql` | SRS 2.3~2.5 差异补齐：`t_user` 增加 `token_version`（改密后旧令牌失效）、`real_name`/`id_card_no_enc`（轻量实名，证件号 AES 加密）与 `idx_nickname`（昵称唯一校验）；`t_user_settings` 增加 `preferred_quality`（音质偏好）；`t_user_third_account` 增加 `account_no_hash` 并改为每渠道唯一（`uk_user_channel`），收款账号 AES 加密；`t_favorite` 增加 `source_scene`；`t_user_dislike` 增加 `scope`/`expire_time`；`t_playlist` 增加 `tags` 与 `uk_user_name`（同名唯一）；新增 `t_play_record` 播放流水。ALTER 不幂等，请用 `scripts\apply-migrations.ps1` 执行 | SRS 2.3 账号与权限 / 2.4 检索与播放 / 2.5 收藏与歌单 |
 
 执行完再更新中央建库脚本：`scripts\export-db.ps1 -SchemaOnly`（本机 DB 要先同步执行同一份迁移）。
 

@@ -13,10 +13,13 @@ CREATE TABLE IF NOT EXISTS `t_user`
     `birthday`             DATE                     DEFAULT NULL COMMENT '生日',
     `email`                VARCHAR(100)             DEFAULT NULL COMMENT '邮箱',
     `phone`                VARCHAR(20)              DEFAULT NULL COMMENT '手机号',
+    `real_name`            VARCHAR(32)              DEFAULT NULL COMMENT '实名姓名（收款账户一致性校验用）',
+    `id_card_no_enc`       VARCHAR(128)             DEFAULT NULL COMMENT '实名证件号（AES 加密存储）',
     `role`                 VARCHAR(20)     NOT NULL DEFAULT 'USER' COMMENT 'USER/ADMIN',
     `status`               VARCHAR(20)     NOT NULL DEFAULT 'NORMAL' COMMENT 'NORMAL/BANNED/PERMANENT_BANNED',
     `ban_end_time`         DATETIME                 DEFAULT NULL COMMENT '解封时间',
     `warning_count`        INT             NOT NULL DEFAULT 0 COMMENT '违规警告次数',
+    `token_version`        INT             NOT NULL DEFAULT 0 COMMENT '令牌版本号：改密/重置密码后自增，旧 JWT 立即失效',
     `vip_type`             VARCHAR(20)     NOT NULL DEFAULT 'NORMAL' COMMENT 'NORMAL/EXPERIENCE/VIP/SVIP',
     `vip_expire_time`      DATETIME                 DEFAULT NULL COMMENT 'VIP 到期时间',
     `current_player_skin`  BIGINT                   DEFAULT NULL COMMENT '当前播放器装扮',
@@ -27,7 +30,8 @@ CREATE TABLE IF NOT EXISTS `t_user`
     UNIQUE KEY `uk_user_no` (`user_no`),
     UNIQUE KEY `uk_username` (`username`),
     UNIQUE KEY `uk_email` (`email`),
-    UNIQUE KEY `uk_phone` (`phone`)
+    UNIQUE KEY `uk_phone` (`phone`),
+    KEY `idx_nickname` (`nickname`)
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4
   COLLATE = utf8mb4_unicode_ci COMMENT ='用户表';
@@ -63,6 +67,7 @@ CREATE TABLE IF NOT EXISTS `t_user_settings`
     `notify_follow` TINYINT(1)      NOT NULL DEFAULT 1,
     `notify_msg`    TINYINT(1)      NOT NULL DEFAULT 1,
     `notify_system` TINYINT(1)      NOT NULL DEFAULT 1,
+    `preferred_quality` VARCHAR(16) NOT NULL DEFAULT 'STANDARD' COMMENT '默认音质偏好：STANDARD/HQ/LOSSLESS',
     `create_time`   DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `update_time`   DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (`id`),
@@ -164,12 +169,13 @@ CREATE TABLE IF NOT EXISTS `t_user_third_account`
     `channel`      VARCHAR(20)     NOT NULL COMMENT '收款渠道：ALIPAY/WECHAT/BANK',
     `bank_name`    VARCHAR(64)              DEFAULT NULL COMMENT '开户行（仅银行卡渠道，演示用途）',
     `account_name` VARCHAR(64)     NOT NULL COMMENT '收款人姓名',
-    `account_no`   VARCHAR(128)    NOT NULL COMMENT '收款账号（展示时脱敏）',
+    `account_no`   VARCHAR(255)    NOT NULL COMMENT '收款账号（AES 加密存储，展示时脱敏）',
+    `account_no_hash` VARCHAR(64)   DEFAULT NULL COMMENT '收款账号 SHA-256 摘要（去重比对用）',
     `is_default`   TINYINT(1)      NOT NULL DEFAULT 0 COMMENT '是否默认账户（首个绑定自动设默认）',
     `create_time`  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `update_time`  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (`id`),
-    UNIQUE KEY `uk_user_channel_account` (`user_id`, `channel`, `account_no`),
+    UNIQUE KEY `uk_user_channel` (`user_id`, `channel`),
     KEY `idx_user` (`user_id`)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT ='第三方收款账户绑定表';
 

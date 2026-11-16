@@ -448,3 +448,23 @@ CREATE TABLE IF NOT EXISTS `cre_singer_follow`
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4
   COLLATE = utf8mb4_unicode_ci COMMENT ='歌手关注关系';
+
+-- SRS PLAY-02：播放流水（逐次有效播放记录，作为播放量与收益结算依据）
+CREATE TABLE IF NOT EXISTS `t_play_record`
+(
+    `id`             BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `user_id`        BIGINT UNSIGNED NOT NULL COMMENT '用户ID',
+    `song_id`        BIGINT UNSIGNED NOT NULL COMMENT '歌曲ID',
+    `singer_id`      BIGINT UNSIGNED          DEFAULT NULL COMMENT '歌手ID（快照，便于结算）',
+    `quality`        VARCHAR(16)     NOT NULL DEFAULT 'STANDARD' COMMENT '播放音质档位',
+    `played_seconds` INT             NOT NULL DEFAULT 0 COMMENT '本次有效播放秒数',
+    `is_valid_play`  TINYINT(1)      NOT NULL DEFAULT 0 COMMENT '是否构成有效播放（>=30% 时长）',
+    `is_preview`     TINYINT(1)      NOT NULL DEFAULT 0 COMMENT '是否为试听（试听不计播放量/收益）',
+    `settled`        TINYINT(1)      NOT NULL DEFAULT 0 COMMENT '是否已纳入结算',
+    `create_time`    DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    KEY `idx_user_song_time` (`user_id`, `song_id`, `create_time`),
+    KEY `idx_singer_time` (`singer_id`, `create_time`)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_unicode_ci COMMENT ='播放流水（逐次有效播放记录）';
