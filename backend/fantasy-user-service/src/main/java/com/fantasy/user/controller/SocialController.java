@@ -48,6 +48,18 @@ public class SocialController {
         return Result.success(socialService.followers(UserContext.requireUserId()));
     }
 
+    /** 某个用户的关注列表（主页点「关注」数字时用，可以是自己） */
+    @GetMapping("/users/{userId}/following")
+    public Result<List<Map<String, Object>>> userFollowing(@PathVariable Long userId) {
+        return Result.success(socialService.followingOf(UserContext.requireUserId(), userId));
+    }
+
+    /** 某个用户的粉丝列表（主页点「粉丝」数字时用，可以是自己） */
+    @GetMapping("/users/{userId}/followers")
+    public Result<List<Map<String, Object>>> userFollowers(@PathVariable Long userId) {
+        return Result.success(socialService.followersOf(UserContext.requireUserId(), userId));
+    }
+
     /** 好友（互关） */
     @GetMapping("/friends")
     public Result<List<Map<String, Object>>> friends() {

@@ -110,11 +110,29 @@ public class SocialService {
     }
 
     public List<Map<String, Object>> following(Long userId) {
-        return listUsers(userId, true);
+        return listUsers(userId, userId, true);
     }
 
     public List<Map<String, Object>> followers(Long userId) {
-        return listUsers(userId, false);
+        return listUsers(userId, userId, false);
+    }
+
+    /** 某个用户关注的人（id 可以是自己，也可以是别人主页上的「关注」） */
+    public List<Map<String, Object>> followingOf(Long viewerId, Long ownerId) {
+        requireUser(ownerId);
+        return listUsers(viewerId, ownerId, true);
+    }
+
+    /** 某个用户的粉丝（id 可以是自己，也可以是别人主页上的「粉丝」） */
+    public List<Map<String, Object>> followersOf(Long viewerId, Long ownerId) {
+        requireUser(ownerId);
+        return listUsers(viewerId, ownerId, false);
+    }
+
+    private void requireUser(Long userId) {
+        if (userId == null || userMapper.selectById(userId) == null) {
+            throw new BizException(CODE_NOT_FOUND, "用户不存在");
+        }
     }
 
     /** 好友 = 互相关注 */
@@ -188,9 +206,9 @@ public class SocialService {
         return list;
     }
 
-    private List<Map<String, Object>> listUsers(Long userId, boolean asFollowing) {
+    private List<Map<String, Object>> listUsers(Long viewerId, Long ownerId, boolean asFollowing) {
         List<UserFollow> rows = followMapper.selectList(new LambdaQueryWrapper<UserFollow>()
-                .eq(asFollowing ? UserFollow::getUserId : UserFollow::getTargetId, userId)
+                .eq(asFollowing ? UserFollow::getUserId : UserFollow::getTargetId, ownerId)
                 .orderByDesc(UserFollow::getId)
                 .last("limit " + MAX_LIST));
         Set<Long> ids = new LinkedHashSet<>();
@@ -208,7 +226,10 @@ public class SocialService {
         for (Long id : ids) {
             User user = users.get(id);
             if (user != null) {
-                list.add(userCard(user, followMapper.countMutual(userId, id) > 0));
+                Map<String, Object> card = userCard(user, followMapper.countMutual(viewerId, id) > 0);
+                // 列表里直接告诉前端「我有没有关注 TA」，省得再逐条查关系
+                card.put("following", followMapper.countFollow(viewerId, id) > 0);
+                list.add(card);
             }
         }
         return list;
