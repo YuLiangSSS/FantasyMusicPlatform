@@ -28,6 +28,9 @@ public class AdMaterial {
     /** 素材图/视频封面 */
     private String coverUrl;
 
+    /** 广告视频地址（后台本地上传，播放页优先播放视频） */
+    private String videoUrl;
+
     /** 点击跳转地址 */
     private String linkUrl;
 
@@ -60,4 +63,8 @@ public class AdMaterial {
     /** 累计观看次数（列表统计用，不落库） */
     @TableField(exist = false)
     private Long viewCount;
+
+    /** 有效播放次数（观看满 15 秒才计，列表统计用，不落库） */
+    @TableField(exist = false)
+    private Long playCount;
 }

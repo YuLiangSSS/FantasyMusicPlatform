@@ -150,6 +150,22 @@ public class MediaUploadService {
      * 支持 MP4 / WebM / MOV / M4V / OGV，单个文件不超过 200MB。
      */
     public String uploadVideo(Long userId, MultipartFile file) {
+        return uploadVideo(userId, file, "moment");
+    }
+
+    /**
+     * 保存视频并返回 URL。kind：moment（动态视频）/ admin-ad（后台广告视频）。
+     */
+    public String uploadVideo(Long userId, MultipartFile file, String kind) {
+        String scene = StringUtils.hasText(kind) ? kind.trim().toLowerCase(Locale.ROOT) : "moment";
+        String dir;
+        if ("moment".equals(scene)) {
+            dir = "creator/moment";
+        } else if ("admin-ad".equals(scene)) {
+            dir = "admin/ad-video";
+        } else {
+            throw new BizException("不支持的视频用途");
+        }
         if (file == null || file.isEmpty()) {
             throw new BizException("请选择要上传的视频文件");
         }
@@ -162,17 +178,17 @@ public class MediaUploadService {
         }
 
         Path baseDir = Paths.get(uploadDir).toAbsolutePath().normalize();
-        Path targetDir = baseDir.resolve("creator").resolve("moment");
+        Path targetDir = baseDir.resolve(dir);
         String filename = UUID.randomUUID().toString().replace("-", "") + "." + ext;
         try {
             Files.createDirectories(targetDir);
             file.transferTo(targetDir.resolve(filename).toFile());
         } catch (IOException e) {
-            log.error("[动态视频上传失败] userId={}", userId, e);
+            log.error("[视频上传失败] userId={} kind={}", userId, scene, e);
             throw new BizException("视频保存失败，请稍后再试");
         }
-        String url = urlPrefix + "/creator/moment/" + filename;
-        log.info("[动态视频上传] userId={} size={}KB url={}", userId, file.getSize() / 1024, url);
+        String url = urlPrefix + "/" + dir + "/" + filename;
+        log.info("[视频上传] userId={} kind={} size={}KB url={}", userId, scene, file.getSize() / 1024, url);
         return url;
     }
 

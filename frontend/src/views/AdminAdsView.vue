@@ -8,6 +8,7 @@ import BaseModal from '@/components/BaseModal.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import ImageUploadInput from '@/components/ImageUploadInput.vue'
+import VideoUploadInput from '@/components/VideoUploadInput.vue'
 import { formatCount } from '@/utils/format'
 
 const toast = useToastStore()
@@ -23,6 +24,7 @@ const form = reactive({
   title: '',
   advertiser: '',
   coverUrl: '',
+  videoUrl: '',
   linkUrl: '',
   durationSeconds: 15,
   weight: 1,
@@ -63,6 +65,7 @@ function openCreate() {
     title: '',
     advertiser: '',
     coverUrl: '',
+    videoUrl: '',
     linkUrl: '',
     durationSeconds: 15,
     weight: 1,
@@ -83,6 +86,7 @@ function openEdit(row) {
     title: row.title || '',
     advertiser: row.advertiser || '',
     coverUrl: row.coverUrl || '',
+    videoUrl: row.videoUrl || '',
     linkUrl: row.linkUrl || '',
     durationSeconds: row.durationSeconds ?? 15,
     weight: row.weight ?? 1,
@@ -111,6 +115,7 @@ async function save() {
       title: form.title.trim(),
       advertiser: form.advertiser.trim() || null,
       coverUrl: form.coverUrl.trim() || null,
+      videoUrl: form.videoUrl ? form.videoUrl.trim() : null,
       linkUrl: form.linkUrl.trim() || null,
       durationSeconds: Number(form.durationSeconds) || 15,
       weight: Number(form.weight) || 1,
@@ -268,6 +273,10 @@ onMounted(load)
         <div class="field full">
           <span class="field-label">素材图</span>
           <ImageUploadInput v-model="form.coverUrl" kind="admin-ad" hint="从本机选择广告素材图，jpg / png / webp / gif，≤ 5MB" />
+        </div>
+        <div class="field full">
+          <span class="field-label">广告视频</span>
+          <VideoUploadInput v-model="form.videoUrl" kind="admin-ad" hint="从本机选择广告视频（MP4 / WebM / MOV，≤ 200MB）；播放页优先播放视频，未上传则展示素材图" />
         </div>
         <label class="field full">
           <span class="field-label">点击跳转地址</span>

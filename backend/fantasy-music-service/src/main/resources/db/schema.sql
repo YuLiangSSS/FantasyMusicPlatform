@@ -313,6 +313,7 @@ CREATE TABLE IF NOT EXISTS `t_ad_material`
     `title`            VARCHAR(80)     NOT NULL COMMENT '广告标题',
     `advertiser`       VARCHAR(80)              DEFAULT NULL COMMENT '广告主',
     `cover_url`        VARCHAR(255)             DEFAULT NULL COMMENT '素材图',
+    `video_url`        VARCHAR(500)             DEFAULT NULL COMMENT '广告视频地址（后台本地上传）',
     `link_url`         VARCHAR(255)             DEFAULT NULL COMMENT '点击跳转地址',
     `duration_seconds` INT             NOT NULL DEFAULT 15 COMMENT '观看时长（秒，最少 15）',
     `status`           VARCHAR(16)     NOT NULL DEFAULT 'ENABLED' COMMENT 'ENABLED/DISABLED',
@@ -346,6 +347,23 @@ CREATE TABLE IF NOT EXISTS `t_ad_view_record`
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4
   COLLATE = utf8mb4_unicode_ci COMMENT ='广告观看与单曲解锁记录';
+
+-- 广告播放记录（观看满 15 秒才计一次有效播放，SRS ADM-05）
+CREATE TABLE IF NOT EXISTS `t_ad_play_record`
+(
+    `id`              BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `ad_id`           BIGINT UNSIGNED NOT NULL COMMENT '广告ID',
+    `user_id`         BIGINT UNSIGNED NOT NULL COMMENT '观看用户ID',
+    `song_id`         BIGINT UNSIGNED          DEFAULT NULL COMMENT '观看时所在歌曲ID',
+    `watched_seconds` INT             NOT NULL DEFAULT 0 COMMENT '本次实际观看秒数',
+    `counted`         TINYINT(1)      NOT NULL DEFAULT 0 COMMENT '是否计入有效播放（观看满 15 秒=1）',
+    `create_time`     DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    KEY `idx_ad_time` (`ad_id`, `create_time`),
+    KEY `idx_user_time` (`user_id`, `create_time`)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_unicode_ci COMMENT ='广告播放记录（满15秒才计一次有效播放）';
 
 -- 歌手动态（SRS CRE-05 发布动态）
 CREATE TABLE IF NOT EXISTS `t_moment`

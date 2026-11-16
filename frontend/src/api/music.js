@@ -38,6 +38,8 @@ export const musicApi = {
   /** 首页展示用：当前可投放的广告列表（公开，未登录也可查看） */
   adList: () => http.get('/music/ads/list'),
   unlockByAd: (data) => http.post('/music/ads/unlock', data),
+  /** 中途退出广告上报（未满15秒只记尝试，满15秒计有效播放） */
+  exitAd: (data) => http.post('/music/ads/exit', data),
   adUnlockInfo: (songId) => http.get('/music/ads/unlocked', { params: { songId } }),
   /** 用户主页：音乐人资料 + 已发布作品 + 歌手动态 */
   userActivities: (userId) => http.get(`/music/users/${userId}/activities`)

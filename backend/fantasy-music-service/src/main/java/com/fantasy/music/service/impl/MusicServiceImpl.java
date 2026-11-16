@@ -366,6 +366,13 @@ public class MusicServiceImpl implements MusicService {
             // 未登录 / 查询失败时按非 VIP 处理（fail-safe：宁可少给权益也不放过）
             // 1=普通会员，2=超级会员：SVIP 可听两级，VIP 只能听普通会员级
             preview = activeVipLevel(userId) < level;
+            if (preview && userId != null) {
+                // 会员歌曲也支持「看广告免费听」：广告解锁后 1 小时内完整播放
+                adUnlocked = adService.isUnlocked(userId, id);
+                if (adUnlocked) {
+                    preview = false;
+                }
+            }
         } else if (level == 3) {
             // 收费单曲：已购或「看完广告解锁」（1 小时有效）可完整播放，否则仅下发试听片段
             owned = purchaseService.owned(userId, id);

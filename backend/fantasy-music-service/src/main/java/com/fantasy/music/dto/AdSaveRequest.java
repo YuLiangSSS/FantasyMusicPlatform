@@ -20,6 +20,10 @@ public class AdSaveRequest {
     @Size(max = 255, message = "素材地址过长")
     private String coverUrl;
 
+    /** 广告视频地址（后台本地上传） */
+    @Size(max = 500, message = "视频地址过长")
+    private String videoUrl;
+
     @Size(max = 255, message = "跳转地址过长")
     private String linkUrl;
 

@@ -2,6 +2,7 @@ package com.fantasy.music.controller;
 
 import com.fantasy.common.result.Result;
 import com.fantasy.common.security.UserContext;
+import com.fantasy.music.dto.AdExitRequest;
 import com.fantasy.music.dto.AdUnlockRequest;
 import com.fantasy.music.service.AdService;
 import jakarta.validation.Valid;
@@ -51,5 +52,12 @@ public class AdController {
     @PostMapping("/unlock")
     public Result<Map<String, Object>> unlock(@Valid @RequestBody AdUnlockRequest request) {
         return Result.success("已解锁，可畅听 1 小时", adService.unlock(UserContext.requireUserId(), request));
+    }
+
+    /** 中途退出广告上报：未满 15 秒只记尝试，满 15 秒计一次有效播放 */
+    @PostMapping("/exit")
+    public Result<Map<String, Object>> exit(@RequestBody AdExitRequest request) {
+        return Result.success(adService.recordExit(UserContext.requireUserId(), request.getAdId(),
+                request.getSongId(), request.getWatchedSeconds() == null ? 0 : request.getWatchedSeconds()));
     }
 }

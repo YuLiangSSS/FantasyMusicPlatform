@@ -321,7 +321,7 @@ CREATE TABLE `rec_recommend_record` (
   KEY `idx_user_time` (`user_id`,`create_time`),
   KEY `idx_song_time` (`song_id`,`create_time`),
   KEY `idx_batch` (`batch_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=1451 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='推荐曝光/点击记录（SVC-10）';
+) ENGINE=InnoDB AUTO_INCREMENT=1539 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='推荐曝光/点击记录（SVC-10）';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -395,6 +395,7 @@ CREATE TABLE `t_ad_material` (
   `title` varchar(80) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '广告标题',
   `advertiser` varchar(80) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '广告主',
   `cover_url` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '素材图',
+  `video_url` varchar(500) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '广告视频地址（后台本地上传）',
   `link_url` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '点击跳转地址',
   `duration_seconds` int NOT NULL DEFAULT '15' COMMENT '观看时长（秒，最少 15）',
   `status` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'ENABLED' COMMENT 'ENABLED/DISABLED',
@@ -408,7 +409,28 @@ CREATE TABLE `t_ad_material` (
   `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `idx_status` (`status`)
-) ENGINE=InnoDB AUTO_INCREMENT=21 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='广告素材';
+) ENGINE=InnoDB AUTO_INCREMENT=22 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='广告素材';
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `t_ad_play_record`
+--
+
+DROP TABLE IF EXISTS `t_ad_play_record`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `t_ad_play_record` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `ad_id` bigint unsigned NOT NULL COMMENT '广告ID',
+  `user_id` bigint unsigned NOT NULL COMMENT '观看用户ID',
+  `song_id` bigint unsigned DEFAULT NULL COMMENT '观看时所在歌曲ID',
+  `watched_seconds` int NOT NULL DEFAULT '0' COMMENT '本次实际观看秒数',
+  `counted` tinyint(1) NOT NULL DEFAULT '0' COMMENT '是否计入有效播放（观看满 15 秒=1）',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_ad_time` (`ad_id`,`create_time`),
+  KEY `idx_user_time` (`user_id`,`create_time`)
+) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='广告播放记录（满15秒才计一次有效播放）';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -429,7 +451,7 @@ CREATE TABLE `t_ad_view_record` (
   PRIMARY KEY (`id`),
   KEY `idx_user_song_time` (`user_id`,`song_id`,`create_time`),
   KEY `idx_expire` (`unlock_expire_time`)
-) ENGINE=InnoDB AUTO_INCREMENT=48 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='广告观看与单曲解锁记录';
+) ENGINE=InnoDB AUTO_INCREMENT=50 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='广告观看与单曲解锁记录';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -810,7 +832,7 @@ CREATE TABLE `t_play_history` (
   PRIMARY KEY (`id`),
   KEY `idx_user_song` (`user_id`,`song_id`),
   KEY `idx_user_time` (`user_id`,`create_time`)
-) ENGINE=InnoDB AUTO_INCREMENT=393 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='播放行为记录表';
+) ENGINE=InnoDB AUTO_INCREMENT=425 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='播放行为记录表';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -1056,7 +1078,7 @@ CREATE TABLE `t_share_rule` (
   `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_rule_type` (`rule_type`)
-) ENGINE=InnoDB AUTO_INCREMENT=23 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='收益分成规则';
+) ENGINE=InnoDB AUTO_INCREMENT=31 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='收益分成规则';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -1538,4 +1560,4 @@ CREATE TABLE `t_withdraw_apply` (
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 
--- Dump completed on 2026-11-16  3:10:08
+-- Dump completed on 2026-11-16  3:47:19

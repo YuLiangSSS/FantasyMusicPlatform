@@ -7,6 +7,7 @@ import { userApi } from '@/api/user'
 import { usePlayerStore } from '@/stores/player'
 import { useToastStore } from '@/stores/toast'
 import { useUserStore } from '@/stores/user'
+import { useVipStore } from '@/stores/vip'
 import { formatTime, formatCount } from '@/utils/format'
 import AppIcon from '@/components/AppIcon.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
@@ -20,10 +21,21 @@ const router = useRouter()
 const player = usePlayerStore()
 const toast = useToastStore()
 const userStore = useUserStore()
+const vip = useVipStore()
 const purchased = ref(false)
-/** 看广告解锁（SRS VIP-05） */
+/** 看广告解锁（SRS VIP-05 / ADM-05：付费单曲与会员歌曲都支持） */
 const adOpen = ref(false)
 const adUnlocked = ref(false)
+
+/** 是否展示「看广告免费听」：付费单曲未购买，或会员歌曲当前会员等级不够 */
+const adAvailable = computed(() => {
+  const level = song.value?.songLevel ?? 0
+  if (adUnlocked.value) return false
+  if (level === 3) return !purchased.value
+  if (level === 1) return vip.level < 1
+  if (level === 2) return vip.level < 2
+  return false
+})
 
 const MAX_LEN = 200
 const PAGE_SIZE = 10
@@ -221,14 +233,20 @@ async function refreshOwned() {
   purchased.value = false
   adUnlocked.value = false
   const level = song.value?.songLevel ?? 0
-  if (level !== 3 || !userStore.isLoggedIn) return
+  if (![1, 2, 3].includes(level) || !userStore.isLoggedIn) return
   try {
-    const ids = await musicApi.purchasedIds([song.value.id])
-    purchased.value = Array.isArray(ids) && ids.map(Number).includes(Number(song.value.id))
-    if (!purchased.value) {
-      const info = await musicApi.adUnlockInfo(song.value.id).catch(() => null)
-      adUnlocked.value = !!info?.unlocked
+    if (level === 3) {
+      const ids = await musicApi.purchasedIds([song.value.id])
+      purchased.value = Array.isArray(ids) && ids.map(Number).includes(Number(song.value.id))
+      if (purchased.value) return
+    } else {
+      // 会员歌曲：先刷新会员等级，等级足够则不需要广告
+      await vip.fetchStatus().catch(() => null)
+      if (level === 1 && vip.level >= 1) return
+      if (level === 2 && vip.level >= 2) return
     }
+    const info = await musicApi.adUnlockInfo(song.value.id).catch(() => null)
+    adUnlocked.value = !!info?.unlocked
   } catch {
     purchased.value = false
     adUnlocked.value = false
@@ -500,7 +518,10 @@ watch(
   }
 )
 
-onMounted(loadAll)
+onMounted(() => {
+  if (userStore.isLoggedIn) vip.fetchStatus().catch(() => null)
+  loadAll()
+})
 </script>
 
 <template>
@@ -559,7 +580,7 @@ onMounted(loadAll)
               {{ buying ? '购买中…' : `${song.priceCoin || 0} 星币购买` }}
             </button>
             <button
-              v-if="(song.songLevel ?? 0) === 3 && !purchased && !adUnlocked"
+              v-if="adAvailable"
               class="ad-btn"
               @click="adOpen = true"
             >
@@ -570,7 +591,7 @@ onMounted(loadAll)
               <AppIcon name="check" :size="13" />
               已购买
             </span>
-            <span v-else-if="(song.songLevel ?? 0) === 3 && adUnlocked" class="owned-tag">
+            <span v-else-if="adUnlocked" class="owned-tag">
               <AppIcon name="check" :size="13" />
               广告已解锁
             </span>

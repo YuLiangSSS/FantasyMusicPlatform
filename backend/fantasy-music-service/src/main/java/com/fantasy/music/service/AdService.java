@@ -7,8 +7,10 @@ import com.fantasy.common.result.PageResult;
 import com.fantasy.music.dto.AdSaveRequest;
 import com.fantasy.music.dto.AdUnlockRequest;
 import com.fantasy.music.entity.AdMaterial;
+import com.fantasy.music.entity.AdPlayRecord;
 import com.fantasy.music.entity.AdViewRecord;
 import com.fantasy.music.mapper.AdMaterialMapper;
+import com.fantasy.music.mapper.AdPlayRecordMapper;
 import com.fantasy.music.mapper.AdViewRecordMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -48,6 +50,7 @@ public class AdService {
 
     private final AdMaterialMapper adMapper;
     private final AdViewRecordMapper viewMapper;
+    private final AdPlayRecordMapper playMapper;
 
     // ---------------------------------------------------------------- 用户侧
 
@@ -74,6 +77,7 @@ public class AdService {
         result.put("title", ad.getTitle());
         result.put("advertiser", ad.getAdvertiser());
         result.put("coverUrl", ad.getCoverUrl());
+        result.put("videoUrl", ad.getVideoUrl());
         result.put("linkUrl", ad.getLinkUrl());
         result.put("adType", ad.getAdType());
         result.put("durationSeconds", Math.max(MIN_WATCH_SECONDS, ad.getDurationSeconds() == null
@@ -93,24 +97,121 @@ public class AdService {
                 .filter(ad -> ad.getEndTime() == null || !ad.getEndTime().isBefore(now))
                 // 预算耗尽停投：预算按每次观看 1 星币计，0 表示不限
                 .filter(ad -> ad.getBudgetCoin() == null || ad.getBudgetCoin() <= 0
-                        || viewCount(ad.getId()) < ad.getBudgetCoin())
+                        || playCount(ad.getId()) < ad.getBudgetCoin())
                 .toList();
         if (ads.isEmpty()) {
             return null;
         }
-        // 权重加权随机：权重高的更容易被选中
-        int total = ads.stream().mapToInt(a -> a.getWeight() == null || a.getWeight() <= 0 ? 1 : a.getWeight()).sum();
-        int hit = ThreadLocalRandom.current().nextInt(Math.max(total, 1));
-        AdMaterial chosen = ads.get(ads.size() - 1);
-        int acc = 0;
-        for (AdMaterial ad : ads) {
-            acc += ad.getWeight() == null || ad.getWeight() <= 0 ? 1 : ad.getWeight();
-            if (hit < acc) {
-                chosen = ad;
-                break;
-            }
+        // 有视频广告时优先在视频广告里轮播（会员歌曲播放页观看的是广告视频）
+        List<AdMaterial> videos = ads.stream()
+                .filter(ad -> StringUtils.hasText(ad.getVideoUrl()))
+                .toList();
+        if (!videos.isEmpty()) {
+            ads = videos;
         }
+        // 每周均衡：优先选本周有效播放量最少的广告，同档内随机，避免某条广告长期霸屏
+        LocalDateTime weekStart = LocalDate.now()
+                .with(java.time.DayOfWeek.MONDAY).atStartOfDay();
+        Map<Long, Long> weekly = new LinkedHashMap<>();
+        long min = Long.MAX_VALUE;
+        for (AdMaterial ad : ads) {
+            long count = weeklyCount(ad.getId(), weekStart);
+            weekly.put(ad.getId(), count);
+            min = Math.min(min, count);
+        }
+        final long minCount = min;
+        List<AdMaterial> balanced = ads.stream()
+                .filter(ad -> weekly.get(ad.getId()) == minCount)
+                .toList();
+        AdMaterial chosen = balanced.get(ThreadLocalRandom.current().nextInt(balanced.size()));
         return toPublicMap(chosen);
+    }
+
+    /** 某条广告在指定时间之后的有效播放量（满 15 秒） */
+    private long weeklyCount(Long adId, LocalDateTime from) {
+        Long count = playMapper.selectCount(new LambdaQueryWrapper<AdPlayRecord>()
+                .eq(AdPlayRecord::getAdId, adId)
+                .eq(AdPlayRecord::getCounted, 1)
+                .ge(AdPlayRecord::getCreateTime, from));
+        return count == null ? 0 : count;
+    }
+
+    /** 某条广告累计有效播放量（满 15 秒才计） */
+    public long playCount(Long adId) {
+        Long count = playMapper.selectCount(new LambdaQueryWrapper<AdPlayRecord>()
+                .eq(AdPlayRecord::getAdId, adId)
+                .eq(AdPlayRecord::getCounted, 1));
+        return count == null ? 0 : count;
+    }
+
+    /** 用户中途退出广告：未满 15 秒只记一次尝试，满 15 秒计一次有效播放 */
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> recordExit(Long userId, Long adId, Long songId, int watchedSeconds) {
+        if (adId == null) {
+            throw new BizException("广告ID不能为空");
+        }
+        int watched = Math.max(0, watchedSeconds);
+        recordPlay(userId, adId, songId, watched);
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("adId", adId);
+        result.put("watchedSeconds", watched);
+        result.put("counted", watched >= MIN_WATCH_SECONDS);
+        return result;
+    }
+
+    private void recordPlay(Long userId, Long adId, Long songId, int watchedSeconds) {
+        if (adId == null || userId == null) {
+            return;
+        }
+        AdPlayRecord record = new AdPlayRecord();
+        record.setAdId(adId);
+        record.setUserId(userId);
+        record.setSongId(songId);
+        record.setWatchedSeconds(Math.max(0, watchedSeconds));
+        record.setCounted(watchedSeconds >= MIN_WATCH_SECONDS ? 1 : 0);
+        playMapper.insert(record);
+    }
+
+    /** 广告数据面板：每条广告本周 / 累计有效播放、尝试次数、平均观看时长、完播率 */
+    public Map<String, Object> stats() {
+        List<AdMaterial> ads = adMapper.selectList(new LambdaQueryWrapper<AdMaterial>()
+                .orderByDesc(AdMaterial::getId));
+        LocalDateTime weekStart = LocalDate.now()
+                .with(java.time.DayOfWeek.MONDAY).atStartOfDay();
+        List<Map<String, Object>> rows = new java.util.ArrayList<>();
+        long totalPlays = 0;
+        long totalAttempts = 0;
+        long totalWeekly = 0;
+        for (AdMaterial ad : ads) {
+            long plays = playMapper.countedPlays(ad.getId());
+            long attempts = playMapper.attempts(ad.getId());
+            long weekly = weeklyCount(ad.getId(), weekStart);
+            double avg = playMapper.avgWatchedSeconds(ad.getId());
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("adId", ad.getId());
+            row.put("title", ad.getTitle());
+            row.put("status", ad.getStatus());
+            row.put("adType", ad.getAdType());
+            row.put("videoUrl", ad.getVideoUrl());
+            row.put("weeklyPlays", weekly);
+            row.put("totalPlays", plays);
+            row.put("attempts", attempts);
+            row.put("avgWatchedSeconds", Math.round(avg * 10) / 10.0);
+            row.put("completionRate", attempts == 0 ? 0 : Math.round(plays * 1000.0 / attempts) / 10.0);
+            rows.add(row);
+            totalPlays += plays;
+            totalAttempts += attempts;
+            totalWeekly += weekly;
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("weekStart", weekStart.toLocalDate().toString());
+        result.put("rows", rows);
+        result.put("totalPlays", totalPlays);
+        result.put("totalAttempts", totalAttempts);
+        result.put("totalWeeklyPlays", totalWeekly);
+        result.put("completionRate", totalAttempts == 0 ? 0
+                : Math.round(totalPlays * 1000.0 / totalAttempts) / 10.0);
+        return result;
     }
 
     /** 看广告解锁单曲：返回 { songId, unlockedUntil, todayUsed, maxPerDay } */
@@ -141,6 +242,7 @@ public class AdService {
         LocalDateTime until = LocalDateTime.now().plusMinutes(UNLOCK_MINUTES);
         record.setUnlockExpireTime(until);
         viewMapper.insert(record);
+        recordPlay(userId, request.getAdId(), request.getSongId(), watched);
 
         log.info("[广告解锁] userId={} songId={} adId={} 观看={}s 有效至 {}",
                 userId, request.getSongId(), request.getAdId(), watched, until);
@@ -190,7 +292,10 @@ public class AdService {
                         StringUtils.hasText(status) ? status.trim().toUpperCase(Locale.ROOT) : null)
                 .orderByDesc(AdMaterial::getId);
         Page<AdMaterial> p = adMapper.selectPage(new Page<>(Math.max(page, 1), Math.min(Math.max(size, 1), 50)), wrapper);
-        p.getRecords().forEach(ad -> ad.setViewCount(viewCount(ad.getId())));
+        p.getRecords().forEach(ad -> {
+            ad.setViewCount(viewCount(ad.getId()));
+            ad.setPlayCount(playCount(ad.getId()));
+        });
         return PageResult.of(p.getRecords(), p.getTotal(), p.getCurrent(), p.getSize());
     }
 
@@ -245,6 +350,7 @@ public class AdService {
         ad.setTitle(request.getTitle().trim());
         ad.setAdvertiser(trimToNull(request.getAdvertiser()));
         ad.setCoverUrl(trimToNull(request.getCoverUrl()));
+        ad.setVideoUrl(trimToNull(request.getVideoUrl()));
         ad.setLinkUrl(trimToNull(request.getLinkUrl()));
         int duration = request.getDurationSeconds() == null ? MIN_WATCH_SECONDS : request.getDurationSeconds();
         ad.setDurationSeconds(Math.max(MIN_WATCH_SECONDS, duration));

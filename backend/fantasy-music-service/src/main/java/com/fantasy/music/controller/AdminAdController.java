@@ -20,6 +20,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.Map;
+
 /** 后台广告投放（SRS ADM-05，管理员） */
 @RestController
 @RequestMapping("/api/music/admin/ads")
@@ -60,6 +62,13 @@ public class AdminAdController {
     public Result<AdMaterial> toggle(@PathVariable Long id, @RequestParam String status) {
         requireAdmin();
         return Result.success("状态已更新", adService.toggleStatus(id, status));
+    }
+
+    /** 广告数据面板：每条广告本周/累计有效播放（满 15 秒）、尝试次数、平均观看、完播率 */
+    @GetMapping("/stats")
+    public Result<Map<String, Object>> stats() {
+        requireAdmin();
+        return Result.success(adService.stats());
     }
 
     private void requireAdmin() {
