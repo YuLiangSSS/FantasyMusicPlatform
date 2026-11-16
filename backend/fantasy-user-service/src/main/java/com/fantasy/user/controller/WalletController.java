@@ -6,6 +6,7 @@ import com.fantasy.common.security.UserContext;
 import com.fantasy.user.entity.CoinOrder;
 import com.fantasy.user.entity.PayRefund;
 import com.fantasy.user.entity.WalletTx;
+import com.fantasy.user.service.RewardAccountService;
 import com.fantasy.user.service.WalletService;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
@@ -25,7 +26,8 @@ import java.util.Set;
  * 星币钱包（平台代币，1 元 = 100 星币）。
  *
  * <p>充值/提现都走这个 Controller：充值可选支付宝/微信（微信需要商户号，未配置会提示），
- * 提现是申请单（立即扣币、等渠道打款）。VIP 用星币支付走 {@code /api/user/vip/orders/{id}/pay?method=COIN}。</p>
+ * 提现是申请单（从签到收益账户扣减、等渠道打款，充值星币不可提现）；
+ * VIP 用星币支付走 {@code /api/user/vip/orders/{id}/pay?method=COIN}。</p>
  */
 @RestController
 @RequestMapping("/api/user/wallet")
@@ -36,6 +38,7 @@ public class WalletController {
     private static final Set<String> PAY_METHODS = Set.of("ALIPAY", "WXPAY", "MOCK");
 
     private final WalletService walletService;
+    private final RewardAccountService rewardAccountService;
 
     /** 钱包总览：余额 + 最近流水 + 最近订单 */
     @GetMapping
@@ -86,10 +89,10 @@ public class WalletController {
     public Result<Map<String, Object>> sandboxSettle(@PathVariable Long id) {
         return Result.success("演示支付成功，星币已到账", walletService.settleSandboxDemo(UserContext.requireUserId(), id));
     }
-    /** 提现申请 */
+    /** 提现申请（SRS 2.12：只从签到收益账户扣减，充值星币不可提现） */
     @PostMapping("/withdraw")
     public Result<CoinOrder> withdraw(@RequestBody WithdrawRequest request) {
-        return Result.success("提现申请已提交", walletService.withdraw(
+        return Result.success("提现申请已提交", rewardAccountService.withdraw(
                 UserContext.requireUserId(), request.getCoins(), request.getChannel()));
     }
 

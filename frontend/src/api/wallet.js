@@ -31,8 +31,12 @@ export const walletApi = {
   refund: (orderId, reason) => http.post(`/user/wallet/recharge/${orderId}/refund`, { reason }),
   /** 我的退款记录 */
   refunds: () => http.get('/user/wallet/refunds'),
-  /** 提现申请（立即扣星币，等渠道打款） */
+  /** 提现申请（SRS 2.12：从签到收益账户扣减，充值星币不可提现） */
   withdraw: (coins, channel = 'ALIPAY') => http.post('/user/wallet/withdraw', { coins, channel }),
+
+  /** 签到收益账户（与星币钱包分离）：余额 / 累计获得 / 最近流水 */
+  rewardAccount: () => http.get('/user/reward-account'),
+  rewardTransactions: (limit = 10) => http.get('/user/reward-account/transactions', { params: { limit } }),
 
   /** 收款账户绑定（SVC-01）：列表 / 绑定 / 解绑，账号脱敏展示 */
   payoutAccounts: () => http.get('/user/payout-accounts'),

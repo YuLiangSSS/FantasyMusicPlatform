@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fantasy.common.exception.BizException;
 import com.fantasy.user.entity.SignInRecord;
 import com.fantasy.user.mapper.SignInRecordMapper;
+import com.fantasy.user.service.RewardAccountService;
 import com.fantasy.user.service.SignInService;
 import com.fantasy.user.service.WalletService;
 import lombok.RequiredArgsConstructor;
@@ -48,6 +49,7 @@ public class SignInServiceImpl implements SignInService {
 
     private final SignInRecordMapper signInRecordMapper;
     private final WalletService walletService;
+    private final RewardAccountService rewardAccountService;
 
     @Override
     public Map<String, Object> status(Long userId) {
@@ -70,7 +72,9 @@ public class SignInServiceImpl implements SignInService {
         data.put("continuousDays", continuous);
         data.put("todayContinuousDays", todayContinuous);
         data.put("totalDays", totalDays(userId));
-        data.put("balance", walletService.balance(userId));
+        data.put("balance", rewardAccountService.balance(userId));
+        data.put("rewardBalance", rewardAccountService.balance(userId));
+        data.put("walletBalance", walletService.balance(userId));
         data.put("milestoneInterval", MILESTONE_INTERVAL);
         data.put("milestoneRewardCoins", MILESTONE_REWARD_COINS);
         data.put("daysToMilestone", daysToMilestone(todayContinuous, signedToday));
@@ -109,7 +113,7 @@ public class SignInServiceImpl implements SignInService {
             String remark = bonus > 0
                     ? "每日签到：连续 " + continuous + " 天，基础 " + base + " + 连续奖励 " + bonus + " 星币"
                     : "每日签到：连续 " + continuous + " 天，奖励 " + base + " 星币";
-            walletService.earn(userId, reward, transNo, remark);
+            rewardAccountService.earn(userId, reward, transNo, remark);
         }
         log.info("[每日签到] userId={} date={} continuous={} reward={} bonus={} transNo={} ip={}",
                 userId, today, continuous, reward, bonus, transNo, ip);
@@ -122,7 +126,9 @@ public class SignInServiceImpl implements SignInService {
         data.put("continuousDays", continuous);
         data.put("todayContinuousDays", continuous);
         data.put("totalDays", totalDays(userId));
-        data.put("balance", walletService.balance(userId));
+        data.put("balance", rewardAccountService.balance(userId));
+        data.put("rewardBalance", rewardAccountService.balance(userId));
+        data.put("walletBalance", walletService.balance(userId));
         data.put("milestoneInterval", MILESTONE_INTERVAL);
         data.put("milestoneRewardCoins", MILESTONE_REWARD_COINS);
         data.put("daysToMilestone", daysToMilestone(continuous, true));

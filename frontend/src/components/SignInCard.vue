@@ -27,7 +27,7 @@ const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日']
 const signedToday = computed(() => Boolean(status.value?.signedToday))
 const continuous = computed(() => Number(status.value?.continuousDays || 0))
 const totalDays = computed(() => Number(status.value?.totalDays || 0))
-const balance = computed(() => Number(status.value?.balance || 0))
+const balance = computed(() => Number(status.value?.rewardBalance ?? status.value?.balance ?? 0))
 const todayReward = computed(() => Number(status.value?.rewardCoins || 0))
 const bonusCoins = computed(() => Number(status.value?.bonusCoins || 0))
 const baseCoins = computed(() => Number(status.value?.baseRewardCoins || 5))
@@ -177,7 +177,7 @@ onMounted(load)
       </div>
       <div class="sc-stat">
         <strong>{{ balance }}</strong>
-        <em>星币余额</em>
+        <em>签到收益</em>
       </div>
       <div class="sc-stat">
         <strong>{{ calendar.signedCount }}</strong>

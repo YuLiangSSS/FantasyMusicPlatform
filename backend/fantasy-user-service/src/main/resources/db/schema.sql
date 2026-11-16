@@ -143,6 +143,7 @@ CREATE TABLE IF NOT EXISTS `t_coin_order`
     `order_no`    VARCHAR(40)     NOT NULL COMMENT '订单号（COIN 前缀=充值，WD 前缀=提现）',
     `user_id`     BIGINT UNSIGNED NOT NULL COMMENT '用户ID',
     `type`        VARCHAR(20)     NOT NULL COMMENT 'RECHARGE/WITHDRAW',
+    `account_type` VARCHAR(16)    NOT NULL DEFAULT 'WALLET' COMMENT '资金来源：WALLET 星币钱包 / REWARD 签到收益',
     `coins`       BIGINT          NOT NULL COMMENT '星币数量',
     `amount`      DECIMAL(10, 2)  NOT NULL COMMENT '对应金额（元，1 元 = 100 星币）',
     `status`      VARCHAR(20)     NOT NULL DEFAULT 'PENDING' COMMENT 'PENDING/PAID/CANCELLED',
@@ -198,12 +199,39 @@ CREATE TABLE IF NOT EXISTS `t_sign_in_record`
     `reward_coins`    BIGINT          NOT NULL DEFAULT 0 COMMENT '本次奖励星币数（基础奖励 + 连续签到达标奖励）',
     `continuous_days` INT             NOT NULL DEFAULT 1 COMMENT '截至当天的连续签到天数',
     `sign_ip`         VARCHAR(64)              DEFAULT NULL COMMENT '签到来源 IP（风控留痕）',
-    `reward_trans_no` VARCHAR(64)              DEFAULT NULL COMMENT '奖励星币流水号（t_wallet_tx.biz_no）',
+    `reward_trans_no` VARCHAR(64)              DEFAULT NULL COMMENT '奖励流水号（t_reward_tx.biz_no）',
     `create_time`     DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (`id`),
     UNIQUE KEY `uk_user_date` (`user_id`, `sign_date`),
     KEY `idx_user_time` (`user_id`, `create_time`)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT ='每日签到记录表';
+
+-- 用户签到收益账户（与星币钱包分离：签到奖励计入这里，也只能从这里提现）
+CREATE TABLE IF NOT EXISTS `t_reward_account`
+(
+    `user_id`      BIGINT UNSIGNED NOT NULL COMMENT '用户ID',
+    `balance`      BIGINT          NOT NULL DEFAULT 0 COMMENT '签到收益余额（星币）',
+    `total_earned` BIGINT          NOT NULL DEFAULT 0 COMMENT '累计获得（星币）',
+    `create_time`  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `update_time`  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (`user_id`)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT ='用户签到收益账户（与星币钱包分离）';
+
+-- 签到收益流水（签到入账 / 提现扣减）
+CREATE TABLE IF NOT EXISTS `t_reward_tx`
+(
+    `id`            BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `user_id`       BIGINT UNSIGNED NOT NULL COMMENT '用户ID',
+    `type`          VARCHAR(16)     NOT NULL COMMENT 'SIGNIN 签到入账 / WITHDRAW 提现扣减',
+    `coins`         BIGINT          NOT NULL COMMENT '变动星币数（入账为正、提现为负）',
+    `balance_after` BIGINT          NOT NULL DEFAULT 0 COMMENT '变动后签到收益余额',
+    `biz_no`        VARCHAR(40)              DEFAULT NULL COMMENT '业务流水号（签到按用户+日期幂等）',
+    `remark`        VARCHAR(200)             DEFAULT NULL COMMENT '说明',
+    `create_time`   DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    KEY `idx_user_time` (`user_id`, `create_time`),
+    KEY `idx_biz_no` (`biz_no`)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT ='签到收益流水';
 
 -- ============================================================
 -- 关注 / 好友 / 私信

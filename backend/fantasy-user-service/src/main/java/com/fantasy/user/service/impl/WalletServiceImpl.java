@@ -40,7 +40,6 @@ import java.util.concurrent.ThreadLocalRandom;
 public class WalletServiceImpl implements WalletService {
 
     private static final String TYPE_RECHARGE = "RECHARGE";
-    private static final String TYPE_WITHDRAW = "WITHDRAW";
     private static final String STATUS_PENDING = "PENDING";
     private static final String STATUS_PAID = "PAID";
     private static final String STATUS_CANCELLED = "CANCELLED";
@@ -48,7 +47,6 @@ public class WalletServiceImpl implements WalletService {
     private static final String METHOD_ALIPAY = "ALIPAY";
     private static final String METHOD_WXPAY = "WXPAY";
     private static final String PREFIX_RECHARGE = "COIN";
-    private static final String PREFIX_WITHDRAW = "WD";
 
     private static final int CODE_BALANCE_NOT_ENOUGH = 4008;
     private static final int CODE_COIN_INVALID = 4009;
@@ -374,43 +372,6 @@ public class WalletServiceImpl implements WalletService {
         log.info("[星币充值成功] userId={} orderNo={} coins={} channel={}",
                 order.getUserId(), order.getOrderNo(), order.getCoins(), channel);
         return true;
-    }
-
-    @Override
-    @Transactional(rollbackFor = Exception.class)
-    public CoinOrder withdraw(Long userId, long coins, String channel) {
-        if (coins <= 0) {
-            throw new BizException(CODE_COIN_INVALID, "提现星币数量不合法");
-        }
-        String payChannel = normalizeChannel(channel);
-        if (payChannel == null) {
-            throw new BizException(CODE_PAY_CHANNEL, "提现渠道只能是支付宝或微信");
-        }
-        ensureWallet(userId);
-        if (balance(userId) < coins) {
-            throw new BizException(CODE_BALANCE_NOT_ENOUGH, "星币余额不足");
-        }
-        // 先扣币（原子、防并发），再建提现单；扣失败说明余额被别的请求花掉了
-        if (walletMapper.addBalance(userId, -coins) == 0) {
-            throw new BizException(CODE_BALANCE_NOT_ENOUGH, "星币余额不足");
-        }
-        long after = balance(userId);
-        CoinOrder order = new CoinOrder();
-        order.setOrderNo(PREFIX_WITHDRAW + LocalDateTime.now().format(TIME_FMT)
-                + String.format("%04d", ThreadLocalRandom.current().nextInt(10000)));
-        order.setUserId(userId);
-        order.setType(TYPE_WITHDRAW);
-        order.setCoins(coins);
-        order.setAmount(coinsToYuan(coins));
-        // 提现单初始为 PENDING：等运营按所选渠道打款后置 PAID
-        order.setStatus(STATUS_PENDING);
-        order.setChannel(payChannel);
-        coinOrderMapper.insert(order);
-        writeTx(userId, "WITHDRAW", -coins, after, order.getOrderNo(),
-                "提现到" + (METHOD_WXPAY.equals(payChannel) ? "微信" : "支付宝"));
-        log.info("[星币提现申请] userId={} orderNo={} coins={} channel={}",
-                userId, order.getOrderNo(), coins, order.getChannel());
-        return order;
     }
 
     @Override

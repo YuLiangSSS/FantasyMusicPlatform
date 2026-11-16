@@ -26,6 +26,9 @@ public class CoinOrder implements Serializable {
     /** RECHARGE / WITHDRAW */
     private String type;
 
+    /** 资金来源：WALLET 星币钱包 / REWARD 签到收益（提现单） */
+    private String accountType;
+
     private Long coins;
 
     /** 元，1 元 = 100 星币 */

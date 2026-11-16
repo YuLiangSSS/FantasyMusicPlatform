@@ -63,9 +63,6 @@ public interface WalletService {
      */
     boolean settleRecharge(String orderNo, String tradeNo, java.math.BigDecimal amount, String channel);
 
-    /** 提现申请：立即扣星币，生成提现单（人工/后续运营打款） */
-    CoinOrder withdraw(Long userId, long coins, String channel);
-
     /** 消费星币（例如用星币购买 VIP），余额不足返回 false */
     boolean spend(Long userId, long coins, String bizNo, String remark);
 

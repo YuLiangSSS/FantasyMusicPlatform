@@ -52,8 +52,26 @@ const isSandboxAlipay = computed(() => rechargeQr.value.channel === 'ALIPAY'
   && (String(rechargeQr.value.text || '').includes('alipaydev') || String(rechargeQr.value.payUrl || '').includes('alipaydev')))
 const walletYuan = computed(() => (Number(wallet.value.balance || 0) / 100).toFixed(2))
 
+/* 签到收益账户（SRS 2.12）：与星币钱包分开记账，只能从这里提现 */
+const reward = ref({ balance: 0, totalEarned: 0, transactions: [] })
+const rewardYuan = computed(() => (Number(reward.value.balance || 0) / 100).toFixed(2))
+
+async function loadReward() {
+  try {
+    const data = await walletApi.rewardAccount()
+    reward.value = {
+      balance: Number(data?.balance || 0),
+      totalEarned: Number(data?.totalEarned || 0),
+      transactions: Array.isArray(data?.transactions) ? data.transactions : []
+    }
+  } catch {
+    // 未登录或接口异常时保持原值
+  }
+}
+
 async function loadWallet() {
   loadPromotions()
+  loadReward()
   try {
     const data = await walletApi.overview()
     wallet.value = {
@@ -276,10 +294,14 @@ async function doWithdraw() {
     toast.error('请输入正确的提现星币数')
     return
   }
+  if (coins > Number(reward.value.balance || 0)) {
+    toast.error('签到收益余额不足（充值星币不能提现）')
+    return
+  }
   walletBusy.value = true
   try {
     await walletApi.withdraw(coins, withdrawChannel.value)
-    toast.success('提现申请已提交，等待平台打款')
+    toast.success('提现申请已提交（从签到收益扣减），等待平台打款')
     await loadWallet()
   } catch (e) {
     toast.error(e.message || '提现失败')
@@ -732,6 +754,12 @@ onMounted(async () => {
               <strong>{{ wallet.balance }}</strong>
               <em>星币 ≈ ¥{{ walletYuan }}</em>
             </div>
+            <div class="wallet-balance reward-balance">
+              <span class="wallet-coin">🎁</span>
+              <strong>{{ reward.balance }}</strong>
+              <em>签到收益（可提现）≈ ¥{{ rewardYuan }} · 累计 {{ reward.totalEarned }}</em>
+            </div>
+            <p class="wallet-hint faint">星币余额仅用于消费（会员 / 打赏 / 购曲），不能提现；签到收益单独记账，只能从收益余额提现。</p>
             <div v-if="rechargeQr.text" class="wallet-qr-box">
               <!-- 沙箱环境下二维码扫不动（沙箱 App 不认这类链接），直接给收银台按钮 -->
               <canvas v-if="!isSandboxAlipay" ref="qrCanvas" class="wallet-qr-canvas" width="300" height="300" />
@@ -772,9 +800,9 @@ onMounted(async () => {
               <button class="btn btn-ghost btn-sm" :disabled="walletBusy" @click="doRecharge('MOCK')">模拟</button>
             </div>
             <div class="wallet-row">
-              <label for="wallet-withdraw-coins">提现</label>
+              <label for="wallet-withdraw-coins">签到收益提现</label>
               <input id="wallet-withdraw-coins" name="withdrawCoins" v-model.number="withdrawCoins" type="number" min="1" step="100" class="wallet-input" />
-              <span class="wallet-unit">星币（≈¥{{ (Math.max(Number(withdrawCoins) || 0, 0) / 100).toFixed(2) }}）</span>
+              <span class="wallet-unit">星币（可提 {{ reward.balance }}，≈¥{{ (Math.max(Number(withdrawCoins) || 0, 0) / 100).toFixed(2) }}）</span>
               <select id="wallet-withdraw-channel" name="withdrawChannel" v-model="withdrawChannel" class="wallet-select">
                 <option value="ALIPAY">提到支付宝</option>
                 <option value="WXPAY">提到微信</option>
@@ -1590,6 +1618,9 @@ select.input {
 .wallet-coin { color: #f0c878; font-size: 18px; }
 .wallet-balance strong { font-size: 26px; color: #f0c878; }
 .wallet-balance em { font-style: normal; opacity: 0.65; font-size: 13px; }
+.wallet-balance.reward-balance { margin-top: -4px; }
+.wallet-balance.reward-balance strong { font-size: 20px; color: #a7f3d0; }
+.wallet-hint { font-size: 12px; line-height: 1.6; margin-bottom: 12px; }
 .wallet-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; margin-bottom: 10px; }
 .wallet-input { width: 92px; padding: 6px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.18); background: rgba(255,255,255,0.04); color: inherit; }
 .wallet-select { padding: 6px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.18); background: rgba(0,0,0,0.3); color: inherit; }
