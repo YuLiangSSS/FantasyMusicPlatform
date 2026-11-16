@@ -13,6 +13,7 @@ import com.fantasy.music.dto.CreatorProfileRequest;
 import com.fantasy.music.dto.SongSaveRequest;
 import com.fantasy.music.entity.MusicSong;
 import com.fantasy.music.entity.SingerInfo;
+import com.fantasy.music.mapper.CreatorStatMapper;
 import com.fantasy.music.mapper.MusicSongMapper;
 import com.fantasy.music.mapper.SingerInfoMapper;
 import lombok.RequiredArgsConstructor;
@@ -62,6 +63,7 @@ public class CreatorService {
     private final SongAiAuditService songAiAuditService;
     private final NotificationClient notificationClient;
     private final AudioFileValidator audioFileValidator;
+    private final CreatorStatMapper creatorStatMapper;
     private final org.springframework.data.redis.core.StringRedisTemplate redis;
 
     /** 当前登录用户对应的歌手资料；不是歌手返回 null */
@@ -101,6 +103,17 @@ public class CreatorService {
         stats.put("publishedTotal", published);
         stats.put("pendingTotal", pending);
         stats.put("followerTotal", singer.getFollowerCount() == null ? 0L : singer.getFollowerCount());
+        // 数据看板增强（SRS CRE-01）：区间有效播放（≥30s）与完播率、粉丝数
+        java.time.LocalDate from = java.time.LocalDate.now().minusDays(range - 1L);
+        String fromStr = from + " 00:00:00";
+        long rangePlays = creatorStatMapper.playsSince(singer.getId(), fromStr);
+        long effective = creatorStatMapper.effectiveSince(singer.getId(), fromStr);
+        long completed = creatorStatMapper.completedSince(singer.getId(), fromStr);
+        stats.put("followerTotal", creatorStatMapper.followerCount(singer.getId()));
+        stats.put("effectivePlays", effective);
+        stats.put("completedPlays", completed);
+        stats.put("effectiveRate", rangePlays == 0 ? 0 : Math.round(effective * 1000.0 / rangePlays) / 10.0);
+        stats.put("completionRate", rangePlays == 0 ? 0 : Math.round(completed * 1000.0 / rangePlays) / 10.0);
 
         List<Map<String, Object>> rank = new ArrayList<>();
         songs.stream()

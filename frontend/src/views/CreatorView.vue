@@ -982,6 +982,15 @@ onMounted(load)
           <em>待审核</em>
           <strong>{{ stats.pendingTotal || 0 }}</strong>
         </div>
+        <div class="stat-card glass">
+          <em>粉丝数</em>
+          <strong>{{ formatCount(stats.followerTotal) }}</strong>
+        </div>
+        <div class="stat-card glass">
+          <em>有效播放（区间）</em>
+          <strong>{{ formatCount(stats.effectivePlays) }}</strong>
+          <span class="faint">完播率 {{ stats.completionRate || 0 }}% · 有效播放率 {{ stats.effectiveRate || 0 }}%</span>
+        </div>
         <div class="stat-card glass income-card">
           <em>打赏收入（星币）</em>
           <strong>{{ formatCount(dashboard?.income?.tipTotal) }}</strong>
