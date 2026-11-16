@@ -6,6 +6,7 @@ import com.fantasy.user.entity.User;
 import com.fantasy.user.entity.UserFollow;
 import com.fantasy.user.mapper.SocialMessageMapper;
 import com.fantasy.user.mapper.SocialSessionMapper;
+import com.fantasy.user.mapper.SingerFollowStatMapper;
 import com.fantasy.user.mapper.UserFollowMapper;
 import com.fantasy.user.mapper.UserMapper;
 import com.fantasy.user.service.SensitiveCheckService;
@@ -47,6 +48,7 @@ public class SocialService {
     private final SocialMessageMapper messageMapper;
     private final SocialSessionMapper sessionMapper;
     private final UserMapper userMapper;
+    private final SingerFollowStatMapper singerFollowStatMapper;
     private final SensitiveCheckService sensitiveCheckService;
 
     /* ------------------------------------------------------------ 关注 */
@@ -101,11 +103,17 @@ public class SocialService {
         }
         Map<String, Object> data = relation(viewerId, targetId);
         data.put("self", targetId.equals(viewerId));
-        data.put("followingCount", followMapper.selectCount(new LambdaQueryWrapper<UserFollow>()
-                .eq(UserFollow::getUserId, targetId)));
+        long followingCount = followMapper.selectCount(new LambdaQueryWrapper<UserFollow>()
+                .eq(UserFollow::getUserId, targetId));
+        data.put("followingCount", followingCount);
         data.put("followerCount", followMapper.selectCount(new LambdaQueryWrapper<UserFollow>()
                 .eq(UserFollow::getTargetId, targetId)));
         data.put("friendCount", followMapper.countFriends(targetId));
+        // 关注的歌手 + 去重后的关注总数（音乐人账号在两张表里都有，只算一次）
+        int artistCount = singerFollowStatMapper.followedArtistCount(targetId);
+        int artistOverlap = singerFollowStatMapper.followedArtistOverlap(targetId);
+        data.put("followingArtists", artistCount);
+        data.put("followingTotal", (int) followingCount + artistCount - artistOverlap);
         return data;
     }
 
@@ -154,8 +162,14 @@ public class SocialService {
     /** 汇总：关注数 / 粉丝数 / 好友数 / 未读私信 + 我的对外 ID（方便别人搜我） */
     public Map<String, Object> summary(Long userId) {
         Map<String, Object> data = new LinkedHashMap<>();
-        data.put("following", followMapper.selectCount(new LambdaQueryWrapper<UserFollow>()
-                .eq(UserFollow::getUserId, userId)));
+        long following = followMapper.selectCount(new LambdaQueryWrapper<UserFollow>()
+                .eq(UserFollow::getUserId, userId));
+        // 歌手关注是另一张表；音乐人账号两边都有，减去重复计数
+        int artistCount = singerFollowStatMapper.followedArtistCount(userId);
+        int artistOverlap = singerFollowStatMapper.followedArtistOverlap(userId);
+        data.put("following", following);
+        data.put("followingArtists", artistCount);
+        data.put("followingTotal", (int) following + artistCount - artistOverlap);
         data.put("followers", followMapper.selectCount(new LambdaQueryWrapper<UserFollow>()
                 .eq(UserFollow::getTargetId, userId)));
         data.put("friends", friends(userId).size());
@@ -172,7 +186,10 @@ public class SocialService {
     /**
      * 按「用户 ID（8 位数字）」或「用户名 / 昵称」搜人。
      *
-     * <p>ID 精确匹配；用户名、昵称支持模糊匹配。不含自己，最多 20 条。</p>
+     * <p>ID 精确匹配；用户名、昵称支持模糊匹配。最多 20 条。</p>
+     *
+     * <p>不排除自己：拿自己的 ID 来搜也是正常需求（核对数字、看自己的对外资料），
+     * 结果里会带 self=true，前端据此打「自己」并隐藏关注 / 私信按钮。</p>
      */
     public List<Map<String, Object>> search(Long userId, String rawKeyword) {
         List<Map<String, Object>> list = new ArrayList<>();
@@ -186,8 +203,7 @@ public class SocialService {
         }
         final String keyword = cleaned.length() > 32 ? cleaned.substring(0, 32) : cleaned;
         boolean allDigits = keyword.chars().allMatch(Character::isDigit);
-        LambdaQueryWrapper<User> wrapper = new LambdaQueryWrapper<User>()
-                .ne(User::getId, userId);
+        LambdaQueryWrapper<User> wrapper = new LambdaQueryWrapper<>();
         if (allDigits) {
             // 纯数字优先按 ID 精确匹配，同时兼容纯数字用户名
             wrapper.and(w -> w.eq(User::getUserNo, keyword).or().eq(User::getUsername, keyword));
@@ -198,8 +214,10 @@ public class SocialService {
         }
         wrapper.orderByAsc(User::getId).last("limit " + MAX_SEARCH);
         for (User user : userMapper.selectList(wrapper)) {
-            Map<String, Object> card = userCard(user, followMapper.countMutual(userId, user.getId()) > 0);
-            card.put("following", followMapper.countFollow(userId, user.getId()) > 0);
+            boolean self = user.getId().equals(userId);
+            Map<String, Object> card = userCard(user, !self && followMapper.countMutual(userId, user.getId()) > 0);
+            card.put("following", !self && followMapper.countFollow(userId, user.getId()) > 0);
+            card.put("self", self);
             card.put("signature", user.getSignature());
             list.add(card);
         }

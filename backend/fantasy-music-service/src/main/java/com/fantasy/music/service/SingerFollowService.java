@@ -10,6 +10,7 @@ import com.fantasy.music.entity.SingerFollow;
 import com.fantasy.music.entity.SingerInfo;
 import com.fantasy.music.mapper.SingerFollowMapper;
 import com.fantasy.music.mapper.SingerInfoMapper;
+import com.fantasy.music.mapper.UserFollowLinkMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
@@ -39,9 +40,15 @@ public class SingerFollowService {
 
     private final SingerFollowMapper followMapper;
     private final SingerInfoMapper singerMapper;
+    private final UserFollowLinkMapper userLinkMapper;
     private final CatalogIndexService indexService;
 
-    /** 当前用户是否已关注该歌手；未登录或歌手为空一律 false（详情页公开可访问） */
+    /**
+     * 当前用户是否已关注该歌手；未登录或歌手为空一律 false（详情页公开可访问）。
+     *
+     * <p>绑定了平台账号的歌手，关注他的账号也等同于关注这个歌手（用户主页点的关注），
+     * 所以这里两边都查一下，避免「在账号主页关注了，歌手页还显示未关注」。</p>
+     */
     public boolean isFollowing(Long singerId, Long userId) {
         if (singerId == null || userId == null) {
             return false;
@@ -49,7 +56,11 @@ public class SingerFollowService {
         Long count = followMapper.selectCount(new LambdaQueryWrapper<SingerFollow>()
                 .eq(SingerFollow::getUserId, userId)
                 .eq(SingerFollow::getSingerId, singerId));
-        return count != null && count > 0;
+        if (count != null && count > 0) {
+            return true;
+        }
+        SingerInfo singer = singerMapper.selectById(singerId);
+        return linkedUserFollow(singer, userId);
     }
 
     /**
@@ -119,7 +130,7 @@ public class SingerFollowService {
     @Transactional
     public FollowResult follow(Long singerId, Long userId) {
         requireLogin(userId);
-        requireSinger(singerId);
+        SingerInfo singer = requireSinger(singerId);
         boolean created = false;
         try {
             SingerFollow follow = new SingerFollow();
@@ -134,6 +145,8 @@ public class SingerFollowService {
         if (created) {
             bumpFollower(singerId, 1);
         }
+        // 歌手绑定了平台账号：同时补一条账号关注，保证「关注歌手」= 「关注这个人」
+        linkUserFollow(singer, userId);
         return currentState(singerId, true);
     }
 
@@ -141,14 +154,49 @@ public class SingerFollowService {
     @Transactional
     public FollowResult unfollow(Long singerId, Long userId) {
         requireLogin(userId);
-        requireSinger(singerId);
+        SingerInfo singer = requireSinger(singerId);
         int removed = followMapper.delete(new LambdaQueryWrapper<SingerFollow>()
                 .eq(SingerFollow::getUserId, userId)
                 .eq(SingerFollow::getSingerId, singerId));
         if (removed > 0) {
             bumpFollower(singerId, -1);
+            unlinkUserFollow(singer, userId);
         }
         return currentState(singerId, false);
+    }
+
+    /** 歌手是否有对应账号，且这个账号正被当前用户关注 */
+    private boolean linkedUserFollow(SingerInfo singer, Long userId) {
+        if (singer == null || singer.getUserId() == null || userId == null) {
+            return false;
+        }
+        return userLinkMapper.count(userId, singer.getUserId()) > 0;
+    }
+
+    /** 关注歌手时同步关注账号（自己关注自己的歌手身份时跳过） */
+    private void linkUserFollow(SingerInfo singer, Long userId) {
+        if (singer == null || singer.getUserId() == null || singer.getUserId().equals(userId)) {
+            return;
+        }
+        try {
+            userLinkMapper.link(userId, singer.getUserId());
+        } catch (Exception e) {
+            // 账号关注同步失败不能让关注歌手整体失败：歌手关系已经写成功了
+            log.warn("[关注] 同步账号关注失败 singerId={} singerUserId={} userId={}",
+                    singer.getId(), singer.getUserId(), userId, e);
+        }
+    }
+
+    private void unlinkUserFollow(SingerInfo singer, Long userId) {
+        if (singer == null || singer.getUserId() == null || singer.getUserId().equals(userId)) {
+            return;
+        }
+        try {
+            userLinkMapper.unlink(userId, singer.getUserId());
+        } catch (Exception e) {
+            log.warn("[取关] 同步取消账号关注失败 singerId={} singerUserId={} userId={}",
+                    singer.getId(), singer.getUserId(), userId, e);
+        }
     }
 
     private void requireLogin(Long userId) {
