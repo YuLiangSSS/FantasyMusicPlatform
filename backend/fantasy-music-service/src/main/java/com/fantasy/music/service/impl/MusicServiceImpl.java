@@ -40,6 +40,7 @@ public class MusicServiceImpl implements MusicService {
     private final UserClient userClient;
     private final SongPurchaseService purchaseService;
     private final AdService adService;
+    private final com.fantasy.music.mapper.MusicLyricMapper lyricMapper;
     private final org.springframework.data.redis.core.StringRedisTemplate redis;
 
     // ---------------------------------------------------------------- SVC-02 标签 / 分类检索（新增）
@@ -278,7 +279,19 @@ public class MusicServiceImpl implements MusicService {
     @Override
     public String lyric(Long id) {
         SongVO song = song(id);
-        return repository.findLyric(song.getId()).orElse("");
+        String lyric = repository.findLyric(song.getId()).orElse("");
+        // Redis 被重建 / 曲库导入未带歌词时回落 MySQL，并回填缓存，避免歌词“凭空消失”
+        if (!org.springframework.util.StringUtils.hasText(lyric)) {
+            com.fantasy.music.entity.MusicLyric row = lyricMapper.selectOne(
+                    new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<com.fantasy.music.entity.MusicLyric>()
+                            .eq(com.fantasy.music.entity.MusicLyric::getSongId, song.getId())
+                            .last("limit 1"));
+            if (row != null && org.springframework.util.StringUtils.hasText(row.getContent())) {
+                lyric = row.getContent();
+                redis.opsForValue().set(RedisKeys.lyric(song.getId()), lyric);
+            }
+        }
+        return lyric;
     }
 
     @Override

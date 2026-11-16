@@ -4,15 +4,20 @@ import { useRoute, useRouter } from 'vue-router'
 import { usePlayerStore } from '@/stores/player'
 import { useLibraryStore } from '@/stores/library'
 import { useUiStore } from '@/stores/ui'
+import { useVipStore } from '@/stores/vip'
+import { useUserStore } from '@/stores/user'
 import { useToastStore } from '@/stores/toast'
 import { activeLyricIndex } from '@/utils/lrc'
 import { formatTime, formatCount } from '@/utils/format'
 import { formatFileSize } from '@/utils/localMusic'
 import AppIcon from './AppIcon.vue'
+import AdUnlockDialog from './AdUnlockDialog.vue'
 
 const player = usePlayerStore()
 const library = useLibraryStore()
 const ui = useUiStore()
+const vip = useVipStore()
+const userStore = useUserStore()
 const toast = useToastStore()
 const router = useRouter()
 const route = useRoute()
@@ -20,10 +25,20 @@ const route = useRoute()
 const lyricRef = ref(null)
 const barRef = ref(null)
 const sleepOpen = ref(false)
+const adOpen = ref(false)
 
 const song = computed(() => player.current)
 /** 本地导入歌曲：不显示收藏 / 添加到歌单 / 论坛入口，无歌词 */
 const isLocal = computed(() => Boolean(song.value?.isLocal))
+/** 当前歌曲是否需要看广告：收费单曲或会员等级不够的会员歌 */
+const adAvailable = computed(() => {
+  const current = song.value
+  if (!current || isLocal.value) return false
+  const level = current.songLevel ?? 0
+  if (level <= 0 || level > 3) return false
+  if (level === 3) return true
+  return vip.level < level
+})
 const favorited = computed(() => (song.value && !isLocal.value ? library.isFavorite(song.value.id) : false))
 const activeIndex = computed(() => activeLyricIndex(player.lyric, player.currentTime))
 const modeIcon = computed(() =>
@@ -139,7 +154,10 @@ function onKeydown(event) {
   }
 }
 
-onMounted(() => window.addEventListener('keydown', onKeydown))
+onMounted(() => {
+  window.addEventListener('keydown', onKeydown)
+  if (userStore.isLoggedIn) vip.fetchStatus().catch(() => null)
+})
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown)
   document.body.style.overflow = ''
@@ -218,6 +236,9 @@ onBeforeUnmount(() => {
           </div>
           <div class="fp-ops">
             <template v-if="!isLocal">
+              <button v-if="adAvailable" class="fp-op fp-ad-op" @click.stop="adOpen = true">
+                <AppIcon name="play" :size="18" /> 看广告免费听
+              </button>
               <button class="fp-op" :class="{ liked: favorited }" @click.stop="toggleFavorite">
                 <AppIcon :name="favorited ? 'heart-filled' : 'heart'" :size="18" />
                 {{ favorited ? '已收藏' : '收藏' }}
@@ -347,6 +368,8 @@ onBeforeUnmount(() => {
         </div>
       </aside>
     </transition>
+
+    <AdUnlockDialog v-model="adOpen" :song-id="song?.id" :song-title="song?.title || ''" />
   </div>
 </template>
 
@@ -634,8 +657,7 @@ onBeforeUnmount(() => {
 
 .fp-op:hover {
   color: var(--text);
-  background: rgba(255, 255, 255, 0.11);
-  transform: translateY(-2px);
+  background: rgba(255, 255, 255, 0.11);  transform: translateY(-2px);
 }
 
 .fp-op.liked {
@@ -1139,4 +1161,5 @@ onBeforeUnmount(() => {
     padding-bottom: 14px;
   }
 }
+.fp-ad-op { color: #f5d76e; border-color: rgba(245, 215, 110, 0.35); }
 </style>
