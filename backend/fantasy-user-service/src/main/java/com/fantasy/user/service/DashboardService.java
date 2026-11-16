@@ -170,6 +170,38 @@ public class DashboardService {
         return value == null ? BigDecimal.ZERO : value;
     }
 
+    /**
+     * 播放质量：区间内总播放、有效播放（≥30s）、完播次数与比率，附按天趋势。
+     */
+    public Map<String, Object> playQuality(int days) {
+        int range = normalizeDays(days);
+        LocalDate from = LocalDate.now().minusDays(range - 1L);
+        String fromDateTime = from + " 00:00:00";
+        long plays = dashboardMapper.playCountSince(fromDateTime);
+        long effective = dashboardMapper.effectivePlayCountSince(fromDateTime);
+        long completed = dashboardMapper.completedPlayCountSince(fromDateTime);
+        List<Map<String, Object>> daily = new ArrayList<>();
+        for (Map<String, Object> row : dashboardMapper.playQualityDaily(fromDateTime)) {
+            Map<String, Object> point = new LinkedHashMap<>();
+            point.put("date", String.valueOf(row.get("day")));
+            point.put("plays", ((Number) row.getOrDefault("plays", 0)).longValue());
+            point.put("effectivePlays", ((Number) row.getOrDefault("effectivePlays", 0)).longValue());
+            point.put("completedPlays", ((Number) row.getOrDefault("completedPlays", 0)).longValue());
+            daily.add(point);
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("rangeDays", range);
+        result.put("from", from.toString());
+        result.put("to", LocalDate.now().toString());
+        result.put("plays", plays);
+        result.put("effectivePlays", effective);
+        result.put("completedPlays", completed);
+        result.put("effectiveRate", plays == 0 ? 0 : Math.round(effective * 1000.0 / plays) / 10.0);
+        result.put("completionRate", plays == 0 ? 0 : Math.round(completed * 1000.0 / plays) / 10.0);
+        result.put("daily", daily);
+        return result;
+    }
+
     // ---------------------------------------------------------------- 收入构成（SRS ADM-01）
 
     /**

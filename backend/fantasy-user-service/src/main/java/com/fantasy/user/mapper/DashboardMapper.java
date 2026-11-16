@@ -69,6 +69,28 @@ public interface DashboardMapper extends BaseMapper<StatDaily> {
     @Select("SELECT COUNT(*) FROM t_ad_view_record WHERE create_time >= #{from}")
     long revenueAdViews(@Param("from") String from);
 
+    // ---------------------------------------------------------------- 播放质量（有效播放 / 完播率）
+
+    /** 区间内播放次数 */
+    @Select("SELECT COUNT(*) FROM t_play_history WHERE action_type = 'PLAY' AND create_time >= #{from}")
+    long playCountSince(@Param("from") String from);
+
+    /** 区间内有效播放（播放时长 ≥ 30 秒） */
+    @Select("SELECT COUNT(*) FROM t_play_history WHERE action_type = 'PLAY' AND play_duration >= 30 AND create_time >= #{from}")
+    long effectivePlayCountSince(@Param("from") String from);
+
+    /** 区间内完播次数 */
+    @Select("SELECT COUNT(*) FROM t_play_history WHERE action_type = 'PLAY' AND is_completed = 1 AND create_time >= #{from}")
+    long completedPlayCountSince(@Param("from") String from);
+
+    /** 区间内按天的播放 / 有效播放 / 完播 */
+    @Select("SELECT DATE(create_time) AS day, COUNT(*) AS plays, "
+            + "SUM(CASE WHEN play_duration >= 30 THEN 1 ELSE 0 END) AS effectivePlays, "
+            + "SUM(CASE WHEN is_completed = 1 THEN 1 ELSE 0 END) AS completedPlays "
+            + "FROM t_play_history WHERE action_type = 'PLAY' AND create_time >= #{from} "
+            + "GROUP BY DATE(create_time) ORDER BY day")
+    List<Map<String, Object>> playQualityDaily(@Param("from") String from);
+
     // ---------------------------------------------------------------- 累计口径
 
     @Select("SELECT COUNT(*) FROM t_user")

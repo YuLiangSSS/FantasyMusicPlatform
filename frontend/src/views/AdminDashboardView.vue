@@ -61,6 +61,21 @@ function setRevenueRange(key) {
   loadRevenue()
 }
 
+/** 播放质量：总播放 / 有效播放（≥30s）/ 完播率 */
+const playQuality = ref(null)
+const playQualityLoading = ref(false)
+
+async function loadPlayQuality() {
+  playQualityLoading.value = true
+  try {
+    playQuality.value = await http.get('/user/admin/dashboard/play-quality', { params: { days: rangeDays.value } })
+  } catch (e) {
+    toast.error(e.message || '播放质量加载失败')
+  } finally {
+    playQualityLoading.value = false
+  }
+}
+
 const maxPlays = computed(() => Math.max(1, ...trend.value.map((d) => d.playCount || 0)))
 const pendingTotal = computed(() =>
   Object.values(pending.value).reduce((sum, n) => sum + (Number(n) || 0), 0)
@@ -83,6 +98,7 @@ function setRange(days) {
   if (rangeDays.value === days) return
   rangeDays.value = days
   load()
+  loadPlayQuality()
 }
 
 /** 导出 CSV（今日指标 + 累计指标 + 趋势明细） */
@@ -156,6 +172,7 @@ async function refreshSnapshot() {
 onMounted(() => {
   load()
   loadRevenue()
+  loadPlayQuality()
 })
 </script>
 
@@ -272,6 +289,21 @@ onMounted(() => {
             {{ revenue.from }} ~ {{ revenue.to }} · 星币按 100 : 1 折算为元。<template v-if="revenueScope === 'gross'">流水 = 会员 + 充值 + 打赏全额 + 购曲全额 + 广告全额。</template><template v-else>平台净收入 = 会员 + 充值 + 打赏 50% + 购曲 30% + 广告 50%。</template>
           </p>
         </template>
+      </section>
+
+      <!-- 播放质量（有效播放 / 完播率） -->
+      <section class="panel glass">
+        <header class="panel-head">
+          <h2>播放质量</h2>
+          <span class="faint">近 {{ rangeDays }} 天 · 有效播放 = 播放时长 ≥ 30 秒</span>
+        </header>
+        <p v-if="playQualityLoading" class="placeholder">统计中…</p>
+        <div v-else-if="playQuality" class="total-grid">
+          <div class="total-item"><em>总播放</em><strong>{{ formatCount(playQuality.plays) }}</strong></div>
+          <div class="total-item"><em>有效播放</em><strong>{{ formatCount(playQuality.effectivePlays) }}</strong></div>
+          <div class="total-item"><em>完播次数</em><strong>{{ formatCount(playQuality.completedPlays) }}</strong></div>
+          <div class="total-item"><em>有效播放率 / 完播率</em><strong>{{ playQuality.effectiveRate }}% / {{ playQuality.completionRate }}%</strong></div>
+        </div>
       </section>
 
       <!-- 累计 -->

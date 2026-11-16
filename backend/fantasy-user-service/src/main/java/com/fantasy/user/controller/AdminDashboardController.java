@@ -46,6 +46,13 @@ public class AdminDashboardController {
         return Result.success(dashboardService.revenueComposition(range));
     }
 
+    /** 播放质量：总播放 / 有效播放（≥30s）/ 完播与比率，days 支持 7/30/90 */
+    @GetMapping("/play-quality")
+    public Result<Map<String, Object>> playQuality(@RequestParam(defaultValue = "7") int days) {
+        requireAdmin();
+        return Result.success(dashboardService.playQuality(days));
+    }
+
     private void requireAdmin() {
         if (!UserContext.isAdmin()) {
             throw new BizException(ErrorCode.FORBIDDEN);
