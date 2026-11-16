@@ -51,6 +51,37 @@ public class AdService {
 
     // ---------------------------------------------------------------- 用户侧
 
+    /** 首页/榜单展示用：当前可投放的启用广告列表（未登录也可查看；按权重倒序） */
+    public List<Map<String, Object>> activeAds() {
+        LocalDateTime now = LocalDateTime.now();
+        List<AdMaterial> ads = adMapper.selectList(new LambdaQueryWrapper<AdMaterial>()
+                .eq(AdMaterial::getStatus, "ENABLED")
+                .orderByDesc(AdMaterial::getWeight)
+                .orderByDesc(AdMaterial::getId));
+        return ads.stream()
+                .filter(ad -> ad.getStartTime() == null || !ad.getStartTime().isAfter(now))
+                .filter(ad -> ad.getEndTime() == null || !ad.getEndTime().isBefore(now))
+                .filter(ad -> ad.getBudgetCoin() == null || ad.getBudgetCoin() <= 0
+                        || viewCount(ad.getId()) < ad.getBudgetCoin())
+                .map(this::toPublicMap)
+                .toList();
+    }
+
+    /** 广告对外展示字段（首页 / 播放页共用，不暴露预算等后台字段） */
+    private Map<String, Object> toPublicMap(AdMaterial ad) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("id", ad.getId());
+        result.put("title", ad.getTitle());
+        result.put("advertiser", ad.getAdvertiser());
+        result.put("coverUrl", ad.getCoverUrl());
+        result.put("linkUrl", ad.getLinkUrl());
+        result.put("adType", ad.getAdType());
+        result.put("durationSeconds", Math.max(MIN_WATCH_SECONDS, ad.getDurationSeconds() == null
+                ? MIN_WATCH_SECONDS : ad.getDurationSeconds()));
+        result.put("minWatchSeconds", MIN_WATCH_SECONDS);
+        return result;
+    }
+
     /** 随机取一条启用中的广告（播放页展示用；过滤投放时间与预算） */
     public Map<String, Object> nextAd() {
         LocalDateTime now = LocalDateTime.now();
@@ -79,16 +110,7 @@ public class AdService {
                 break;
             }
         }
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("id", chosen.getId());
-        result.put("title", chosen.getTitle());
-        result.put("advertiser", chosen.getAdvertiser());
-        result.put("coverUrl", chosen.getCoverUrl());
-        result.put("linkUrl", chosen.getLinkUrl());
-        result.put("durationSeconds", Math.max(MIN_WATCH_SECONDS, chosen.getDurationSeconds() == null
-                ? MIN_WATCH_SECONDS : chosen.getDurationSeconds()));
-        result.put("minWatchSeconds", MIN_WATCH_SECONDS);
-        return result;
+        return toPublicMap(chosen);
     }
 
     /** 看广告解锁单曲：返回 { songId, unlockedUntil, todayUsed, maxPerDay } */

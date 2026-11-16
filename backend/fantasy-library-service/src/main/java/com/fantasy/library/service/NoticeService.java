@@ -38,6 +38,8 @@ public class NoticeService {
 
     private static final int MAX_SPECIFIED = 500;
     private static final int MAX_PAGE_SIZE = 50;
+    /** 首页最多展示的生效公告条数 */
+    private static final int HOME_ACTIVE_LIMIT = 5;
     private static final String STATUS_DRAFT = "DRAFT";
     private static final String STATUS_PUBLISHED = "PUBLISHED";
     private static final String STATUS_REVOKED = "REVOKED";
@@ -45,6 +47,27 @@ public class NoticeService {
     private final NoticeMapper noticeMapper;
     private final NotificationMapper notificationMapper;
     private final UserClient userClient;
+
+    /**
+     * 首页展示用：当前正在生效（已发布且未过期）的平台公告。
+     *
+     * <p>面向所有访客（含未登录），只看公告本体，不依赖某个用户的收件箱；
+     * 按发布时间倒序，最多返回 {@value #HOME_ACTIVE_LIMIT} 条。</p>
+     */
+    public List<Notice> activeForHome() {
+        LocalDateTime now = LocalDateTime.now();
+        return noticeMapper.selectList(new LambdaQueryWrapper<Notice>()
+                .eq(Notice::getStatus, STATUS_PUBLISHED)
+                // 有效期：expireDays=0 表示长期有效；否则按发布时间 + 有效天数判断是否仍在有效期内
+                .and(w -> w.eq(Notice::getExpireDays, 0)
+                        .or()
+                        .isNull(Notice::getPublishTime)
+                        .or()
+                        .apply("publish_time + INTERVAL expire_days DAY > {0}", now))
+                .orderByDesc(Notice::getPublishTime)
+                .orderByDesc(Notice::getId)
+                .last("limit " + HOME_ACTIVE_LIMIT));
+    }
 
     public PageResult<Notice> page(String status, int page, int size) {
         long current = Math.max(page, 1);

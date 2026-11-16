@@ -214,9 +214,11 @@ public class AuthGlobalFilter implements GlobalFilter, Ordered {
             return true;
         }
         if (path.startsWith("/api/music/")) {
-            // 歌手累计打赏、以及「取一条广告」是公开信息（未登录也能看到），
+            // 歌手累计打赏、以及「取一条广告 / 广告列表」是公开信息（未登录也能看到），
             // 必须在下面的「需登录」前缀之前放行
-            if (path.equals("/api/music/tips/summary") || path.equals("/api/music/ads/next")) {
+            if (path.equals("/api/music/tips/summary")
+                    || path.equals("/api/music/ads/next")
+                    || path.equals("/api/music/ads/list")) {
                 return true;
             }
             // 关注 / 取关歌手是写操作，必须带登录态：公开会被当成匿名，下游拿不到 userId。
@@ -244,6 +246,10 @@ public class AuthGlobalFilter implements GlobalFilter, Ordered {
         }
         // 支付宝/微信异步回调：调用方是支付平台的服务器，没有登录态，靠签名校验保证可信
         if (path.startsWith("/api/user/pay/")) {
+            return true;
+        }
+        // 平台公告首页展示：当前生效公告列表，未登录访客也能看到
+        if (path.equals("/api/library/notices/active")) {
             return true;
         }
         return path.startsWith("/actuator/health");

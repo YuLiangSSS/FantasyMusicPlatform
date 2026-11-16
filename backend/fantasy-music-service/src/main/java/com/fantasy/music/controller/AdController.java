@@ -13,12 +13,13 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
 import java.util.Map;
 
 /**
  * 看广告免费听（SRS VIP-05）。
  *
- * <p>{@code GET /api/music/ads/next} 公开（未登录也能看到广告），
+ * <p>{@code GET /api/music/ads/next} 与 {@code GET /api/music/ads/list} 公开（未登录也能看到广告），
  * {@code POST /api/music/ads/unlock} 需要登录。</p>
  */
 @RestController
@@ -32,6 +33,12 @@ public class AdController {
     @GetMapping("/next")
     public Result<Map<String, Object>> next() {
         return Result.success(adService.nextAd());
+    }
+
+    /** 首页展示用：当前可投放的广告列表（未登录也可查看） */
+    @GetMapping("/list")
+    public Result<List<Map<String, Object>>> list() {
+        return Result.success(adService.activeAds());
     }
 
     /** 当前用户对某首歌的广告解锁状态（登录后调用） */
