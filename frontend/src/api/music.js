@@ -29,6 +29,10 @@ export const musicApi = {
   tipSummary: (singerId) => http.get('/music/tips/summary', { params: { singerId } }),
   /** 打赏礼物目录（SRS SET-01） */
   gifts: () => http.get('/music/gifts'),
+  /** 送礼播报（公开）：最近打赏 + 感谢回复，可按歌手过滤 */
+  giftFeed: (params) => http.get('/music/gifts/feed', { params }),
+  /** 回复感谢（歌手本人或送礼人，1~500 字） */
+  replyTip: (id, content) => http.post(`/music/tips/${id}/reply`, { content }),
   /** 看广告免费听（SRS VIP-05） */
   nextAd: () => http.get('/music/ads/next'),
   unlockByAd: (data) => http.post('/music/ads/unlock', data),

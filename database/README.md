@@ -214,5 +214,6 @@ bash /root/apply-migrations.sh /opt/fantasy/migrations             # 执行 + �
 | `20261129-srs-2-11-report-verify-merge.sql` | SRS ADM-06 举报处理：`t_report` 状态扩展 `VERIFYING`（核实中）/ `MERGED`（已合并），新增 `merge_into_id` 记录并入的主工单。ALTER 不幂等，请用 `scripts\apply-migrations.ps1` 执行 | SRS ADM-06 举报处理（核实 / 合并） |
 | `20261130-reward-account.sql` | SRS 2.12 / SET-02 收益独立记账：新增签到收益账户 `t_reward_account`（余额 / 累计获得）与流水 `t_reward_tx`（签到入账 / 提现扣减）；`t_coin_order` 增加 `account_type`（WALLET 星币钱包 / REWARD 签到收益）。ALTER 不幂等，请用 `scripts\apply-migrations.ps1` 执行 | 签到收益与提现和星币钱包分离 |
 | `20261130-singer-follow.sql` | 音乐人主页关注：新增 `cre_singer_follow`（`user_id` + `singer_id` 唯一键，关注关系幂等），粉丝数累计在 `cre_singer_info.follower_count`。纯新增表，可重复执行（服务启动时也会自动建） | 音乐人主页关注歌手 |
+| `20261201-tip-gift-message.sql` | SRS SET-01 送礼播报：`t_tip` 增加 `from_user_name`（送礼人昵称快照）、`reply_content` / `reply_by` / `reply_by_name` / `reply_time`（歌手或送礼人的感谢回复），并加 `idx_time` 支持全站播报查询。ALTER 不幂等，请用 `scripts\apply-migrations.ps1` 执行 | 送礼播报与感谢回复 |
 
 执行完再更新中央建库脚本：`scripts\export-db.ps1 -SchemaOnly`（本机 DB 要先同步执行同一份迁移）。

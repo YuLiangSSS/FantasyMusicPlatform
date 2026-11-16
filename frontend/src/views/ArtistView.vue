@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { musicApi } from '@/api/music'
 import { momentApi } from '@/api/moments'
@@ -79,6 +79,7 @@ async function submitTip() {
     toast.success(`已赠送 ${selectedGift.value.name} ×${giftQty.value}，感谢支持 ${artist.value.name}${data?.balance != null ? '，余额 ' + data.balance + ' 星币' : ''}`)
     tipOpen.value = false
     await loadTipSummary()
+    await loadGiftFeed()
   } catch (e) {
     toast.error(e?.message || '打赏失败，请稍后再试')
   } finally {
@@ -115,6 +116,7 @@ async function load() {
     hotSongs.value = data.hotSongs || []
     albums.value = data.albums || []
     loadMoments()
+    loadGiftFeed()
   } catch (e) {
     toast.error(e.message || '歌手信息加载失败')
     router.replace('/')
@@ -130,6 +132,67 @@ async function loadMoments() {
     moments.value = (data?.records || []).map((m) => ({ ...m }))
   } catch {
     moments.value = []
+  }
+}
+
+/** 送礼播报（SRS SET-01）：最近打赏公开可见，歌手/送礼人可回复感谢 */
+const giftFeed = ref([])
+const giftFeedLoading = ref(false)
+const replyOpen = ref(false)
+const replyTarget = ref(null)
+const replyContent = ref('')
+const replySaving = ref(false)
+const replyError = ref('')
+let giftTimer = null
+
+async function loadGiftFeed() {
+  giftFeedLoading.value = true
+  try {
+    const data = await musicApi.giftFeed({ singerId: artistId.value, limit: 12 })
+    giftFeed.value = Array.isArray(data) ? data : []
+  } catch {
+    giftFeed.value = []
+  } finally {
+    giftFeedLoading.value = false
+  }
+}
+
+/** 默认感谢文案：感谢某某老板送来的某某礼物，祝老板… */
+function defaultThankText(item) {
+  const gift = item.giftName ? `${item.giftName} ×${item.quantity || 1}` : `${item.coins || 0} 星币`
+  return `感谢${item.fromUserName}老板送来的${gift}，祝老板听歌愉快、天天开心！`
+}
+
+function openReply(item) {
+  replyTarget.value = item
+  replyContent.value = item.replyContent || defaultThankText(item)
+  replyError.value = ''
+  replyOpen.value = true
+}
+
+async function submitReply() {
+  if (!replyTarget.value || replySaving.value) return
+  const text = replyContent.value.trim()
+  if (!text) {
+    replyError.value = '请填写感谢内容'
+    return
+  }
+  if (text.length > 500) {
+    replyError.value = '感谢内容最多 500 字'
+    return
+  }
+  replySaving.value = true
+  replyError.value = ''
+  try {
+    await musicApi.replyTip(replyTarget.value.id, text)
+    toast.success('感谢已发送')
+    replyOpen.value = false
+    replyTarget.value = null
+    await loadGiftFeed()
+  } catch (e) {
+    replyError.value = e.message || '回复失败'
+  } finally {
+    replySaving.value = false
   }
 }
 
@@ -201,7 +264,17 @@ function playAlbum(index = 0) {
 }
 
 watch(artistId, () => load())
-onMounted(load)
+onMounted(() => {
+  load()
+  loadGiftFeed()
+  // 送礼播报 10 秒轮询一次，模拟直播间的实时播报
+  giftTimer = setInterval(() => {
+    if (!document.hidden) loadGiftFeed()
+  }, 10000)
+})
+onBeforeUnmount(() => {
+  if (giftTimer) clearInterval(giftTimer)
+})
 </script>
 
 <template>
@@ -364,6 +437,40 @@ onMounted(load)
             </article>
           </div>
         </section>
+
+        <!-- 送礼播报（SRS SET-01）：公开可见，歌手/送礼人可回复感谢 -->
+        <section v-if="giftFeed.length" class="section gift-feed-section">
+          <div class="section-head">
+            <div>
+              <h2 class="section-title">送礼播报</h2>
+              <p class="section-sub">最新打赏与歌手的感谢回复（每 10 秒自动刷新）</p>
+            </div>
+          </div>
+          <ul class="gift-feed-list">
+            <li v-for="item in giftFeed" :key="item.id" class="gift-feed-item glass">
+              <div class="gift-feed-line">
+                <span class="gift-sender">{{ item.fromUserName }}</span>
+                <span class="faint">送给</span>
+                <span class="gift-singer">{{ item.singerName || artist.name }}</span>
+                <strong class="gift-badge">{{ item.giftName || '打赏' }} ×{{ item.quantity || 1 }}</strong>
+                <span class="faint">{{ formatCount(item.coins) }} 星币</span>
+                <span class="faint gift-feed-time">{{ (item.createTime || '').replace('T', ' ').slice(0, 16) }}</span>
+              </div>
+              <p v-if="item.remark" class="gift-feed-remark">“{{ item.remark }}”</p>
+              <div v-if="item.replyContent" class="gift-feed-reply">
+                <span class="gift-reply-name">{{ item.replyByName || item.singerName }}：</span>
+                {{ item.replyContent }}
+              </div>
+              <button
+                v-if="item.canReply"
+                class="btn btn-ghost btn-xs gift-reply-btn"
+                @click="openReply(item)"
+              >
+                {{ item.replyContent ? '修改感谢' : '回复感谢' }}
+              </button>
+            </li>
+          </ul>
+        </section>
       </div>
     </template>
 
@@ -414,13 +521,123 @@ onMounted(load)
         </button>
       </template>
     </BaseModal>
+
+    <!-- 回复感谢（SRS SET-01 送礼播报） -->
+    <BaseModal
+      v-model="replyOpen"
+      title="回复感谢"
+      :subtitle="replyTarget ? `${replyTarget.fromUserName} 送出 ${replyTarget.giftName || '打赏'} ×${replyTarget.quantity || 1}` : ''"
+      width="520px"
+    >
+      <div class="reply-form">
+        <label class="field-label">感谢内容（1~500 字，公开显示在送礼播报）</label>
+        <textarea
+          v-model="replyContent"
+          class="input textarea reply-textarea"
+          rows="5"
+          maxlength="500"
+          placeholder="感谢某某老板送来的某某礼物，祝老板…"
+        />
+        <span class="faint">{{ replyContent.length }} / 500</span>
+        <p v-if="replyError" class="reply-error">{{ replyError }}</p>
+      </div>
+      <template #footer>
+        <button class="btn btn-ghost btn-sm" @click="replyOpen = false">取消</button>
+        <button class="btn btn-primary btn-sm" :disabled="replySaving" @click="submitReply">
+          {{ replySaving ? '发送中…' : '发送感谢' }}
+        </button>
+      </template>
+    </BaseModal>
   </div>
 </template>
 
 <style scoped>
 /* 歌手动态（SRS CRE-05） */
-.moment-list {
+/* 送礼播报（SRS SET-01） */
+.gift-feed-list {
   display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.gift-feed-item {
+  padding: 12px 14px;
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.gift-feed-line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+
+.gift-sender {
+  color: #a5e5ff;
+  font-weight: 600;
+}
+
+.gift-singer {
+  color: var(--text);
+}
+
+.gift-badge {
+  padding: 1px 8px;
+  border-radius: 99px;
+  font-size: 12px;
+  background: rgba(240, 200, 120, 0.15);
+  color: #f0c878;
+}
+
+.gift-feed-time {
+  margin-left: auto;
+  font-size: 11.5px;
+}
+
+.gift-feed-remark {
+  font-size: 12.5px;
+  color: var(--text-dim);
+}
+
+.gift-feed-reply {
+  font-size: 12.5px;
+  line-height: 1.7;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(165, 229, 255, 0.08);
+  border-left: 2px solid rgba(165, 229, 255, 0.6);
+}
+
+.gift-reply-name {
+  color: #a5e5ff;
+  font-weight: 600;
+}
+
+.gift-reply-btn {
+  align-self: flex-start;
+}
+
+.reply-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.reply-textarea {
+  resize: vertical;
+  min-height: 120px;
+}
+
+.reply-error {
+  font-size: 12.5px;
+  color: #ff9aa8;
+}
+
+.moment-list {  display: flex;
   flex-direction: column;
   gap: 12px;
 }

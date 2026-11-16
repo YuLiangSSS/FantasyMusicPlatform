@@ -23,6 +23,9 @@ public class Tip {
     /** 打赏人 */
     private Long fromUserId;
 
+    /** 打赏人昵称快照（送礼播报展示） */
+    private String fromUserName;
+
     /** 被打赏的歌手（cre_singer_info.id） */
     private Long singerId;
 
@@ -39,6 +42,15 @@ public class Tip {
 
     /** 留言 */
     private String remark;
+
+    /** 歌手 / 送礼人的文字感谢回复（送礼播报展示） */
+    private String replyContent;
+
+    private Long replyBy;
+
+    private String replyByName;
+
+    private LocalDateTime replyTime;
 
     /** 钱包流水号（t_wallet_tx.biz_no），便于对账 */
     private String tradeNo;

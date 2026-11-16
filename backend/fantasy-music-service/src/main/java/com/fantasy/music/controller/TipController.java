@@ -8,6 +8,7 @@ import com.fantasy.music.service.TipService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -45,5 +46,18 @@ public class TipController {
     public Result<PageResult<Map<String, Object>>> mine(@RequestParam(defaultValue = "1") int page,
                                                         @RequestParam(defaultValue = "10") int size) {
         return Result.success(tipService.mine(UserContext.requireUserId(), page, size));
+    }
+
+    /** 歌手 / 送礼人回复感谢（1~500 字，SRS SET-01 送礼播报） */
+    @PostMapping("/{id}/reply")
+    public Result<Map<String, Object>> reply(@PathVariable Long id, @RequestBody(required = false) ReplyRequest request) {
+        return Result.success("感谢已发送", tipService.reply(UserContext.requireUserId(), id,
+                request == null ? null : request.getContent()));
+    }
+
+    /** 感谢回复内容 */
+    @lombok.Data
+    public static class ReplyRequest {
+        private String content;
     }
 }

@@ -93,6 +93,7 @@ public class TipService {
 
         Tip tip = new Tip();
         tip.setFromUserId(userId);
+        tip.setFromUserName(displayName(userId));
         tip.setSingerId(singer.getId());
         tip.setSongId(request.getSongId());
         tip.setCoins(coins);
@@ -170,5 +171,99 @@ public class TipService {
                 .eq(Tip::getSingerId, singerId)
                 .select(Tip::getCoins));
         return tips.stream().mapToLong(t -> t.getCoins() == null ? 0 : t.getCoins()).sum();
+    }
+
+    // ---------------------------------------------------------------- 送礼播报（SRS SET-01）
+
+    /**
+     * 送礼播报：最近打赏记录（可按歌手过滤），公开给所有人看。
+     *
+     * <p>返回送礼人昵称、礼物、数量、留言、歌手与感谢回复；
+     * viewerId 非空时额外返回 canReply（歌手本人或送礼人可以回复感谢）。</p>
+     */
+    public List<Map<String, Object>> feed(Long singerId, int limit, Long viewerId) {
+        int size = Math.min(Math.max(limit, 1), 50);
+        LambdaQueryWrapper<Tip> wrapper = new LambdaQueryWrapper<Tip>()
+                .eq(singerId != null, Tip::getSingerId, singerId)
+                .orderByDesc(Tip::getId)
+                .last("limit " + size);
+        List<Tip> tips = tipMapper.selectList(wrapper);
+        Map<Long, SingerInfo> singerCache = new LinkedHashMap<>();
+        List<Map<String, Object>> rows = new java.util.ArrayList<>();
+        for (Tip tip : tips) {
+            SingerInfo singer = singerCache.computeIfAbsent(tip.getSingerId(), singerMapper::selectById);
+            rows.add(feedItem(tip, singer, viewerId));
+        }
+        return rows;
+    }
+
+    /** 歌手 / 送礼人回复感谢（1~500 字，可覆盖原回复） */
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> reply(Long userId, Long tipId, String content) {
+        if (userId == null) {
+            throw new BizException("请先登录后再回复");
+        }
+        Tip tip = tipMapper.selectById(tipId);
+        if (tip == null) {
+            throw new BizException("打赏记录不存在");
+        }
+        String text = content == null ? "" : content.trim();
+        if (!StringUtils.hasText(text)) {
+            throw new BizException("请填写感谢内容");
+        }
+        if (text.length() > 500) {
+            throw new BizException("感谢内容最多 500 字");
+        }
+        SingerInfo singer = singerMapper.selectById(tip.getSingerId());
+        boolean singerOwner = singer != null && userId.equals(singer.getUserId());
+        boolean sender = userId.equals(tip.getFromUserId());
+        if (!singerOwner && !sender) {
+            throw new BizException(403, "只有歌手本人或送礼人可以回复感谢");
+        }
+        String replyName = singerOwner ? singer.getName()
+                : (StringUtils.hasText(tip.getFromUserName()) ? tip.getFromUserName() : displayName(userId));
+
+        Tip update = new Tip();
+        update.setId(tip.getId());
+        update.setReplyContent(text);
+        update.setReplyBy(userId);
+        update.setReplyByName(replyName);
+        update.setReplyTime(LocalDateTime.now());
+        tipMapper.updateById(update);
+        log.info("[送礼播报] 用户 {} 回复打赏 {}：{}", userId, tipId, text);
+        return feedItem(tipMapper.selectById(tipId), singer, userId);
+    }
+
+    private Map<String, Object> feedItem(Tip tip, SingerInfo singer, Long viewerId) {
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("id", tip.getId());
+        row.put("singerId", tip.getSingerId());
+        row.put("singerName", singer == null ? null : singer.getName());
+        row.put("fromUserId", tip.getFromUserId());
+        row.put("fromUserName", StringUtils.hasText(tip.getFromUserName())
+                ? tip.getFromUserName() : "用户" + tip.getFromUserId());
+        row.put("songId", tip.getSongId());
+        row.put("coins", tip.getCoins());
+        row.put("giftId", tip.getGiftId());
+        row.put("giftName", tip.getGiftName());
+        row.put("quantity", tip.getQuantity() == null ? 1 : tip.getQuantity());
+        row.put("remark", tip.getRemark());
+        row.put("createTime", tip.getCreateTime());
+        row.put("replyContent", tip.getReplyContent());
+        row.put("replyByName", tip.getReplyByName());
+        row.put("replyTime", tip.getReplyTime());
+        boolean canReply = viewerId != null && (viewerId.equals(tip.getFromUserId())
+                || (singer != null && viewerId.equals(singer.getUserId())));
+        row.put("canReply", canReply);
+        return row;
+    }
+
+    private String displayName(Long userId) {
+        try {
+            String name = tipMapper.userName(userId);
+            return StringUtils.hasText(name) ? name : "用户" + userId;
+        } catch (Exception e) {
+            return "用户" + userId;
+        }
     }
 }

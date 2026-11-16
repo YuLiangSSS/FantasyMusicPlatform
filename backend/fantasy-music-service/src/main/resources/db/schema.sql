@@ -215,6 +215,7 @@ CREATE TABLE IF NOT EXISTS `t_tip`
 (
     `id`           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     `from_user_id` BIGINT UNSIGNED NOT NULL COMMENT '打赏人ID',
+    `from_user_name` VARCHAR(64)            DEFAULT NULL COMMENT '打赏人昵称快照（送礼播报展示）',
     `singer_id`    BIGINT UNSIGNED NOT NULL COMMENT '被打赏歌手ID（cre_singer_info.id）',
     `song_id`      BIGINT UNSIGNED          DEFAULT NULL COMMENT '关联歌曲ID（可选）',
     `coins`        BIGINT UNSIGNED NOT NULL COMMENT '打赏星币数',
@@ -222,12 +223,17 @@ CREATE TABLE IF NOT EXISTS `t_tip`
     `gift_name`    VARCHAR(64)              DEFAULT NULL COMMENT '礼物名称快照',
     `quantity`     INT             NOT NULL DEFAULT 1 COMMENT '礼物数量 1~99',
     `remark`       VARCHAR(200)             DEFAULT NULL COMMENT '留言',
+    `reply_content` VARCHAR(500)            DEFAULT NULL COMMENT '歌手/送礼人的感谢回复',
+    `reply_by`     BIGINT UNSIGNED          DEFAULT NULL COMMENT '回复人用户ID',
+    `reply_by_name` VARCHAR(64)             DEFAULT NULL COMMENT '回复人昵称快照',
+    `reply_time`   DATETIME                 DEFAULT NULL COMMENT '回复时间',
     `trade_no`     VARCHAR(40)              DEFAULT NULL COMMENT '钱包流水号（t_wallet_tx.biz_no）',
     `create_time`  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (`id`),
     KEY `idx_singer_time` (`singer_id`, `create_time`),
     KEY `idx_from_time` (`from_user_id`, `create_time`),
-    KEY `idx_song` (`song_id`)
+    KEY `idx_song` (`song_id`),
+    KEY `idx_time` (`create_time`)
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4
   COLLATE = utf8mb4_unicode_ci COMMENT ='打赏歌手记录';
