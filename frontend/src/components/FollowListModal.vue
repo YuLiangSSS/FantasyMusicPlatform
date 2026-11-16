@@ -17,6 +17,7 @@ import VipBadge from './VipBadge.vue'
 import AppIcon from './AppIcon.vue'
 import { socialApi } from '@/api/social'
 import { musicApi } from '@/api/music'
+import { mergeFollowed } from '@/utils/followMerge'
 import { useUserStore } from '@/stores/user'
 import { useToastStore } from '@/stores/toast'
 
@@ -49,9 +50,11 @@ const busyArtistId = ref(null)
 const myId = computed(() => Number(userStore.userId) || null)
 const currentList = computed(() => lists.value[activeTab.value] || [])
 const loaded = computed(() => loadedFor.value === String(props.userId))
+/** 歌手和用户合并：音乐人账号两边都有记录，同一个人只算一次、只显示一条 */
+const merged = computed(() => mergeFollowed(artists.value, lists.value.following))
 const counts = computed(() => ({
-  // 加载完用真实条数（用户 + 歌手），加载中先显示父组件传来的数字，避免数字闪一下
-  following: loaded.value ? lists.value.following.length + artists.value.length : props.followingCount,
+  // 加载完用真实条数（用户 + 未重复的歌手），加载中先显示父组件传来的数字，避免数字闪一下
+  following: loaded.value ? merged.value.count : props.followingCount,
   followers: loaded.value ? lists.value.followers.length : props.followerCount
 }))
 
@@ -66,7 +69,7 @@ const isSelfProfile = computed(() => Number(props.userId) === Number(myId.value)
 const subtitle = computed(() => {
   if (activeTab.value === 'following') {
     const users = lists.value.following.length
-    const singers = artists.value.length
+    const singers = merged.value.singers.length
     const prefix = isSelfProfile.value ? '关注了' : 'TA 关注了'
     if (!singers) return `${prefix} ${users} 位用户`
     if (!users) return `${prefix} ${singers} 位歌手`
@@ -76,7 +79,7 @@ const subtitle = computed(() => {
 })
 
 /** 「关注」tab 是否一条都没有（用户和歌手都空才算空） */
-const followingEmpty = computed(() => !lists.value.following.length && !artists.value.length)
+const followingEmpty = computed(() => !lists.value.following.length && !merged.value.singers.length)
 
 const emptyText = computed(() =>
   activeTab.value === 'following' ? '还没有关注任何人，去歌手主页点个关注吧' : '还没有人关注，多发点动态吧'
@@ -199,14 +202,14 @@ function openArtist(item) {
 
     <p v-if="loading" class="fl-hint">加载中…</p>
     <div v-else class="fl-body">
-      <!-- 关注的歌手：走曲库的 cre_singer_follow，和用户关注分开分组 -->
-      <section v-if="activeTab === 'following' && artists.length" class="fl-section">
+      <!-- 关注的歌手：走曲库的 cre_singer_follow；同一人的账号行在下面，不重复出现 -->
+      <section v-if="activeTab === 'following' && merged.singers.length" class="fl-section">
         <p class="fl-section-title">
           歌手
-          <em>{{ artists.length }}</em>
+          <em>{{ merged.singers.length }}</em>
         </p>
         <ul class="fl-list">
-          <li v-for="item in artists" :key="`artist-${item.id}`" class="fl-row">
+          <li v-for="item in merged.singers" :key="`artist-${item.id}`" class="fl-row">
             <UserAvatar :src="item.avatarUrl" :name="item.name" :size="40" />
             <div class="fl-main" @click="openArtist(item)">
               <span class="fl-name">
@@ -233,7 +236,7 @@ function openArtist(item) {
       <p v-else-if="activeTab === 'followers' && !currentList.length" class="fl-hint">{{ emptyText }}</p>
 
       <section v-else-if="currentList.length" class="fl-section">
-        <p v-if="activeTab === 'following' && artists.length" class="fl-section-title">
+        <p v-if="activeTab === 'following' && merged.singers.length" class="fl-section-title">
           用户
           <em>{{ currentList.length }}</em>
         </p>
@@ -245,6 +248,15 @@ function openArtist(item) {
                 <strong>{{ item.nickname }}</strong>
                 <VipBadge v-if="item.vipType" :type="item.vipType" size="sm" />
                 <em v-if="item.friend" class="fl-tag">好友</em>
+                <!-- 同一个人只保留这一行，歌手身份用标记进歌手主页 -->
+                <em
+                  v-if="merged.artistByUser.has(Number(item.userId))"
+                  class="fl-tag fl-tag-artist"
+                  title="TA 也是歌手，点开歌手主页"
+                  @click.stop="openArtist(merged.artistByUser.get(Number(item.userId)))"
+                >
+                  歌手
+                </em>
               </span>
               <em class="fl-meta">@{{ item.username }} · ID {{ item.userNo || '—' }}</em>
             </div>
@@ -409,6 +421,7 @@ function openArtist(item) {
 .fl-tag-artist {
   color: #7dd3fc;
   background: rgba(125, 211, 252, 0.14);
+  cursor: pointer;
 }
 
 .fl-meta {

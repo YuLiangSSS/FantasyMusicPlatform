@@ -42,7 +42,7 @@ const stats = computed(() => library.stats)
 const joinedAt = computed(() => formatDate(userStore.user?.createTime))
 
 /* ------------------------------------------------------------ 关注 / 粉丝 */
-const social = ref({ following: 0, followers: 0, artists: 0 })
+const social = ref({ following: 0, followers: 0, artists: 0, followingTotal: 0 })
 const followModal = ref({ open: false, tab: 'following' })
 
 async function loadSocial() {
@@ -51,15 +51,19 @@ async function loadSocial() {
     socialApi.summary().catch(() => null),
     musicApi.followingArtists().catch(() => [])
   ])
+  const artistCount = Array.isArray(followedArtists) ? followedArtists.length : 0
+  const following = Number(summary?.following || 0)
   social.value = {
-    following: Number(summary?.following || 0),
+    following,
     followers: Number(summary?.followers || 0),
-    artists: Array.isArray(followedArtists) ? followedArtists.length : 0
+    artists: artistCount,
+    // 后端已按人去重（音乐人账号在两张表里都有关注记录时只算一次）
+    followingTotal: Number(summary?.followingTotal ?? following + artistCount)
   }
 }
 
-/** 名片上的「关注」= 关注的人 + 关注的歌手（点开能在同一个弹窗里看到两类） */
-const followingTotal = computed(() => social.value.following + social.value.artists)
+/** 名片上的「关注」：关注的人 + 关注的歌手，同一个音乐人只算一次 */
+const followingTotal = computed(() => social.value.followingTotal)
 
 /** 点名片上的「关注」「粉丝」数字：打开列表弹窗 */
 function openFollows(tab) {

@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { socialApi } from '@/api/social'
 import { musicApi } from '@/api/music'
 import { userApi } from '@/api/user'
+import { mergeFollowed } from '@/utils/followMerge'
 import { useToastStore } from '@/stores/toast'
 import AppIcon from '@/components/AppIcon.vue'
 import ReportDialog from '@/components/ReportDialog.vue'
@@ -47,17 +48,26 @@ const tabs = [
 ]
 
 /**
+ * 关注的歌手 + 关注的人：同一个人只保留一条。
+ *
+ * <p>音乐人账号在两张表里都有记录（他是歌手，也是用户），不合并就会出现两行同名。
+ * 合并后由「用户」那一行代表这个人，并打上「歌手」标记，点标记进歌手主页。</p>
+ */
+const merged = computed(() => mergeFollowed(artists.value, lists.value.following))
+
+/**
  * 顶部四个数字，点一下切到对应 tab。
  *
- * <p>「关注」= 关注的人 + 关注的歌手：歌手关注落在曲库的 cre_singer_follow，
- * 不并进来就会出现「关注了歌手却显示 0 关注」。好友仍是互相关注（双向）。</p>
+ * <p>「关注」= 关注的人 + 关注的歌手（后端已按人去重：音乐人账号在两张表里各有记录，
+ * 只算一次）。好友仍是互相关注（双向）。</p>
  */
 const stats = computed(() => [
   { key: 'friends', label: '好友', value: Number(summary.value.friends || 0), tab: 'friends' },
   {
     key: 'following',
     label: '关注',
-    value: Number(summary.value.following || 0) + artists.value.length,
+    // followingTotal 由后端算好（含歌手、已去重）；老接口没这个字段时退回「人 + 歌手」
+    value: Number(summary.value.followingTotal ?? Number(summary.value.following || 0) + merged.value.count),
     tab: 'following'
   },
   { key: 'followers', label: '粉丝', value: Number(summary.value.followers || 0), tab: 'followers' },
@@ -66,7 +76,7 @@ const stats = computed(() => [
 
 /** 关注 tab 下列表和歌手都没有内容才算空 */
 const listEmpty = computed(
-  () => !currentList.value.length && !(tab.value === 'following' && artists.value.length)
+  () => !currentList.value.length && !(tab.value === 'following' && merged.value.singers.length)
 )
 
 const emptyText = computed(() => {
@@ -74,6 +84,15 @@ const emptyText = computed(() => {
   if (tab.value === 'following') return '还没有关注任何人或歌手'
   if (tab.value === 'sessions') return '还没有私信，点好友右侧的「私信」开始聊天'
   return '还没有粉丝'
+})
+
+/** 搜不到人时的提示：纯数字但位数不对，直接点明位数问题 */
+const searchEmptyText = computed(() => {
+  const kw = (keyword.value || '').trim()
+  if (/^\d+$/.test(kw) && kw.length !== 8) {
+    return `用户 ID 是 8 位数字，你输入了 ${kw.length} 位，检查一下`
+  }
+  return '没有找到用户，检查一下 ID 是否 8 位数字，或换个用户名试试'
 })
 
 /** 点顶部数字：直接切到对应列表 */
@@ -365,7 +384,7 @@ onMounted(async () => {
         </header>
         <p v-if="searchError" class="social-empty">再试一次，或换用户名搜索</p>
         <p v-else-if="!searchResults.length" class="social-empty">
-          没有找到用户，检查一下 ID 是否 8 位数字，或换个用户名试试
+          {{ searchEmptyText }}
         </p>
         <ul v-else class="social-list glass">
           <li v-for="item in searchResults" :key="item.userId" class="social-row">
@@ -380,11 +399,14 @@ onMounted(async () => {
                 <em class="social-no">ID {{ item.userNo || '—' }}</em>
               </span>
             </div>
-            <span v-if="item.friend" class="social-tag">好友</span>
-            <button class="social-btn" @click="toggleFollow(item)">
-              {{ item.following ? '取消关注' : '关注' }}
-            </button>
-            <button class="social-btn primary" @click="openChat(item)">私信</button>
+            <span v-if="item.self" class="social-tag self">自己</span>
+            <span v-else-if="item.friend" class="social-tag">好友</span>
+            <template v-if="!item.self">
+              <button class="social-btn" @click="toggleFollow(item)">
+                {{ item.following ? '取消关注' : '关注' }}
+              </button>
+              <button class="social-btn primary" @click="openChat(item)">私信</button>
+            </template>
           </li>
         </ul>
       </section>
@@ -404,14 +426,14 @@ onMounted(async () => {
 
         <p v-if="loading" class="social-empty">加载中…</p>
         <template v-else>
-          <!-- 关注的歌手（cre_singer_follow）：单独分组，和下面的用户关注区分开 -->
-          <section v-if="tab === 'following' && artists.length" class="social-group">
+          <!-- 关注的歌手（cre_singer_follow）：和「用户」里代表同一人的记录已合并，不会重复 -->
+          <section v-if="tab === 'following' && merged.singers.length" class="social-group">
             <p class="social-group-title">
               歌手
-              <em>{{ artists.length }}</em>
+              <em>{{ merged.singers.length }}</em>
             </p>
             <ul class="social-list glass">
-              <li v-for="item in artists" :key="'artist-' + item.id" class="social-row">
+              <li v-for="item in merged.singers" :key="'artist-' + item.id" class="social-row">
                 <span class="social-avatar">
                   <img v-if="item.avatarUrl" :src="item.avatarUrl" :alt="item.name" />
                   <AppIcon v-else name="music" :size="16" />
@@ -464,7 +486,7 @@ onMounted(async () => {
             </li>
           </ul>
           <template v-else>
-            <p v-if="tab === 'following' && artists.length" class="social-group-title">
+            <p v-if="tab === 'following' && merged.singers.length" class="social-group-title">
               用户
               <em>{{ currentList.length }}</em>
             </p>
@@ -482,6 +504,16 @@ onMounted(async () => {
                   </span>
                 </div>
                 <span v-if="item.friend" class="social-tag">好友</span>
+                <!-- TA 也是歌手：同一个人不重复成行，用这个标记跳到歌手主页 -->
+                <button
+                  v-if="merged.artistByUser.has(Number(item.userId))"
+                  type="button"
+                  class="social-tag artist tag-btn"
+                  title="TA 也是歌手，点开歌手主页"
+                  @click.stop="openArtist(merged.artistByUser.get(Number(item.userId)))"
+                >
+                  歌手
+                </button>
                 <button class="social-btn" @click="toggleFollow(item)">
                   {{ followingSet.has(item.userId) ? '取消关注' : '关注' }}
                 </button>
@@ -602,6 +634,10 @@ onMounted(async () => {
 .social-main-click { cursor: pointer; }
 .social-main-click:hover strong { color: #f0c878; }
 .social-tag.artist { color: #8fd6ff; border-color: rgba(143, 214, 255, 0.5); margin-left: 6px; }
+.social-tag.self { color: rgba(255, 255, 255, 0.6); border-color: rgba(255, 255, 255, 0.28); }
+/* 「歌手」标记可点：同一个人只保留用户这一行，歌手主页从这里进 */
+.social-tag.tag-btn { background: transparent; font: inherit; font-size: 11px; line-height: 1.7; cursor: pointer; }
+.social-tag.tag-btn:hover { background: rgba(143, 214, 255, 0.16); }
 .social-tabs { display: flex; gap: 8px; margin-bottom: 12px; }
 .social-tab {
   padding: 6px 16px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.16);

@@ -78,8 +78,13 @@ const followedBy = computed(() => stats.value?.followedBy === true)
 
 /** 该用户关注的歌手数（曲库 cre_singer_follow，和用户关注不是一套表） */
 const followedArtistCount = ref(0)
-/** 头部「关注」= 关注的人 + 关注的歌手，和弹窗里的数字保持一致 */
-const followingTotal = computed(() => Number(stats.value?.followingCount ?? 0) + followedArtistCount.value)
+/** 头部「关注」= 关注的人 + 关注的歌手（同一音乐人只算一次，后端 followingTotal 已去重） */
+const followingTotal = computed(() => {
+  const data = stats.value
+  if (!data) return followedArtistCount.value
+  if (data.followingTotal != null) return Number(data.followingTotal)
+  return Number(data.followingCount ?? 0) + followedArtistCount.value
+})
 
 const statItems = computed(() => [
   { key: 'following', label: '关注', value: formatCount(followingTotal.value), clickable: true },
