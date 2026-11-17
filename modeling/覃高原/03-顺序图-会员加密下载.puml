@@ -1,0 +1,46 @@
+@startuml 加密下载
+title 顺序图：会员音频加密下载与本地解密
+autonumber
+skinparam defaultFontName "Microsoft YaHei"
+skinparam shadowing false
+
+actor "用户" as U
+participant "资料库页面\nLibraryView.vue" as FE
+participant "网关\nfantasy-gateway :8080" as GW
+participant "DownloadController" as DC
+participant "DownloadService" as DS
+participant "EncryptedDownload\nService" as EDS
+participant "媒体目录\n/opt/fantasy/web/audio" as FS
+database "MySQL\nfantasy_music" as DB
+participant "浏览器 WebCrypto\n+ IndexedDB" as BROWSER
+
+U -> FE : 选音质「无损」，点下载
+FE -> GW : GET /api/library/downloads/{songId}/file?quality=LOSSLESS
+GW -> GW : 校验 JWT
+GW -> DC : 转发
+DC -> DS : download(userId, songId, LOSSLESS)
+DS -> DB : SELECT t_user_vip / t_song_purchase / t_song
+DS -> DS : 权限判定：标准免费、\n高品需 VIP、无损需 SVIP、已购永久
+alt 无权限
+  DS --> FE : 403「该音质需要 SVIP」
+else 有权限
+  DS -> DB : INSERT t_play_download_record\n(quality, expire_time)
+  DS -> EDS : encrypt(songId)
+  EDS -> FS : 读取音频文件（asset-dir，缺失回退 HTTP）
+  FS --> EDS : 音频字节流
+  EDS -> EDS : 生成随机 256 位密钥 + IV\nAES-256-GCM 加密
+  EDS --> DS : EncryptedAudio{data, key, iv}
+  DS --> DC : 密文 + 响应头
+  DC --> FE : 200 密文\nX-Fantasy-Alg: AES-256-GCM\nX-Fantasy-Key / X-Fantasy-Iv
+  FE -> BROWSER : crypto.subtle.importKey + decrypt
+  BROWSER --> FE : 明文音频 Blob
+  FE -> BROWSER : localStore.importFiles 写入 IndexedDB
+  BROWSER --> FE : 本地缓存成功
+  FE --> U : 提示「已下载，可离线播放」
+end
+
+note over DS, DB
+  到期策略：普通 7 天 / VIP 30 天 / SVIP 90 天；
+  已购单曲 expire_time 为 NULL，永久有效
+end note
+@enduml

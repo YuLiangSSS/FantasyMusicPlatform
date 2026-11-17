@@ -1,0 +1,59 @@
+@startuml 幻乐用例图创作运营
+title 幻乐 Fantasy Music 用例图（创作端 + 运营后台）
+skinparam shadowing false
+skinparam defaultFontName "Microsoft YaHei"
+skinparam packageStyle rectangle
+left to right direction
+
+actor "创作者\n(歌手)" as artist
+actor "管理员\n(运营)" as admin
+actor "AI 服务" as ai <<system>>
+
+rectangle "幻乐音乐平台（创作与运营）" {
+
+  package "创作者中心" {
+    usecase "上传歌曲并提交审核" as UC_UPLOAD
+    usecase "AI 生成歌词" as UC_AI_LYRIC
+    usecase "查看收益与结算" as UC_INCOME
+    usecase "申请提现" as UC_WITHDRAW
+    usecase "发布动态 / 回复感谢" as UC_MOMENT
+  }
+
+  package "内容审核" {
+    usecase "审核歌曲" as UC_AUDIT
+    usecase "AI 敏感词 / 质量审核" as UC_AI_AUDIT
+  }
+
+  package "社区治理" {
+    usecase "处理举报" as UC_HANDLE_REPORT
+    usecase "处理封禁申诉" as UC_HANDLE_APPEAL
+    usecase "封禁 / 解封用户" as UC_BAN
+  }
+
+  package "运营配置" {
+    usecase "配置充值赠送活动" as UC_PROMO
+    usecase "配置会员套餐上下架" as UC_PLAN
+    usecase "广告管理与数据统计" as UC_AD
+  }
+}
+
+artist --> UC_UPLOAD
+artist --> UC_AI_LYRIC
+artist --> UC_INCOME
+artist --> UC_WITHDRAW
+artist --> UC_MOMENT
+
+admin --> UC_AUDIT
+admin --> UC_HANDLE_REPORT
+admin --> UC_HANDLE_APPEAL
+admin --> UC_BAN
+admin --> UC_PROMO
+admin --> UC_PLAN
+admin --> UC_AD
+
+UC_UPLOAD ..> UC_AI_AUDIT : <<include>>
+UC_UPLOAD ..> UC_AUDIT : 提交后进入待审
+UC_INCOME ..> UC_WITHDRAW : <<extend>>
+UC_AI_AUDIT --> ai
+UC_AI_LYRIC --> ai
+@enduml

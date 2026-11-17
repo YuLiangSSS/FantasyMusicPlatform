@@ -1,0 +1,85 @@
+@startuml 一起听同步
+title 顺序图：一起听房间同步（WebSocket + 绑定歌单自动连播）
+autonumber
+skinparam defaultFontName "Microsoft YaHei"
+skinparam shadowing false
+
+actor "房主\n客户端 A" as A
+actor "好友\n客户端 B" as B
+participant "前端 together\nstore (Pinia)" as ST
+participant "网关\nfantasy-gateway :8080" as GW
+participant "ListenRoomController" as LC
+participant "ListenRoomService" as LS
+participant "ListenRoomWsHandler\n/ws/listen-room" as WS
+database "MySQL\nfantasy_music" as DB
+
+A -> ST : 点「开一起听」，选歌曲 + 绑定歌单
+ST -> GW : POST /api/user/listen-room\n{songId, title}
+GW -> LC : 转发（JWT 解析 userId）
+LC -> LS : create(userId, songId, title)
+LS -> LS : 生成 6 位 roomNo，房主自动入房
+LS -> DB : INSERT t_listen_room(status=OPEN, member_limit=50)\nINSERT t_listen_room_member(owner)
+LS --> ST : state{roomNo, songId, members, playlist...}
+ST --> A : 显示房间号，开始播放
+
+A -> ST : 分享房间号给好友
+B -> ST : 输入房间号，点「加入」
+ST -> GW : POST /api/user/listen-room/{roomNo}/join
+GW -> LC : 转发
+LC -> LS : join(userId, roomNo)
+LS -> LS : 校验房间存在 / 未关闭 / 人数未满
+LS -> DB : INSERT t_listen_room_member
+LS -> WS : pushRefresh(roomNo, "MEMBER_JOIN")
+WS -> B : {"type":"refresh"}
+WS -> A : {"type":"refresh"}
+
+B -> ST : 连接 WebSocket
+ST -> WS : WS /ws/listen-room?roomNo=xxx
+WS -> LS : requireRoomForWs(roomNo) 校验
+WS --> ST : 连接建立（心跳 ping/pong）
+note over ST, WS
+  连上后轮询周期 8s；断开后回落到 2.5s 轮询，
+  保证弱网下仍能同步
+end note
+
+A -> ST : 点「暂停 / 切歌 / 拖动进度」
+ST -> GW : POST /api/user/listen-room/{roomNo}/control\n{action: PAUSE|PLAY|SEEK|NEXT, positionSec}
+GW -> LC : 转发
+LC -> LS : control(userId, roomNo, action)
+LS -> LS : 校验请求者为房主
+LS -> DB : UPDATE t_listen_room\nSET playing/position_sec/state_time/song_id
+LS -> DB : INSERT t_listen_room_event(action)
+LS -> WS : broadcast {"type":"refresh"}
+WS -> A : refresh
+WS -> B : refresh
+B -> ST : GET /api/user/listen-room/{roomNo}/state
+ST -> B : seek 到 positionSec，继续播放
+
+B -> ST : 输入弹幕
+ST -> GW : POST /api/user/listen-room/{roomNo}/danmaku\n{content}
+GW -> LC : 转发
+LC -> LS : sendDanmaku(userId, roomNo, content)
+LS -> LS : 校验成员身份 / 长度 ≤ 60 / 2 秒限流 / 取 VIP 标识
+LS -> DB : INSERT t_listen_room_event(action=DANMAKU)
+LS -> WS : broadcast {"type":"refresh"}
+WS -> A : 弹幕事件（会员带金色 VIP 效果）
+
+A -> ST : 歌单播完（handleEnded）
+ST -> GW : POST /api/user/listen-room/{roomNo}/playlist/next
+GW -> LC : 转发
+LC -> LS : nextPlaylistSong(roomNo)
+LS -> LS : playlistIndex+1，取下一首 songId
+LS -> DB : UPDATE playlist_index / song_id / position_sec=0
+LS -> WS : broadcast refresh
+WS -> A : 自动播放下一首
+WS -> B : 自动播放下一首
+
+A -> ST : 点「关闭房间」
+ST -> GW : DELETE /api/user/listen-room/{roomNo}
+GW -> LC : 转发
+LC -> LS : close(userId, roomNo)
+LS -> LS : 仅房主可关；30 分钟无同步由 IdleJob 自动关
+LS -> DB : UPDATE status=CLOSED
+LS -> WS : broadcast {"type":"closed"}
+WS -> B : 提示房间已关闭
+@enduml

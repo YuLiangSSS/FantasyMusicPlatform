@@ -1,0 +1,52 @@
+@startuml 会员开通活动图
+title 活动图：会员开通与支付（含星币 / 支付宝 / 微信分支）
+skinparam defaultFontName "Microsoft YaHei"
+skinparam shadowing false
+
+start
+:进入「VIP 中心」;
+:加载套餐列表\n（t_vip_plan：月卡/季卡/年卡，可上下架）;
+:选择套餐;
+
+if (是否已登录？) then (否)
+  :跳转登录页;
+  stop
+else (是)
+endif
+
+:创建会员订单 VipOrder\n(status=WAIT_PAY, tier, days, price);
+
+if (选择支付方式？) then (星币余额)
+  if (余额是否充足？) then (充足)
+    :调用 WalletService.spend 扣星币;
+    :写 t_wallet_tx(VIP_PURCHASE);
+  else (不足)
+    :跳转「星币充值」流程;
+    if (充值成功？) then (是)
+      :返回继续开通;
+    else (否)
+      :提示充值失败，订单保留;
+      stop
+    endif
+  endif
+elseif (支付宝 / 微信)
+  :调用 AlipayPayService.buildPayUrl\n或 WxpayPayService.nativePay;
+  :前端展示收银台链接 / 二维码;
+  :用户在支付平台完成付款;
+  :接收异步回调并 RSA2 验签;
+  if (验签与金额校验通过？) then (是)
+    :更新订单 status=PAID, pay_time;
+  else (否)
+    :记录异常，交由对账任务处理;
+    stop
+  endif
+else (模拟支付)
+  :仅开发环境可用\n直接置为 PAID;
+endif
+
+:累加会员有效期 vip_expire_time\n（SVIP 升级按规则折算）;
+:写会员通知 + 通知中心消息;
+:刷新个人中心 / 播放器会员标识;
+:允许无损音质、彩色弹幕等权益;
+stop
+@enduml

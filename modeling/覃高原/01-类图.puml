@@ -1,0 +1,174 @@
+@startuml 幻乐类图
+title 幻乐 Fantasy Music 类图（核心领域模型，按微服务分包）
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam defaultFontName "Microsoft YaHei"
+skinparam packageStyle rectangle
+skinparam nodesep 22
+skinparam ranksep 70
+hide empty members
+
+package "用户服务 user-service" as U {
+
+  class User {
+    - id : Long
+    - username : String
+    - nickname : String
+    - role : String
+    - status : String
+    - vipType : String
+    - vipExpireTime : LocalDateTime
+  }
+
+  class Wallet {
+    - userId : Long
+    - balance : Long
+  }
+
+  class CoinOrder {
+    - orderNo : String
+    - coins : Long
+    - amount : BigDecimal
+    - status : String
+    - channel : String
+    - tradeNo : String
+  }
+
+  class VipPlan {
+    - id : Long
+    - name : String
+    - tier : String
+    - days : Integer
+    - price : BigDecimal
+    - enabled : Integer
+  }
+
+  class VipOrder {
+    - orderNo : String
+    - planId : Long
+    - tier : String
+    - price : BigDecimal
+    - status : String
+    - payMethod : String
+  }
+
+  class VipShare {
+    - ownerId : Long
+    - partnerId : Long
+    - code : String
+    - status : String
+  }
+
+  class ListenRoom {
+    - roomNo : String
+    - ownerId : Long
+    - songId : Long
+    - playing : Integer
+    - memberLimit : Integer
+    - playlistSongIds : String
+    - playlistIndex : Integer
+  }
+
+  class ListenRoomMember {
+    - roomId : Long
+    - userId : Long
+    - lastActiveTime : LocalDateTime
+  }
+
+  class SocialMessage {
+    - fromId : Long
+    - toId : Long
+    - content : String
+    - type : String
+    - readFlag : Integer
+  }
+}
+
+package "音乐服务 music-service" as M {
+
+  class MusicSong {
+    - id : Long
+    - title : String
+    - artistId : Long
+    - albumId : Long
+    - priceCoin : Long
+    - vipOnly : Boolean
+    - publishStatus : String
+  }
+
+  class MusicAlbum {
+    - id : Long
+    - name : String
+    - artistId : Long
+  }
+
+  class SingerInfo {
+    - id : Long
+    - name : String
+    - verified : Integer
+  }
+
+  class SongPurchase {
+    - userId : Long
+    - songId : Long
+    - priceCoin : Long
+  }
+}
+
+package "资料库服务 library-service" as L {
+
+  class Comment {
+    - songId : Long
+    - userId : Long
+    - rootId : Long
+    - content : String
+    - likeCount : Integer
+  }
+
+  class Favorite {
+    - userId : Long
+    - songId : Long
+    - sourceScene : String
+  }
+
+  class Playlist {
+    - userId : Long
+    - name : String
+    - isPublic : Boolean
+    - songCount : Integer
+  }
+
+  class PlaylistSong {
+    - playlistId : Long
+    - songId : Long
+    - sortOrder : Integer
+  }
+
+  class PlayDownloadRecord {
+    - userId : Long
+    - songId : Long
+    - quality : String
+    - expireTime : LocalDateTime
+  }
+}
+
+User "1" *-- "0..1" Wallet : 拥有
+User "1" -- "0..*" CoinOrder : 充值
+User "1" -- "0..*" VipOrder : 开通
+User "1" -- "0..*" VipShare : 共享
+User "1" -- "0..*" ListenRoom : 房主
+User "1" -- "0..*" SocialMessage : 私信
+User "1" -- "0..*" Playlist : 创建
+
+VipPlan "1" -- "0..*" VipOrder : 套餐
+ListenRoom "1" *-- "0..*" ListenRoomMember : 成员
+
+MusicSong "1" -- "0..*" MusicAlbum : 专辑
+SingerInfo "1" -- "0..*" MusicSong : 演唱
+MusicSong "1" -- "0..*" SongPurchase : 购买
+MusicSong "1" -- "0..*" Comment : 评论
+MusicSong "1" -- "0..*" Favorite : 收藏
+MusicSong "1" -- "0..*" PlayDownloadRecord : 下载
+MusicSong "1" -- "0..*" PlaylistSong : 收录
+Playlist "1" *-- "0..*" PlaylistSong : 包含
+@enduml

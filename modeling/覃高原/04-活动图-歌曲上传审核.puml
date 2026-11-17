@@ -1,0 +1,63 @@
+@startuml 歌曲上传审核
+title 活动图：歌曲上传 → AI 审核 → 人工审核 → 发布（泳道）
+skinparam defaultFontName "Microsoft YaHei"
+skinparam shadowing false
+
+|创作者|
+start
+:在创作者中心点「发布新歌」;
+:填写标题 / 歌手 / 专辑 / 分类;
+:上传音频文件;
+:上传封面（本地上传，≤5MB）;
+:填写歌词 LRC 或点「AI 生成歌词」;
+:提交草稿;
+
+|平台服务 music-service|
+:保存 t_music_song\n(review_status=PENDING);
+:解析音频时长 / 生成播放地址;
+:写入 Redis 曲库索引;
+:触发 AI 审核;
+
+|AI 服务 ai-service|
+if (AI 服务可用？) then (可用)
+  :敏感词检测 + 内容质量评分;
+  :返回审核结论与命中词;
+else (不可用)
+  :降级为仅敏感词规则匹配;
+endif
+
+|平台服务 music-service|
+if (AI 判定是否通过？) then (通过)
+  :进入人工复核队列;
+else (拒绝)
+  :review_status=REJECTED;
+  :记录 audit_remark;
+  :通知创作者修改后重新提交;
+  stop
+endif
+
+|管理员|
+:打开「歌曲审核」列表;
+:试听并查看 AI 结论;
+if (人工复审通过？) then (通过)
+  :review_status=APPROVED\npublish_status=PUBLISHED;
+  :进入推荐池 / 新歌榜;
+else (驳回)
+  :review_status=REJECTED;
+  :填写驳回原因;
+endif
+
+|平台服务 music-service|
+:刷新 Redis 曲库缓存;
+:给创作者发审核结果通知;
+
+|创作者|
+:收到通知;
+if (审核结果？) then (通过)
+  :歌曲上线，可查看播放与收益;
+  stop
+else (驳回)
+  :按原因修改后重新提交;
+  stop
+endif
+@enduml

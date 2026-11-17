@@ -1,0 +1,77 @@
+@startuml 幻乐用例图用户端
+title 幻乐 Fantasy Music 用例图（用户端）
+skinparam shadowing false
+skinparam defaultFontName "Microsoft YaHei"
+skinparam packageStyle rectangle
+left to right direction
+
+actor "游客" as guest
+actor "注册用户\n(听众)" as listener
+actor "会员\nVIP / SVIP" as vip
+actor "支付平台\n支付宝 / 微信" as pay <<system>>
+
+rectangle "幻乐音乐平台（用户端）" {
+
+  package "账号" {
+    usecase "注册 / 登录" as UC_LOGIN
+    usecase "实名认证" as UC_REALNAME
+  }
+
+  package "听歌" {
+    usecase "搜索并播放歌曲" as UC_PLAY
+    usecase "个性化推荐" as UC_REC
+    usecase "查看听歌报告" as UC_REPORT
+    usecase "音频下载(3 档音质)" as UC_DOWNLOAD
+  }
+
+  package "互动" {
+    usecase "收藏歌曲 / 歌单" as UC_FAV
+    usecase "发表评论与点赞" as UC_COMMENT
+    usecase "关注歌手 / 私信" as UC_SOCIAL
+    usecase "提交举报" as UC_REPORT_UC
+  }
+
+  package "付费" {
+    usecase "星币充值" as UC_RECHARGE
+    usecase "开通 / 续费会员" as UC_OPEN_VIP
+    usecase "共享会员" as UC_SHARE
+    usecase "购买付费单曲" as UC_BUY_SONG
+  }
+
+  package "一起听" {
+    usecase "创建 / 加入房间" as UC_ROOM
+    usecase "同步播放与弹幕" as UC_SYNC
+  }
+}
+
+guest --> UC_PLAY
+guest --> UC_LOGIN
+
+listener --> UC_LOGIN
+listener --> UC_REALNAME
+listener --> UC_PLAY
+listener --> UC_REC
+listener --> UC_REPORT
+listener --> UC_DOWNLOAD
+listener --> UC_FAV
+listener --> UC_COMMENT
+listener --> UC_SOCIAL
+listener --> UC_REPORT_UC
+listener --> UC_RECHARGE
+listener --> UC_ROOM
+
+vip --> UC_OPEN_VIP
+vip --> UC_SHARE
+vip --> UC_BUY_SONG
+vip --> UC_DOWNLOAD
+vip --> UC_SYNC
+
+UC_RECHARGE --> pay
+UC_OPEN_VIP --> pay
+UC_BUY_SONG --> pay
+
+UC_OPEN_VIP ..> UC_RECHARGE : <<include>>\n星币不足
+UC_BUY_SONG ..> UC_RECHARGE : <<include>>
+UC_ROOM --> UC_SYNC : <<extend>>
+UC_SHARE ..> UC_OPEN_VIP : 邀请人须为会员
+@enduml

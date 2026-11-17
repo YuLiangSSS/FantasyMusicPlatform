@@ -1,0 +1,57 @@
+@startuml 充值与支付
+title 顺序图：星币充值支付（支付宝收银台 / 微信 Native）
+autonumber
+skinparam defaultFontName "Microsoft YaHei"
+skinparam shadowing false
+
+actor "用户" as U
+participant "钱包页面\nProfileView.vue" as FE
+participant "网关\nfantasy-gateway :8080" as GW
+participant "WalletController" as WC
+participant "WalletService" as WS
+participant "RechargePromotion\nService" as PROMO
+participant "AlipayPayService /\nWxpayPayService" as PAYSVC
+participant "支付宝 / 微信\n支付平台" as PAY
+participant "PayNotifyController" as NC
+database "MySQL\nfantasy_music" as DB
+
+U -> FE : 选择 600 星币，点「支付宝」
+FE -> GW : POST /api/user/wallet/recharge\n{coins:600, method:ALIPAY}
+GW -> GW : 校验 JWT，解析 userId
+GW -> WC : 转发请求
+WC -> WS : createRecharge(userId, 600)
+WS -> DB : INSERT t_coin_order\n(orderNo, coins=600, amount=6.00,\nstatus=WAIT_PAY, channel=ALIPAY)
+DB --> WS : orderId
+WS --> WC : CoinOrder
+WC -> WS : payRecharge(userId, orderId, ALIPAY)
+WS -> PAYSVC : buildPayUrl(orderNo, 6.00, "幻乐星币充值 600")
+PAYSVC -> PAYSVC : 组装 alipay.trade.page.pay\n(timeout_express=1h, 沙箱网关)
+PAYSVC --> WS : payUrl\n(https://openapi-sandbox.../gateway.do?...)
+WS -> DB : UPDATE channel / tradeNo(预下单号)
+WS --> WC : {orderId, payUrl, qrCode=null}
+WC --> FE : Result.ok
+FE --> U : 打开支付宝收银台 / 展示微信二维码
+U -> PAY : 登录沙箱买家，输入支付密码 111111
+PAY -> PAY : 校验买方与收款方账户
+PAY -> NC : 异步通知\nPOST /api/user/pay/notify/alipay\n(out_trade_no, trade_no, total_amount, sign)
+NC -> NC : RSA2 验签 + 金额校验
+NC -> WS : settleRecharge(orderNo, tradeNo, 6.00, "ALIPAY")
+WS -> DB : SELECT ... FOR UPDATE 校验订单未支付（幂等）
+WS -> DB : UPDATE t_coin_order SET status=PAID, pay_time=now
+WS -> DB : UPDATE t_wallet SET balance = balance + 600\nINSERT t_wallet_tx(RECHARGE, +600)
+WS -> PROMO : match(600)
+PROMO --> WS : 命中「充 600 送 60」活动
+WS -> DB : UPDATE t_wallet +60\nINSERT t_wallet_tx(RECHARGE_BONUS, +60)
+NC --> PAY : success
+FE -> GW : 轮询 GET /api/user/wallet/recharge/{orderId}/status
+GW -> WS : rechargeStatus(...)
+WS -> PAYSVC : queryTradeState(orderNo)
+PAYSVC --> WS : TRADE_SUCCESS / WAIT_BUYER_PAY
+WS --> FE : {status:PAID}
+FE --> U : 提示「充值成功 +660 星币」并刷新余额
+
+note over WS, DB
+  补偿：TradeReconcileJob 每 5 分钟扫描 WAIT_PAY 订单，
+  主动查单；已支付未回调的自动补单，超时未支付置为 CLOSED
+end note
+@enduml

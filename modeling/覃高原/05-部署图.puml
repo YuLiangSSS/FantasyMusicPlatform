@@ -1,0 +1,68 @@
+﻿@startuml 幻乐部署图
+title 幻乐 Fantasy Music 部署图（阿里云 ECS 单机部署 + Web/App 客户端）
+skinparam componentStyle rectangle
+skinparam shadowing false
+skinparam defaultFontName "Microsoft YaHei"
+skinparam linetype polyline
+left to right direction
+
+actor "听众 / 创作者 / 管理员" as user0
+
+node "客户端" as client {
+  component "浏览器\nVue 3 + Vite\n(localhost:5173 / 线上 80)" as web
+  component "Android App\nCapacitor APK" as apk
+}
+
+node "阿里云 ECS\n101.37.173.194\nUbuntu 22.04 · 2C2G" as ecs {
+
+  node "Nginx\n:80 / :443" as nginx {
+    artifact "静态站点 /opt/fantasy/web\n(Vue 构建产物)" as static
+    artifact "媒体目录 /opt/fantasy/web/audio\n(MusicService 读取)" as media
+  }
+
+  component "fantasy-gateway\n:8080\nSpring Cloud Gateway\n路由 + JWT 校验" as gw
+
+  component "fantasy-user-service\n:8081\n账号 / VIP / 钱包支付\n社交 / 一起听 + WebSocket" as user
+  component "fantasy-music-service\n:8082\n曲库 / 检索 / 推荐\n广告 / 创作者" as music
+  component "fantasy-library-service\n:8083\n收藏 / 歌单 / 评论\n下载 / 听歌报告" as library
+  component "fantasy-ai-service\n:8084\n歌词生成 / 内容审核(可选)" as ai
+
+  database "MySQL 8\nDocker fantasy-mysql :3307\nfantasy_music（54 张表）" as mysql
+  database "Redis 7\nDocker fantasy-redis :6380\n曲库缓存 / 验证码 / 限流" as redis
+  node "Nacos :8848\n(可选，服务注册/配置)" as nacos
+  node "systemd\nfantasy@gateway @user\n@music @library @ai" as systemd
+}
+
+cloud "外部平台" as ext {
+  component "支付宝开放平台\n沙箱 openapi-sandbox\n网页支付 / 当面付 / 查单 / 退款" as alipay
+  component "微信支付 APIv3\nNative 扫码 / 查单 / 退款" as wxpay
+  component "AI 大模型\nDeepSeek / 豆包" as llm
+}
+
+user0 --> web
+user0 --> apk
+web --> nginx : HTTPS
+apk --> nginx : HTTPS
+nginx --> static : 直接返回
+nginx --> gw : /api/** 反向代理
+nginx ..> user : /ws/** Upgrade
+gw --> user : HTTP :8081 (Feign)
+gw --> music : HTTP :8082 (Feign)
+gw --> library : HTTP :8083 (Feign)
+gw --> ai : HTTP :8084 (Feign)
+user --> mysql
+music --> mysql
+library --> mysql
+user --> redis
+music --> redis
+library --> redis
+user ..> nacos : 注册/发现
+music ..> nacos
+library ..> nacos
+gw ..> nacos
+user --> alipay : 网页支付/查单/退款
+user --> wxpay : Native 下单/查单/退款
+ai --> llm : HTTPS
+systemd ..> gw : 守护
+@enduml
+
