@@ -1,4 +1,4 @@
-# 覃高原 · 幻乐 Fantasy Music 建模图
+﻿# 覃高原 · 幻乐 Fantasy Music 建模图
 
 本目录是华为云「软件建模 / CodeArts Modeling」项目 **幻乐音乐平台模型建模** 中 **包「覃高原」** 下的建模源文件。
 所有图都按仓库当前代码（`backend/` 五个微服务 + `frontend/` Vue3）与已提交需求（2.3~2.8 差异补齐：账号权限、检索播放、收藏歌单、
@@ -17,6 +17,8 @@
 | `04-活动图-会员开通支付.puml` | 活动图 | 会员开通：套餐选择、星币/支付宝/微信/模拟支付分支、失败与对账路径 |
 | `04-活动图-歌曲上传审核.puml` | 活动图 | 泳道活动图：创作者上传 → AI 审核 → 人工复审 → 发布/驳回 → 通知 |
 | `05-部署图.puml` | 部署图 | 阿里云 ECS 单机：Nginx → Gateway 8080 → user/music/library/ai；MySQL 3307、Redis 6380、Nacos 8848；外部支付宝/微信/AI |
+
+逐张「新建元素 → 连线」的操作步骤见 [`建模操作清单.md`](建模操作清单.md)。
 
 预览图（PNG）在 `../preview/覃高原/` 下，文件名与源文件同名。
 
@@ -46,3 +48,4 @@ py -3 modeling\render_diagrams.py --png     # 渲染到 modeling/preview/覃高�
 - 顺序图中的接口路径与网关路由取自 `backend/fantasy-gateway` 与各服务 `controller/` 包。
 - 部署图端口与进程名与线上一致：`gateway 8080 / user 8081 / music 8082 / library 8083 / ai 8084`，
   MySQL 容器 `fantasy-mysql`(3307)、Redis 容器 `fantasy-redis`(6380)。
+

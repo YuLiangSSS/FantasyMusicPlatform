@@ -1,4 +1,4 @@
-@startuml 幻乐类图
+﻿@startuml 幻乐类图
 title 幻乐 Fantasy Music 类图（核心领域模型，按微服务分包）
 skinparam classAttributeIconSize 0
 skinparam shadowing false
@@ -163,7 +163,7 @@ User "1" -- "0..*" Playlist : 创建
 VipPlan "1" -- "0..*" VipOrder : 套餐
 ListenRoom "1" *-- "0..*" ListenRoomMember : 成员
 
-MusicSong "1" -- "0..*" MusicAlbum : 专辑
+MusicAlbum "1" -- "0..*" MusicSong : 专辑
 SingerInfo "1" -- "0..*" MusicSong : 演唱
 MusicSong "1" -- "0..*" SongPurchase : 购买
 MusicSong "1" -- "0..*" Comment : 评论
@@ -172,3 +172,4 @@ MusicSong "1" -- "0..*" PlayDownloadRecord : 下载
 MusicSong "1" -- "0..*" PlaylistSong : 收录
 Playlist "1" *-- "0..*" PlaylistSong : 包含
 @enduml
+
